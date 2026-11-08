@@ -11,7 +11,7 @@
     <Script file="Database.lua"/>
     <Script file="Setup.lua"/>
     <Script file="Core.lua"/>
-    <Script file="Config.lua"/>
+    <Include file="Config\load.xml"/>
     <Script file="MinimapButton.lua"/>
     <Script file="Media.lua"/>
     <Script file="Skin.lua"/>

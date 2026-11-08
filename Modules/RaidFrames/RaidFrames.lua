@@ -21,7 +21,7 @@ RF.petFrames = {}        -- 5, created when pets are first wanted
 RF.unlocked = false
 
 RF.defaults = {
-    enabled = true, hideBlizzard = true,
+    enabled = false, hideBlizzard = false,   -- Blizzard's frames stay the standard (see _blizzModeV1)
     frameWidth = 72, frameHeight = 46, spacing = 2, groupSpacing = 8,
     growthDirection = "DOWN", groupDirection = "RIGHT",
     powerBarHeight = 4, nameSize = 11, healthSize = 10,

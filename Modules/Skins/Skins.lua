@@ -166,64 +166,17 @@ local function SafeCall(label, fn)
     return ok
 end
 
--- The settings window: border, category buttons, header ornaments.
-function Skins:ApplyToConfig(r, g, b)
+-- The settings window repaints itself from the theme colour (Config:ApplyTheme).
+function Skins:ApplyToConfig()
     local config = JugoUI.Config
-    local frame = config and config.frame
-    if not frame then return end
-
-    if frame.SetBackdropBorderColor then frame:SetBackdropBorderColor(r, g, b, 1) end
-
-    if config.categoryButtons then
-        for id, btn in pairs(config.categoryButtons) do
-            if btn.highlight then btn.highlight:SetColorTexture(r, g, b, 1) end
-            if id == config.currentCategory then
-                if btn.bg then btn.bg:SetColorTexture(r * 0.15, g * 0.15, b * 0.15, 0.8) end
-                if btn.highlight then btn.highlight:SetAlpha(1) end
-                if btn.text then btn.text:SetTextColor(r, g, b) end
-            end
-        end
-    end
-
-    local he = config.headerElements
-    if not he then return end
-    -- a lighter tint of the theme colour (channel * 200 + 55, as 0..255 bytes)
-    local lite = Hex((r * 200 + 55) / 255, (g * 200 + 55) / 255, (b * 200 + 55) / 255)
-
-    if he.glowLine then he.glowLine:SetColorTexture(r, g, b, 1) end
-    if he.glowOuter then he.glowOuter:SetColorTexture(r, g, b, 0.15) end
-    if he.glowInner then he.glowInner:SetColorTexture(r, g, b, 0.3) end
-    if he.iconBg then
-        he.iconBg:SetBackdropColor(r * 0.5, g * 0.5, b * 0.5, 0.9)
-        he.iconBg:SetBackdropBorderColor(r, g, b, 1)
-    end
-    if he.iconGlow then he.iconGlow:SetColorTexture(r, g, b, 0.2) end
-    if he.iconText then he.iconText:SetText(("|cff%sJ|r"):format(Hex(r, g, b))) end
-    if he.title then he.title:SetText(("|cff%sJugo|r|cffffffffUI|r"):format(Hex(r, g, b))) end
-    if he.versionBadge then
-        he.versionBadge:SetBackdropColor(r * 0.35, g * 0.35, b * 0.35, 0.9)
-        he.versionBadge:SetBackdropBorderColor(r, g, b, 0.8)
-    end
-    if he.versionText then he.versionText:SetText(("|cff%sv%s|r"):format(lite, JugoUI.VERSION or "1.0")) end
-    if he.statusDot then he.statusDot:SetColorTexture(r * 0.5 + 0.2, g * 0.5 + 0.5, b * 0.5 + 0.1, 1) end
-    if he.statusText then he.statusText:SetText(("|cff%sActive|r"):format(lite)) end
-    if he.gradient1 then
-        Util.SetGradient(he.gradient1, "HORIZONTAL", r * 0.4, g * 0.4, b * 0.4, 0.4, 0, 0, 0, 0)
-    end
-    if he.gradient2 then
-        Util.SetGradient(he.gradient2, "VERTICAL", r * 0.3, g * 0.3, b * 0.3, 0.2, r * 0.6, g * 0.6, b * 0.6, 0.1)
-    end
-    if he.iconRing then he.iconRing:SetVertexColor(r, g, b, 0.4) end
-    if he.cornerAccent then
-        Util.SetGradient(he.cornerAccent, "HORIZONTAL", 0, 0, 0, 0, r * 0.3, g * 0.3, b * 0.3, 0.3)
-    end
+    if config and config.ApplyTheme then config:ApplyTheme() end
 end
 
 -- Repaint everything that uses the theme colour.
 function Skins:ApplyTheme()
     local r, g, b = self:GetThemeColor()
 
-    SafeCall("config", function() self:ApplyToConfig(r, g, b) end)
+    SafeCall("config", function() self:ApplyToConfig() end)
 
     for _, entry in ipairs(CONSUMERS) do
         local module, method = JugoUI[entry[1]], entry[2]

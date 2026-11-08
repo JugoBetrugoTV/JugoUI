@@ -1,0 +1,12 @@
+<Ui xmlns="http://www.blizzard.com/wow/ui/">
+    <!-- Order matters: Config.lua creates the table, Kit.lua defines the widgets the panels use -->
+    <Script file="Config.lua"/>
+    <Script file="Kit.lua"/>
+    <Script file="Window.lua"/>
+    <Script file="Actions.lua"/>
+    <Script file="Changelog.lua"/>
+    <Script file="Panels1.lua"/>
+    <Script file="Panels2.lua"/>
+    <Script file="Panels3.lua"/>
+    <Script file="Credits.lua"/>
+</Ui>

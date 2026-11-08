@@ -5,6 +5,80 @@ Jede Version trägt einen Namen: `vX.Y.Z "Name"`.
 
 ---
 
+## v1.2.12 "Config" (2026-11-08)
+
+Neubau Phase 13: das Einstellungsfenster von Grund auf neu. Gespeicherte
+Einstellungen bleiben unveraendert; `JugoUI.Config:Toggle()` / `Initialize()` (von
+Minimap-Button, `/jugo` und Core benutzt) sind gleich geblieben. Aus der einen
+Datei `Core/Config.lua` (5460 Zeilen) wurde der Ordner `Core/Config/`:
+`Config.lua` (Kategorien, Zugriff, Suche, Oeffnen), `Kit.lua` (Layout-Engine und
+Widgets), `Window.lua` (Fenster), `Actions.lua` (Entsperren, Rollen-Presets,
+Export / Import), `Panels1-3.lua` und `Credits.lua` (je ein Builder pro Kategorie),
+`Changelog.lua` (die Daten des Changelogs im Credits-Panel).
+
+### Changed
+- **Panels ohne Koordinaten**: ein Panel beschreibt nur noch Abschnitte und Zeilen
+  (`P:Header`, `P:Toggle`, `P:Slider`, `P:Segmented`, `P:Dropdown`, `P:Button`,
+  `P:Cards`, `P:Custom`); die Layout-Engine stapelt, misst Texte und passt die
+  Scrollhoehe an. Vorher reichte jede Zeile ihre y-Position weiter, mit einem
+  Sonderweg ueber den "Ursprung" der Abschnitte und einem Timer, der die Hoehe nach
+  dem Zeichnen nachmass.
+- **Panels entstehen beim ersten Oeffnen** (nicht alle 20 beim Login); das Fenster
+  selbst wird erst beim ersten Oeffnen gebaut. Nur die ESC-Menue-Eintraege werden
+  beim Login vorbereitet.
+- **Suche findet einzelne Einstellungen**: jede Zeile steht mit Name, Beschreibung
+  und Abschnitt im Suchindex; die Trefferliste springt zur Einstellung, klappt den
+  Abschnitt auf und laesst die Zeile kurz aufleuchten. Kategorien werden weiter ueber
+  Name und Stichworte gefunden.
+- **Modul-Schalter wirken sofort**: ein Haken `enabled` (und die Karten im Panel
+  "Allgemein") schaltet das Modul im Spiel an oder aus (`Core:SyncModule`); nur
+  aeltere Module melden "wirksam nach /reload". Die Hinweise "Reload noetig" bei
+  Raid Frames, Actionbars und Buff-Anzeige entfallen. Rollen-Presets laden ueber
+  `Core:UpdateAllModules()` statt einer festen Liste von sechs Modulen.
+- **Themenfarbe**: `Config:ApplyTheme()` faerbt Fenster, Navigation und alle Widgets
+  neu; die Skins-Module ruft nur noch diese eine Funktion auf, statt in Felder des
+  Fensters zu greifen.
+- Aufeinanderfolgende Buttons stehen nebeneinander, wenn sie in die Zeile passen;
+  Zeilen mit Schalter sind als Ganzes klickbar.
+
+### Fixed
+- **Import fuehrte den eingefuegten Text als Lua-Code aus** (`loadstring`). Er wird
+  jetzt von einem eigenen Parser gelesen, der nur Tabellen, Texte, Zahlen und
+  Wahrheitswerte kennt (Tiefen- und Groessengrenze); alte Exporte lassen sich weiter
+  importieren. Der Export maskiert Anfuehrungszeichen, Zeilenumbrueche und
+  Backslashes korrekt und ist sortiert, also vergleichbar.
+- Der **Changelog im Credits-Panel** scrollte nur bis 400 px und endete bei v1.1.11;
+  er zeigt jetzt alles bis v1.2.12.
+- **Tote Regler**: "HP-Prozent zeigen" der Raid Frames (das Modul liest
+  `healthTextMode`) ist ein Auswahlfeld "HP-Text"; die Karte "Combat Text" schaltete
+  `fct` statt `combatfeedback` und tat nichts.
+- **Falsche Standardwerte** (die Anzeige wich vom Modul ab): Portrait-Stil, Zeilenabstand
+  im Chat, Icon-Groesse der Immunitaeten, Nameplate-Hoehe; die Standardwerte der
+  Raid Frames im Modul folgen der Blizzard-Frames-Vorgabe.
+- Die Theme-Buttons "Position zuruecksetzen" usw. werden unabhaengig von der
+  Locale rot gefaerbt (`lower()` auf Umlauten).
+- Fehler in einem Panel-Builder oder beim Entsperren eines Moduls brechen nicht mehr
+  das ganze Fenster ab (der Fehler geht an den Error-Handler).
+
+### Added
+- Raid Frames: Auswahl "HP-Text" (Prozent / Defizit / Aus), Heilungs-Vorschau, Ziel
+  hervorheben, Pets zeigen, Power-Bar nur bei Heilern (die Module kannten diese
+  Optionen laengst, sie hatten keinen Schalter).
+
+### Removed
+- "Trinket/Racial zeigen" (`unitframes.showCooldownTrackers`) und "Ausblenden (Fade)"
+  im Tooltip: kein Modul liest diese Werte mehr. Gespeicherte Werte bleiben.
+
+### Hinweise
+- Nur mit simulierten WoW-Funktionen getestet (192 Pruefungen fuer das Fenster, alle
+  12 Suites gruen), noch nicht im Spiel. Im Spiel pruefen: Fenster oeffnen / schliessen
+  / ESC, jede Kategorie einmal anklicken (Aussehen der Zeilen und Buttons), Abschnitte
+  ein- und ausklappen, Suche nach "Spark" oder "Raid", Themenfarbe wechseln,
+  Export und Import, Rollen-Presets, "Unlock All" / "Lock All", Module per Karte
+  an- und ausschalten.
+- Neue Texte der Suche und des Exports haben noch keine englische Uebersetzung
+  (Phase Locales).
+
 ## v1.2.11 "PvE" (2026-11-08)
 
 Neubau Phase 12: PvE von Grund auf neu. Gespeicherte Einstellungen bleiben
