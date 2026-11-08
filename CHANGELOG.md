@@ -45,7 +45,7 @@ unveraendert.
   Ausschalten zurueckgegeben; der Pin-Hook arbeitet ueber eine Tabelle statt ueber
   Felder in Blizzards Frames.
 - **Objective-Tracker**: die Originalposition wird gemerkt und beim Ausschalten
-  oder mit "Questlog weicht Bars aus" aus zurueckgesetzt (vorher blieb er versetzt).
+  oder wenn "Questlog weicht Bars aus" abgeschaltet wird, zurueckgesetzt (vorher blieb er versetzt).
 
 ### Fixed
 - **Hotkey-Anzeige verschwand** nach jeder Aenderung an Groesse / Abstand /
