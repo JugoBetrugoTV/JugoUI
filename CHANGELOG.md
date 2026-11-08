@@ -5,6 +5,63 @@ Jede Version trägt einen Namen: `vX.Y.Z "Name"`.
 
 ---
 
+## v1.2.1 "Kleinmodule" (2026-11-08)
+
+Neubau Phase 2: die acht kleinen Module von Grund auf neu geschrieben
+(Cooldowns, CursorMarker, CombatFade, LossOfControl, Objectives, AFKMode,
+DataBar, XPBar). Gespeicherte Einstellungen bleiben kompatibel, die
+oeffentlichen Methoden (`ApplySettings`, `Update`, `Unlock`/`Lock`,
+`Refresh`, `ResetPosition`) sind unveraendert, damit Config und Skins
+weiter funktionieren.
+
+### Changed
+- **Alle acht Module laufen jetzt ueber den Core** (`CreateModule(name, true)`):
+  kein eigener `PLAYER_LOGIN`-/Timer-Start mehr, kein "warte bis die DB da ist".
+  Aus-/Einschalten in der Config wirkt sofort (`module:Sync()`), auch beim
+  Profilwechsel. Ein ausgeschaltetes Modul ist wirklich still: Events
+  abgemeldet, Frames versteckt, Timer gestoppt.
+- **Core**: neue Helfer fuer verwaltete Module -- AceEvent eingebettet,
+  `defaults` als Rueckfall fuer `GetSetting`, `RegisterEventSafe` (ueberspringt
+  Events, die der Client nicht kennt), `Core:SyncModule`, Schutz gegen
+  Re-Entrancy in `EnableModule`. `defaults.enabled = false` (CombatFade) gilt
+  jetzt auch fuer den Start und erzeugt keine "Disabled:"-Meldung im Chat.
+- **Weniger Dauerlast**: DataBar-Ticker, CombatFade-Poller, LossOfControl-Ticker
+  und CursorMarker-OnUpdate laufen nur noch, solange das Modul aktiv und
+  sichtbar ist (vorher liefen Ticker/Poller auch ausgeschaltet weiter bzw.
+  wurden nie gestoppt). `BAG_UPDATE`/`QUEST_LOG_UPDATE`-Salven werden zu einem
+  Update zusammengefasst (DataBar, XPBar, Objectives).
+- **XPBar**: schreibt keine Standardwerte mehr ins Profil und ueberschreibt
+  `module.db` nicht mehr; Zeilen-Layout wird an einer Stelle berechnet (vorher
+  verteilt auf drei Funktionen); Reputation/Renown/Freundschaft in einer
+  Funktion statt doppelt in Anzeige und Tooltip.
+- **AFKMode**: Akzentfarbe/Klassenfarbe werden bei jedem Einblenden gesetzt
+  (Theme-Wechsel wirkt ohne Reload); Model/Zeichenketten bereinigt.
+
+### Fixed
+- **LossOfControl**: der 0,1-s-Ticker lief ab dem ersten CC fuer immer weiter;
+  `Lock()` rief `JugoUI.T` ohne Pruefung auf. Beides behoben.
+- **Objectives**: Haken auf `SetPoint` wurde nur beim ersten Start gesetzt und
+  konnte nicht mehr abgeschaltet werden -- jetzt per `active`-Flag steuerbar.
+  Das Abschalten der Option **blendet den Tracker nicht mehr aus** (vorher
+  `SetShown(false)`), es beendet nur das Skinning.
+- **CombatFade**: der Fehlerfilter verglich bei fehlenden Konstanten mit einem
+  leeren String und haette leere Meldungen verschluckt; die Liste wird jetzt
+  nur aus vorhandenen Konstanten aufgebaut.
+- **CursorMarker**: `GLOBAL_MOUSE_DOWN` wird nur registriert, wenn der Client das
+  Event kennt (Classic-Varianten warfen sonst einen Fehler).
+- **Core**: `CreateModule(name, true)` registriert das Modul selbst; ein
+  vergessenes `RegisterModule` hat es vorher stillschweigend tot gelassen.
+
+### Getestet
+- Lua 5.1: Syntax aller 102 Dateien; 40 Kern-Tests und 128 Modul-Tests gegen
+  eine gestubbte WoW-API (Start, Config-Umschalten, Events, Lock/Unlock,
+  Drag/Position speichern, secret values, unbekannte Events, Profilwechsel,
+  spaet erzeugter Objective-Tracker, Aufraeumen beim Abschalten).
+- NICHT im WoW-Client getestet; Optik (Layout, Texturen) ist nur ueber den
+  Code abgesichert, nicht visuell.
+
+---
+
 ## v1.2.0 "Fundament" (2026-11-08)
 
 Neubau Phase 1: Kern des Addons (Modul-Manager, Datenbank, Hilfsfunktionen)

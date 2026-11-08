@@ -1,14 +1,14 @@
--- JugoUI Cursor Marker — a glowing ring that follows the mouse so you never
+-- JugoUI Cursor Marker -- a glowing ring that follows the mouse so you never
 -- lose the cursor in a fight. Configurable size/color, optional pulse, and an
 -- option to only show it in combat.
 
 local ADDON_NAME, JugoUI = ...
 local Util = JugoUI.Util
 
-local CursorMarker = {}
+local CursorMarker = JugoUI.Core:CreateModule("CursorMarker", true)
 JugoUI.CursorMarker = CursorMarker
 
-local defaults = {
+CursorMarker.defaults = {
     enabled = true,
     size = 48,
     combatOnly = false,
@@ -17,13 +17,8 @@ local defaults = {
     alpha = 0.8,
 }
 
-function CursorMarker:GetSetting(key)
-    if JugoUI.db and JugoUI.db.profile and JugoUI.db.profile.cursormarker then
-        local v = JugoUI.db.profile.cursormarker[key]
-        if v ~= nil then return v end
-    end
-    return defaults[key]
-end
+local RING = "Interface\\AddOns\\JugoUI\\Textures\\Cursor\\Ring"
+local RING_THIN = "Interface\\AddOns\\JugoUI\\Textures\\Cursor\\RingThin"
 
 function CursorMarker:Color()
     if self:GetSetting("classColor") then
@@ -34,146 +29,134 @@ function CursorMarker:Color()
     return Util.GetThemeColor()
 end
 
-function CursorMarker:CreateFrame()
+-- One expanding ring per mouse click.
+local function BuildPing(f)
+    local p = f:CreateTexture(nil, "OVERLAY")
+    p:SetPoint("CENTER")
+    p:SetTexture(RING)
+    local group = p:CreateAnimationGroup()
+    local scale = group:CreateAnimation("Scale")
+    scale:SetScaleFrom(0.6, 0.6)
+    scale:SetScaleTo(2.0, 2.0)
+    scale:SetDuration(0.35)
+    local fade = group:CreateAnimation("Alpha")
+    fade:SetFromAlpha(0.9)
+    fade:SetToAlpha(0)
+    fade:SetDuration(0.35)
+    group:SetScript("OnFinished", function() p:Hide() end)
+    p.anim = group
+    return p
+end
+
+function CursorMarker:Build()
     if self.frame then return self.frame end
+
     local f = CreateFrame("Frame", "JugoUI_CursorMarker", UIParent)
     f:SetFrameStrata("TOOLTIP")
     f:SetFrameLevel(9999)
-    f:SetSize(self:GetSetting("size"), self:GetSetting("size"))
     f:SetIgnoreParentScale(true)
     f:EnableMouse(false)
+    f:Hide()
 
-    local RING = "Interface\\AddOns\\JugoUI\\Textures\\Cursor\\Ring"
-    local RING_THIN = "Interface\\AddOns\\JugoUI\\Textures\\Cursor\\RingThin"
+    -- Crisp high-res outer ring (our own anti-aliased texture, not a blurry glow).
+    f.ring = f:CreateTexture(nil, "ARTWORK")
+    f.ring:SetPoint("CENTER")
+    f.ring:SetTexture(RING)
 
-    -- Crisp high-res outer ring (our own anti-aliased texture, NOT a blurry glow)
-    local ring = f:CreateTexture(nil, "ARTWORK")
-    ring:SetPoint("CENTER")
-    ring:SetTexture(RING)
-    f.ring = ring
+    -- Thin inner accent ring with a breathing pulse.
+    f.inner = f:CreateTexture(nil, "ARTWORK", nil, 1)
+    f.inner:SetPoint("CENTER")
+    f.inner:SetTexture(RING_THIN)
 
-    -- Thin inner accent ring
-    local inner = f:CreateTexture(nil, "ARTWORK", nil, 1)
-    inner:SetPoint("CENTER")
-    inner:SetTexture(RING_THIN)
-    f.inner = inner
+    local pulse = f.inner:CreateAnimationGroup()
+    pulse:SetLooping("BOUNCE")
+    f.pulseFade = pulse:CreateAnimation("Alpha")
+    f.pulseFade:SetDuration(0.9)
+    f.pulseFade:SetSmoothing("IN_OUT")
+    f.pulse = pulse
 
-    -- Subtle breathing pulse of the inner ring (no center glow)
-    local ag = inner:CreateAnimationGroup()
-    ag:SetLooping("BOUNCE")
-    local a = ag:CreateAnimation("Alpha")
-    a:SetFromAlpha(self:GetSetting("alpha"))
-    a:SetToAlpha(self:GetSetting("alpha") * 0.45)
-    a:SetDuration(0.9)
-    a:SetSmoothing("IN_OUT")
-    f.pulse = ag
-
-    -- Click feedback: a crisp expanding ring ping on mouse down
-    local function Ping()
-        if not f:IsShown() then return end
-        local p = f.pingTex
-        if not p then
-            p = f:CreateTexture(nil, "OVERLAY")
-            p:SetPoint("CENTER")
-            p:SetTexture(RING)
-            local pg = p:CreateAnimationGroup()
-            local sc = pg:CreateAnimation("Scale")
-            sc:SetScaleFrom(0.6, 0.6); sc:SetScaleTo(2.0, 2.0); sc:SetDuration(0.35)
-            local al = pg:CreateAnimation("Alpha")
-            al:SetFromAlpha(0.9); al:SetToAlpha(0); al:SetDuration(0.35)
-            pg:SetScript("OnFinished", function() p:Hide() end)
-            p.anim = pg
-            f.pingTex = p
-        end
-        local r, g, b = self:Color()
-        p:SetSize(f:GetWidth(), f:GetHeight())
-        p:SetVertexColor(r, g, b, 1)
-        p:Show()
-        p.anim:Stop(); p.anim:Play()
-    end
-    f.Ping = Ping
-
-    f:SetScript("OnUpdate", function(self)
-        local scale = self:GetEffectiveScale()
+    -- Follow the cursor. The frame is hidden whenever the marker is off, so this
+    -- script costs nothing then.
+    f:SetScript("OnUpdate", function(self2)
+        local scale = self2:GetEffectiveScale()
         local x, y = GetCursorPosition()
-        self:ClearAllPoints()
-        self:SetPoint("CENTER", nil, "BOTTOMLEFT", x / scale, y / scale)
+        self2:ClearAllPoints()
+        self2:SetPoint("CENTER", nil, "BOTTOMLEFT", x / scale, y / scale)
     end)
 
     self.frame = f
-    self:Apply()
     return f
 end
 
-function CursorMarker:Apply()
+function CursorMarker:Ping()
     local f = self.frame
-    if not f then return end
+    if not f or not f:IsShown() then return end
+    f.ping = f.ping or BuildPing(f)
     local r, g, b = self:Color()
-    local a = self:GetSetting("alpha")
-    local size = self:GetSetting("size")
-    f:SetSize(size, size)
-
-    f.ring:SetSize(size, size)
-    f.ring:SetVertexColor(r, g, b, math.min(1, a + 0.15))
-    f.inner:SetSize(size, size)
-    f.inner:SetVertexColor(r, g, b, a)
-
-    if self:GetSetting("pulse") then f.pulse:Play() else f.pulse:Stop(); f.inner:SetAlpha(a) end
-    self:UpdateVisibility()
+    f.ping:SetSize(f:GetWidth(), f:GetHeight())
+    f.ping:SetVertexColor(r, g, b, 1)
+    f.ping:Show()
+    f.ping.anim:Stop()
+    f.ping.anim:Play()
 end
 
 function CursorMarker:UpdateVisibility()
     local f = self.frame
     if not f then return end
-    if self:GetSetting("enabled") == false then f:Hide(); return end
-    if self:GetSetting("combatOnly") and not InCombatLockdown() then f:Hide(); return end
-    f:Show()
+    if self:GetSetting("enabled") == false
+        or (self:GetSetting("combatOnly") and not InCombatLockdown()) then
+        f:Hide()
+    else
+        f:Show()
+    end
 end
 
+-- Re-read all appearance settings.
+function CursorMarker:Refresh()
+    local f = self.frame
+    if not f then return end
+
+    local r, g, b = self:Color()
+    local a = self:GetSetting("alpha")
+    local size = self:GetSetting("size")
+
+    f:SetSize(size, size)
+    f.ring:SetSize(size, size)
+    f.ring:SetVertexColor(r, g, b, math.min(1, a + 0.15))
+    f.inner:SetSize(size, size)
+    f.inner:SetVertexColor(r, g, b, a)
+
+    f.pulseFade:SetFromAlpha(a)
+    f.pulseFade:SetToAlpha(a * 0.45)
+    if self:GetSetting("pulse") then
+        f.pulse:Play()
+    else
+        f.pulse:Stop()
+        f.inner:SetAlpha(a)
+    end
+    self:UpdateVisibility()
+end
+
+function CursorMarker:OnEnable()
+    self:Build()
+    self:Refresh()
+    self:RegisterEvent("PLAYER_REGEN_DISABLED", "UpdateVisibility")
+    self:RegisterEvent("PLAYER_REGEN_ENABLED", "UpdateVisibility")
+    self:RegisterEventSafe("GLOBAL_MOUSE_DOWN", "Ping")
+end
+
+function CursorMarker:OnDisable()
+    if self.frame then
+        self.frame.pulse:Stop()
+        self.frame:Hide()
+    end
+end
+
+function CursorMarker:OnUpdate()
+    self:Refresh()
+end
+
+-- Called by the config checkboxes / slider.
 function CursorMarker:ApplySettings()
-    if self:GetSetting("enabled") == false then
-        if self.frame then self.frame:Hide() end
-        return
-    end
-    self:CreateFrame()
-    self:Apply()
+    if self:Sync() then self:Refresh() end
 end
-
-function CursorMarker:Initialize()
-    if self.initialized then return end
-    if not (JugoUI.db and JugoUI.db.profile) then
-        C_Timer.After(0.5, function() self:Initialize() end)
-        return
-    end
-    self.initialized = true
-    if self:GetSetting("enabled") == false then return end
-    self:CreateFrame()
-
-    local ev = CreateFrame("Frame")
-    ev:RegisterEvent("PLAYER_REGEN_DISABLED")
-    ev:RegisterEvent("PLAYER_REGEN_ENABLED")
-    ev:RegisterEvent("GLOBAL_MOUSE_DOWN")
-    ev:SetScript("OnEvent", function(_, event)
-        if event == "GLOBAL_MOUSE_DOWN" then
-            if CursorMarker.frame and CursorMarker.frame.Ping then CursorMarker.frame:Ping() end
-        else
-            CursorMarker:UpdateVisibility()
-        end
-    end)
-    self.eventFrame = ev
-end
-
-local function RegisterModule()
-    if JugoUI.Core and JugoUI.Core.RegisterModule then
-        JugoUI.Core:RegisterModule("CursorMarker", CursorMarker)
-    end
-end
-
-local initFrame = CreateFrame("Frame")
-initFrame:RegisterEvent("PLAYER_LOGIN")
-initFrame:SetScript("OnEvent", function()
-    C_Timer.After(0.5, function()
-        RegisterModule()
-        CursorMarker:Initialize()
-    end)
-end)

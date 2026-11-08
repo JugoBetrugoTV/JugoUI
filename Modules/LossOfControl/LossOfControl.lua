@@ -8,38 +8,24 @@
 local ADDON_NAME, JugoUI = ...
 local Util = JugoUI.Util
 
-local LoC = {}
+local LoC = JugoUI.Core:CreateModule("LossOfControl", true)
 JugoUI.LossOfControl = LoC
 
-local defaults = {
+LoC.defaults = {
     enabled = true,
     scale = 1.0,
 }
 
-function LoC:GetSetting(key)
-    if JugoUI.db and JugoUI.db.profile and JugoUI.db.profile.lossofcontrol then
-        local v = JugoUI.db.profile.lossofcontrol[key]
-        if v ~= nil then return v end
-    end
-    return defaults[key]
-end
-
-function LoC:SetSetting(key, value)
-    if JugoUI.db and JugoUI.db.profile then
-        JugoUI.db.profile.lossofcontrol = JugoUI.db.profile.lossofcontrol or {}
-        JugoUI.db.profile.lossofcontrol[key] = value
-    end
-end
+local TICK = 0.1
 
 -- ---- UI ---------------------------------------------------------------------
-function LoC:CreateFrame()
+function LoC:Build()
     if self.frame then return self.frame end
 
     local f = CreateFrame("Frame", "JugoUI_LossOfControl", UIParent)
     f:SetSize(80, 110)
-    local pos = JugoUI.db and JugoUI.db.profile and JugoUI.db.profile.lossofcontrol
-                and JugoUI.db.profile.lossofcontrol.position
-    if pos and pos.point then
+    local pos = self:GetSetting("position")
+    if type(pos) == "table" and pos.point then
         f:SetPoint(pos.point, UIParent, pos.point, pos.x or 0, pos.y or 0)
     else
         f:SetPoint("CENTER", UIParent, "CENTER", 0, 140)
@@ -49,10 +35,12 @@ function LoC:CreateFrame()
     f:SetMovable(true)
     f:EnableMouse(false)
     f:RegisterForDrag("LeftButton")
-    f:SetScript("OnDragStart", function(s) if LoC.unlocked then s:StartMoving() end end)
-    f:SetScript("OnDragStop", function(s)
-        s:StopMovingOrSizing()
-        local point, _, _, x, y = s:GetPoint()
+    f:SetScript("OnDragStart", function(frame)
+        if LoC.unlocked then frame:StartMoving() end
+    end)
+    f:SetScript("OnDragStop", function(frame)
+        frame:StopMovingOrSizing()
+        local point, _, _, x, y = frame:GetPoint()
         LoC:SetSetting("position", { point = point, x = x, y = y })
     end)
 
@@ -63,134 +51,147 @@ function LoC:CreateFrame()
                        edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 2 })
     icon:SetBackdropColor(0, 0, 0, 0.9)
     icon:SetBackdropBorderColor(0.9, 0.15, 0.15, 1)
-    local tex = icon:CreateTexture(nil, "ARTWORK")
-    tex:SetPoint("TOPLEFT", 2, -2); tex:SetPoint("BOTTOMRIGHT", -2, 2)
-    tex:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-    f.icon = tex
 
-    local cd = f:CreateFontString(nil, "OVERLAY")
-    cd:SetFont("Fonts\\FRIZQT__.TTF", 30, "OUTLINE")
-    cd:SetPoint("CENTER", icon, "CENTER", 0, 0)
-    cd:SetTextColor(1, 0.85, 0.2)
-    cd:SetShadowOffset(2, -2); cd:SetShadowColor(0, 0, 0, 1)
-    f.cdText = cd
+    f.icon = icon:CreateTexture(nil, "ARTWORK")
+    f.icon:SetPoint("TOPLEFT", 2, -2)
+    f.icon:SetPoint("BOTTOMRIGHT", -2, 2)
+    f.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
 
-    local name = f:CreateFontString(nil, "OVERLAY")
-    name:SetFont("Fonts\\FRIZQT__.TTF", 15, "OUTLINE")
-    name:SetPoint("TOP", icon, "BOTTOM", 0, -6)
-    name:SetWidth(160)
-    name:SetTextColor(1, 0.3, 0.3)
-    name:SetShadowOffset(1, -1); name:SetShadowColor(0, 0, 0, 1)
-    f.nameText = name
+    f.cdText = f:CreateFontString(nil, "OVERLAY")
+    f.cdText:SetFont("Fonts\\FRIZQT__.TTF", 30, "OUTLINE")
+    f.cdText:SetPoint("CENTER", icon, "CENTER", 0, 0)
+    f.cdText:SetTextColor(1, 0.85, 0.2)
+    f.cdText:SetShadowOffset(2, -2)
+    f.cdText:SetShadowColor(0, 0, 0, 1)
+
+    f.nameText = f:CreateFontString(nil, "OVERLAY")
+    f.nameText:SetFont("Fonts\\FRIZQT__.TTF", 15, "OUTLINE")
+    f.nameText:SetPoint("TOP", icon, "BOTTOM", 0, -6)
+    f.nameText:SetWidth(160)
+    f.nameText:SetTextColor(1, 0.3, 0.3)
+    f.nameText:SetShadowOffset(1, -1)
+    f.nameText:SetShadowColor(0, 0, 0, 1)
+
+    -- Countdown. Runs only while the frame is shown (a hidden frame gets no
+    -- OnUpdate), so there is no permanent ticker.
+    local acc = 0
+    f:SetScript("OnUpdate", function(frame, elapsed)
+        acc = acc + elapsed
+        if acc < TICK then return end
+        acc = 0
+        local expiry = LoC.expiry
+        if not expiry then frame.cdText:SetText(""); return end
+        local remain = expiry - GetTime()
+        if remain <= 0 then
+            frame.cdText:SetText("")
+        elseif remain >= 10 then
+            frame.cdText:SetText(("%d"):format(remain))
+        else
+            frame.cdText:SetText(("%.1f"):format(remain))
+        end
+    end)
 
     f:Hide()
     self.frame = f
     return f
 end
 
--- Read the highest-priority active loss-of-control entry (index 1).
+-- Highest-priority active loss-of-control entry (index 1), or nil.
 local function GetActive()
     if not C_LossOfControl then return nil end
-    local count = C_LossOfControl.GetActiveLossOfControlDataCount
-        and C_LossOfControl.GetActiveLossOfControlDataCount() or 0
-    if count == 0 then return nil end
+    local getCount = C_LossOfControl.GetActiveLossOfControlDataCount
+    if not getCount or getCount() == 0 then return nil end
     return C_LossOfControl.GetActiveLossOfControlData(1)
 end
 
-function LoC:Update()
-    if self:GetSetting("enabled") == false then
-        if self.frame then self.frame:Hide() end
-        return
-    end
+-- Event handler / refresh. Does NOT sync the module state (see Update()).
+function LoC:Refresh()
+    if self.unlocked then return end            -- showing the placeholder
     local data = GetActive()
     if not data then
+        self.expiry = nil
         if self.frame then self.frame:Hide() end
-        self._expiry = nil
         return
     end
 
-    local f = self:CreateFrame()
+    local f = self:Build()
     f.icon:SetTexture(data.iconTexture or 134400)
     f.nameText:SetText(data.displayText or "")
 
+    -- startTime/duration/timeRemaining can be secret values in restricted content.
     local start = Util.Plain(data.startTime)
-    local dur = Util.Plain(data.duration)
-    if start and dur and dur > 0 then
-        self._expiry = start + dur
+    local duration = Util.Plain(data.duration)
+    if start and duration and duration > 0 then
+        self.expiry = start + duration
     else
         local remain = Util.Plain(data.timeRemaining)
-        self._expiry = remain and (GetTime() + remain) or nil
+        self.expiry = remain and (GetTime() + remain) or nil
     end
-
     f:Show()
-    self:StartTicker()
 end
 
-function LoC:StartTicker()
-    if self._ticker then return end
-    self._ticker = C_Timer.NewTicker(0.1, function()
-        local f = LoC.frame
-        if not f or not f:IsShown() then return end
-        if not LoC._expiry then f.cdText:SetText(""); return end
-        local remain = LoC._expiry - GetTime()
-        if remain > 0 then
-            f.cdText:SetText(remain >= 10 and string.format("%d", remain)
-                                         or string.format("%.1f", remain))
-        else
-            f.cdText:SetText("")
-        end
-    end)
-end
-
--- ---- Lock / unlock (config) -------------------------------------------------
+-- ---- lock / unlock (config) ---------------------------------------------------
 function LoC:Unlock()
     self.unlocked = true
-    local f = self:CreateFrame()
+    local f = self:Build()
     f:EnableMouse(true)
-    f.icon:SetTexture(132315)  -- a stun icon as placeholder
+    f.icon:SetTexture(132315)       -- a stun icon as placeholder
     f.nameText:SetText("Kontrollverlust")
     f.cdText:SetText("5")
+    self.expiry = nil
     f:Show()
-    print((JugoUI.T or function(s) return s end)("|cff00ff00JugoUI:|r Loss-of-Control-Anzeige entsperrt - ziehen zum Verschieben."))
+    Util.Print("Loss-of-Control-Anzeige entsperrt - ziehen zum Verschieben.")
 end
 
 function LoC:Lock()
     self.unlocked = false
     if self.frame then self.frame:EnableMouse(false) end
-    self:Update()
-    print(JugoUI.T("|cff00ff00JugoUI:|r Loss-of-Control-Anzeige gesperrt."))
+    self:Refresh()
+    Util.Print("Loss-of-Control-Anzeige gesperrt.")
+end
+
+-- ---- lifecycle ----------------------------------------------------------------
+function LoC:OnEnable()
+    if not C_LossOfControl then return end      -- API missing on this client
+
+    -- Replace Blizzard's built-in alert (not a secure frame). Blizzard's events
+    -- can't be restored cleanly, so switching this module off needs a /reload to
+    -- bring the original alert back.
+    local blizzard = _G.LossOfControlFrame
+    if blizzard then
+        pcall(blizzard.UnregisterAllEvents, blizzard)
+        pcall(blizzard.Hide, blizzard)
+    end
+
+    self:RegisterEventSafe("LOSS_OF_CONTROL_ADDED", "Refresh")
+    self:RegisterEventSafe("LOSS_OF_CONTROL_UPDATE", "Refresh")
+    self:RegisterEventSafe("PLAYER_ENTERING_WORLD", "Refresh")
+    if self.frame and self.frame:GetScale() ~= (self:GetSetting("scale") or 1) then
+        self.frame:SetScale(self:GetSetting("scale") or 1)
+    end
+    self:Refresh()
+end
+
+function LoC:OnDisable()
+    self.unlocked = false
+    self.expiry = nil
+    if self.frame then
+        self.frame:EnableMouse(false)
+        self.frame:Hide()
+    end
+end
+
+function LoC:OnUpdate()
+    if self.frame then self.frame:SetScale(self:GetSetting("scale") or 1) end
+    self:Refresh()
+end
+
+-- Public entry points used by the config (checkbox / scale).
+function LoC:Update()
+    if self:Sync() then self:Refresh() end
 end
 
 function LoC:ApplySettings()
     if self.frame then self.frame:SetScale(self:GetSetting("scale") or 1) end
     self:Update()
 end
-
-function LoC:Initialize()
-    if self.initialized then return end
-    if not C_LossOfControl then return end  -- API missing on this client
-    if not (JugoUI.db and JugoUI.db.profile) then
-        C_Timer.After(0.5, function() self:Initialize() end)
-        return
-    end
-    self.initialized = true
-
-    -- Suppress Blizzard's built-in alert (we replace it). Not a secure frame.
-    if self:GetSetting("enabled") ~= false and _G.LossOfControlFrame then
-        pcall(_G.LossOfControlFrame.UnregisterAllEvents, _G.LossOfControlFrame)
-        pcall(_G.LossOfControlFrame.Hide, _G.LossOfControlFrame)
-    end
-
-    local f = CreateFrame("Frame")
-    JugoUI.RegEvent(f, "LOSS_OF_CONTROL_ADDED")
-    JugoUI.RegEvent(f, "LOSS_OF_CONTROL_UPDATE")
-    JugoUI.RegEvent(f, "PLAYER_ENTERING_WORLD")
-    f:SetScript("OnEvent", function() LoC:Update() end)
-    self.eventFrame = f
-end
-
-local initFrame = CreateFrame("Frame")
-initFrame:RegisterEvent("PLAYER_LOGIN")
-initFrame:SetScript("OnEvent", function()
-    C_Timer.After(1, function() LoC:Initialize() end)
-end)

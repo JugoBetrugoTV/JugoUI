@@ -21,6 +21,14 @@
 --   * module.db is always JugoUI.db (also for modules registered before the
 --     database exists -- it is back-filled in OnInitialize).
 --
+-- Modules created with CreateModule(name, true) additionally get:
+--   * AceEvent (self:RegisterEvent / RegisterMessage / UnregisterAllEvents). Core
+--     calls UnregisterAllEvents after OnDisable, so a disabled module is silent.
+--   * module.defaults as fallback for GetSetting (settings the user never touched).
+--   * module:Sync(): reconcile the runtime state with the saved `enabled` flag.
+--     Config callbacks (ApplySettings / Update) call it, so ticking the checkbox
+--     enables or disables the module live.
+--
 -- Messages (AceEvent): JUGOUI_MODULE_ENABLED / JUGOUI_MODULE_DISABLED (name),
 -- JUGOUI_PROFILE_CHANGED.
 
@@ -41,6 +49,7 @@ Core.moduleErrors = {}   -- name -> last error string
 Core.running = false     -- true once InitializeModules has run
 
 local initialized = {}   -- name -> true once OnInitialize ran
+local starting = {}      -- name -> true while its OnEnable is running
 
 -- ---------------------------------------------------------------------------
 -- helpers
@@ -75,20 +84,26 @@ local function Section(module)
     return nil
 end
 
--- Is the module switched on in the saved settings? Missing section/flag = on.
--- Old profiles stored a bare boolean instead of a table; normalise those.
+-- Is the module switched on in the saved settings? Resolution order:
+-- saved flag -> module.defaults.enabled -> on. Old profiles stored a bare boolean
+-- instead of a table; normalise those.
 local function IsEnabledInSettings(module)
     local profile = JugoUI.db and JugoUI.db.profile
-    if not profile then return true end
+    local fallback = true
+    if module.defaults and module.defaults.enabled ~= nil then
+        fallback = module.defaults.enabled and true or false
+    end
+    if not profile then return fallback end
     local key = DBKey(module)
     local section = profile[key]
     if type(section) == "table" then
+        if section.enabled == nil then return fallback end
         return section.enabled ~= false
     elseif type(section) == "boolean" then
         profile[key] = { enabled = section }
         return section
     end
-    return true
+    return fallback
 end
 
 local function SaveEnabled(module, enabled)
@@ -117,7 +132,21 @@ local ModuleMixin = {}
 function ModuleMixin:GetSetting(key, default)
     local section = Section(self)
     if section and section[key] ~= nil then return section[key] end
+    if default == nil and self.defaults then return self.defaults[key] end
     return default
+end
+
+-- Register an event only if this client knows it (GLOBAL_MOUSE_DOWN, LOSS_OF_CONTROL_*
+-- ... differ between Retail and the Classic flavours); an unknown name would throw.
+function ModuleMixin:RegisterEventSafe(event, method)
+    if C_EventUtils and C_EventUtils.IsEventValid and not C_EventUtils.IsEventValid(event) then
+        return false
+    end
+    return (pcall(self.RegisterEvent, self, event, method))
+end
+
+function ModuleMixin:Sync()
+    return Core:SyncModule(self.name)
 end
 
 function ModuleMixin:SetSetting(key, value)
@@ -152,11 +181,18 @@ function Core:CreateModule(name, autoStart)
         autoStart = autoStart,
     }
     for k, v in pairs(ModuleMixin) do module[k] = v end
+    if autoStart == true then
+        LibStub("AceEvent-3.0"):Embed(module)
+        -- Managed modules register themselves: a forgotten RegisterModule call
+        -- would otherwise leave the module silently dead.
+        self:RegisterModule(name, module, true)
+    end
     return module
 end
 
 -- Register a module (legacy name kept: ~35 call sites). Returns the module.
-function Core:RegisterModule(name, module)
+-- Modules made with CreateModule(name, true) are registered automatically.
+function Core:RegisterModule(name, module, deferStart)
     if type(name) ~= "string" or type(module) ~= "table" then
         JugoUI.Util.Error("RegisterModule: bad arguments", tostring(name))
         return
@@ -180,7 +216,16 @@ function Core:RegisterModule(name, module)
     -- being listed in ModuleLoadOrder must not change that, or they would run
     -- their initialisation twice.
     if self.running and module.autoStart == true then
-        self:StartModule(name)
+        if deferStart then
+            -- Created via CreateModule: the file is still defining its hooks.
+            C_Timer.After(0, function()
+                if self.modules[name] == module and self.moduleStatus[name] == nil then
+                    self:StartModule(name)
+                end
+            end)
+        else
+            self:StartModule(name)
+        end
     end
     return module
 end
@@ -238,7 +283,9 @@ function Core:InitializeModules()
         local module = self.modules[name]
         if module and IsManaged(name, module) then
             self:StartModule(name)
-            if self.moduleStatus[name] == false then
+            -- Opt-in modules (defaults.enabled == false) are off by design: no notice.
+            local optIn = module.defaults and module.defaults.enabled == false
+            if self.moduleStatus[name] == false and not optIn then
                 tinsert(disabled, name)
             end
         end
@@ -258,6 +305,8 @@ function Core:EnableModule(name, silent)
     local module = self.modules[name]
     if not module then return false end
     if self.moduleStatus[name] then return true end
+    if starting[name] then return false end   -- OnEnable calling back into Sync
+    starting[name] = true
 
     if not initialized[name] then
         initialized[name] = true
@@ -270,7 +319,11 @@ function Core:EnableModule(name, silent)
     if module.OnEnable then
         ok = SafeCall(name, "OnEnable", module.OnEnable, module)
     end
+    starting[name] = nil
     self.moduleStatus[name] = ok
+    if not ok and module.UnregisterAllEvents then
+        pcall(module.UnregisterAllEvents, module)   -- no half-started module
+    end
     if ok then
         self.moduleErrors[name] = nil
         if not silent then SaveEnabled(module, true) end
@@ -286,6 +339,7 @@ function Core:DisableModule(name)
     if module.OnDisable then
         SafeCall(name, "OnDisable", module.OnDisable, module)
     end
+    if module.UnregisterAllEvents then pcall(module.UnregisterAllEvents, module) end
     self.moduleStatus[name] = false
     SaveEnabled(module, false)
     self:SendMessage("JUGOUI_MODULE_DISABLED", name)
@@ -299,10 +353,27 @@ function Core:ToggleModule(name)
     return self:EnableModule(name)
 end
 
+-- Make the runtime state match the saved `enabled` flag (used by the config
+-- callbacks of modules that react to their own checkbox).
+function Core:SyncModule(name)
+    local module = self.modules[name]
+    if not module then return false end
+    local want = IsEnabledInSettings(module)
+    local have = self.moduleStatus[name] == true
+    if want and not have then
+        return self:EnableModule(name, true)
+    elseif have and not want then
+        self:DisableModule(name)
+    end
+    return want
+end
+
 -- Ask every enabled module to re-read its settings (profile change, login).
 function Core:UpdateAllModules()
     for _, name in ipairs(self.moduleOrder) do
         local module = self.modules[name]
+        -- A profile switch can flip a module's `enabled` flag: reconcile first.
+        if module and module.autoStart == true then self:SyncModule(name) end
         if module and self.moduleStatus[name] and module.OnUpdate then
             SafeCall(name, "OnUpdate", module.OnUpdate, module)
         end
@@ -362,6 +433,7 @@ function Core:OnDisable()
             if module and module.OnDisable then
                 SafeCall(name, "OnDisable", module.OnDisable, module)
             end
+            if module and module.UnregisterAllEvents then pcall(module.UnregisterAllEvents, module) end
             self.moduleStatus[name] = false
         end
     end

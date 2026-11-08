@@ -1,5 +1,6 @@
--- JugoUI Cooldown Text — countdown numbers on every cooldown.
--- We use Blizzard's BUILT-IN cooldown count (the `countdownForCooldowns` CVar)
+-- JugoUI Cooldown Text -- countdown numbers on every cooldown.
+--
+-- Uses Blizzard's BUILT-IN cooldown count (the `countdownForCooldowns` CVar)
 -- instead of hooking the shared Cooldown metatable. The old metatable hook ran
 -- our code inside Blizzard's secure SetCooldown calls and TAINTED the addon
 -- (which then forbade the combat-log registration and blocked secure drivers).
@@ -7,55 +8,35 @@
 
 local ADDON_NAME, JugoUI = ...
 
-local Cooldowns = {}
+local Cooldowns = JugoUI.Core:CreateModule("Cooldowns", true)
 JugoUI.Cooldowns = Cooldowns
 
-local defaults = {
-    enabled = true,
-}
+Cooldowns.defaults = { enabled = true }
 
-function Cooldowns:GetSetting(key)
-    if JugoUI.db and JugoUI.db.profile and JugoUI.db.profile.cooldowns then
-        local v = JugoUI.db.profile.cooldowns[key]
-        if v ~= nil then return v end
-    end
-    return defaults[key]
-end
-
-function Cooldowns:Apply()
-    local on = self:GetSetting("enabled") ~= false
-    -- Blizzard's native countdown numbers on all cooldown swipes
+-- The CVar mirrors the module state: on while enabled, off otherwise.
+local function SetCountdown(on)
     pcall(SetCVar, "countdownForCooldowns", on and "1" or "0")
 end
 
-Cooldowns.ApplySettings = Cooldowns.Apply
+function Cooldowns:Apply()
+    SetCountdown(self:GetSetting("enabled") ~= false)
+end
 
-function Cooldowns:Initialize()
-    if self.initialized then return end
-    if not (JugoUI.db and JugoUI.db.profile) then
-        C_Timer.After(0.5, function() self:Initialize() end)
-        return
-    end
-    self.initialized = true
+function Cooldowns:OnEnable()
+    SetCountdown(true)
+    -- Re-assert after login/zoning (the account CVar sync can flip it back).
+    self:RegisterEvent("PLAYER_ENTERING_WORLD", "Apply")
+end
+
+function Cooldowns:OnDisable()
+    SetCountdown(false)
+end
+
+function Cooldowns:OnUpdate()
     self:Apply()
-
-    -- Re-assert after login/zoning (account CVar sync can flip it)
-    local ev = CreateFrame("Frame")
-    ev:RegisterEvent("PLAYER_ENTERING_WORLD")
-    ev:SetScript("OnEvent", function() Cooldowns:Apply() end)
 end
 
-local function RegisterModule()
-    if JugoUI.Core and JugoUI.Core.RegisterModule then
-        JugoUI.Core:RegisterModule("Cooldowns", Cooldowns)
-    end
+-- Called by the config checkbox.
+function Cooldowns:ApplySettings()
+    self:Sync()
 end
-
-local initFrame = CreateFrame("Frame")
-initFrame:RegisterEvent("PLAYER_LOGIN")
-initFrame:SetScript("OnEvent", function()
-    C_Timer.After(0.3, function()
-        RegisterModule()
-        Cooldowns:Initialize()
-    end)
-end)

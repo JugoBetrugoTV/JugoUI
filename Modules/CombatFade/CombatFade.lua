@@ -1,16 +1,15 @@
--- JugoUI Combat Fade — fades action bars, bags and the micro menu out of combat
+-- JugoUI Combat Fade -- fades action bars, bags and the micro menu out of combat
 -- and brings them back instantly in combat or on mouseover, for a clean PvP UI.
 -- Pure SetAlpha (no secure ops, no taint). Also bundles two small QoL toggles:
 -- hide the player hit indicator and filter the spammy red error text.
 
 local ADDON_NAME, JugoUI = ...
-local Util = JugoUI.Util
 
-local CombatFade = {}
+local CombatFade = JugoUI.Core:CreateModule("CombatFade", true)
 JugoUI.CombatFade = CombatFade
 
-local defaults = {
-    enabled = false,        -- off by default (opt-in)
+CombatFade.defaults = {
+    enabled = false,        -- opt-in
     fadedAlpha = 0.0,       -- alpha when faded out
     fadeDuration = 0.25,
     fadeBars = true,
@@ -20,42 +19,38 @@ local defaults = {
     hideErrors = false,
 }
 
-function CombatFade:GetSetting(key)
-    if JugoUI.db and JugoUI.db.profile and JugoUI.db.profile.combatfade then
-        local v = JugoUI.db.profile.combatfade[key]
-        if v ~= nil then return v end
-    end
-    return defaults[key]
-end
+local POLL_INTERVAL = 0.2
 
--- ---- collect the frames we fade -------------------------------------------
-function CombatFade:GetTargets()
+-- ---- targets ----------------------------------------------------------------
+function CombatFade:ResolveTargets()
     local t = {}
     if self:GetSetting("fadeBars") then
         if JugoUI.CustomBars and JugoUI.CustomBars.bars then
-            for _, bar in pairs(JugoUI.CustomBars.bars) do t[#t+1] = bar end
+            for _, bar in pairs(JugoUI.CustomBars.bars) do t[#t + 1] = bar end
         else
-            for _, name in ipairs({ "MainMenuBar", "MultiBarBottomLeft", "MultiBarBottomRight", "MultiBarRight", "MultiBarLeft" }) do
-                if _G[name] then t[#t+1] = _G[name] end
+            for _, name in ipairs({ "MainMenuBar", "MultiBarBottomLeft", "MultiBarBottomRight",
+                                    "MultiBarRight", "MultiBarLeft" }) do
+                if _G[name] then t[#t + 1] = _G[name] end
             end
         end
     end
     if self:GetSetting("fadeBags") then
-        if _G.BagsBar then t[#t+1] = _G.BagsBar
-        elseif _G.MainMenuBarBackpackButton then t[#t+1] = _G.MainMenuBarBackpackButton end
+        local bags = _G.BagsBar or _G.MainMenuBarBackpackButton
+        if bags then t[#t + 1] = bags end
     end
     if self:GetSetting("fadeMicroMenu") then
-        if _G.MicroMenuContainer then t[#t+1] = _G.MicroMenuContainer
-        elseif _G.MicroMenu then t[#t+1] = _G.MicroMenu end
+        local micro = _G.MicroMenuContainer or _G.MicroMenu
+        if micro then t[#t + 1] = micro end
     end
+    self.targets = t
     return t
 end
 
 local function FadeTo(frame, target, duration)
-    if not frame then return end
     local cur = frame:GetAlpha() or 1
-    if math.abs(cur - target) < 0.02 then frame:SetAlpha(target); return end
-    if target > cur then
+    if math.abs(cur - target) < 0.02 then
+        frame:SetAlpha(target)
+    elseif target > cur then
         UIFrameFadeIn(frame, duration, cur, target)
     else
         UIFrameFadeOut(frame, duration, cur, target)
@@ -63,140 +58,141 @@ local function FadeTo(frame, target, duration)
 end
 
 function CombatFade:SetState(faded)
-    if self._faded == faded then return end
-    self._faded = faded
+    if self.faded == faded then return end
+    self.faded = faded
     local alpha = faded and self:GetSetting("fadedAlpha") or 1
-    local dur = self:GetSetting("fadeDuration") or 0.25
-    for _, frame in ipairs(self:GetTargets()) do
-        FadeTo(frame, alpha, dur)
+    local duration = self:GetSetting("fadeDuration") or 0.25
+    for _, frame in ipairs(self.targets or {}) do
+        FadeTo(frame, alpha, duration)
     end
 end
 
-function CombatFade:MouseOverTargets()
-    for _, frame in ipairs(self._targets or {}) do
-        if frame.IsMouseOver and frame:IsMouseOver() then return true end
-        if frame.GetChildren then
-            for _, c in ipairs({ frame:GetChildren() }) do
-                if c.IsMouseOver and c:IsMouseOver() then return true end
-            end
+local function IsMouseOverTree(frame)
+    if frame.IsMouseOver and frame:IsMouseOver() then return true end
+    if frame.GetChildren then
+        for _, child in ipairs({ frame:GetChildren() }) do
+            if child.IsMouseOver and child:IsMouseOver() then return true end
         end
     end
     return false
 end
 
+function CombatFade:MouseOverTargets()
+    for _, frame in ipairs(self.targets or {}) do
+        if IsMouseOverTree(frame) then return true end
+    end
+    return false
+end
+
+local function EditModeActive()
+    return EditModeManagerFrame and EditModeManagerFrame.IsEditModeActive
+        and EditModeManagerFrame:IsEditModeActive()
+end
+
+-- Decide faded/visible. Visible in combat, while mousing over, or in Edit Mode.
 function CombatFade:Evaluate()
-    if self:GetSetting("enabled") == false then
-        self:SetState(false)
-        return
-    end
-    -- Never fade while editing the layout
-    if EditModeManagerFrame and EditModeManagerFrame.IsEditModeActive
-       and EditModeManagerFrame:IsEditModeActive() then
-        self:SetState(false)
-        return
-    end
-    -- In combat or mousing over -> full; otherwise faded
-    if InCombatLockdown() or self:MouseOverTargets() then
+    if EditModeActive() or InCombatLockdown() or self:MouseOverTargets() then
         self:SetState(false)
     else
         self:SetState(true)
     end
+    -- Mouseover polling only makes sense out of combat.
+    if self.poller then self.poller:SetShown(not InCombatLockdown()) end
 end
 
--- ---- hit indicator + error frame ------------------------------------------
+-- ---- hit indicator + error text ---------------------------------------------
 function CombatFade:ApplyHitIndicator()
-    if self:GetSetting("hideHitIndicator") == false then return end
+    if not self:GetSetting("hideHitIndicator") then return end
     pcall(function()
-        local hi = PlayerFrame and PlayerFrame.PlayerFrameContent
-            and PlayerFrame.PlayerFrameContent.PlayerFrameContentMain
-            and PlayerFrame.PlayerFrameContent.PlayerFrameContentMain.HitIndicator
-        if hi then hi:Hide() end
-        if PetHitIndicator and not self._petHooked then
-            self._petHooked = true
+        local content = PlayerFrame and PlayerFrame.PlayerFrameContent
+        local main = content and content.PlayerFrameContentMain
+        if main and main.HitIndicator then main.HitIndicator:Hide() end
+        if PetHitIndicator and not self.petHooked then
+            self.petHooked = true
             hooksecurefunc(PetHitIndicator, "Show", PetHitIndicator.Hide)
         end
     end)
 end
 
-function CombatFade:ApplyErrorFilter()
-    if self._errHooked then return end
-    if self:GetSetting("hideErrors") == false then return end
-    self._errHooked = true
-    local f = _G.UIErrorsFrame
-    if not f or not f.AddMessage then return end
-    local orig = f.AddMessage
-    f.AddMessage = function(self2, msg, ...)
-        if CombatFade:GetSetting("hideErrors") then
-            -- Suppress the spammy combat error lines; let real info through
-            if type(msg) == "string" and (
-                msg:find(SPELL_FAILED_NOT_YET_RECOVERED or "noch nicht bereit", 1, true)
-                or msg == (ERR_OUT_OF_RANGE or "Außer Reichweite")
-                or msg == (ERR_OUT_OF_ENERGY or "")
-                or msg == (ERR_OUT_OF_RAGE or "")
-                or msg == (ERR_OUT_OF_FOCUS or "")
-                or msg == (ERR_OUT_OF_MANA or "")
-                or msg == (ERR_SPELL_COOLDOWN or "")
-                or msg == (SPELL_FAILED_NOT_BEHIND or "")
-                or msg == (SPELL_FAILED_UNIT_NOT_INFRONT or "")
-            ) then
-                return
-            end
+-- Messages dropped by the error filter. Built once from whatever constants this
+-- client defines (a missing constant must not turn into an empty-string match).
+local suppressed
+local function IsSuppressedError(msg)
+    if type(msg) ~= "string" then return false end
+    if not suppressed then
+        suppressed = {}
+        for _, key in ipairs({ "ERR_OUT_OF_RANGE", "ERR_OUT_OF_ENERGY", "ERR_OUT_OF_RAGE",
+                               "ERR_OUT_OF_FOCUS", "ERR_OUT_OF_MANA", "ERR_SPELL_COOLDOWN",
+                               "SPELL_FAILED_NOT_BEHIND", "SPELL_FAILED_UNIT_NOT_INFRONT" }) do
+            local text = _G[key]
+            if type(text) == "string" and text ~= "" then suppressed[text] = true end
         end
-        return orig(self2, msg, ...)
+    end
+    if suppressed[msg] then return true end
+    local notReady = _G.SPELL_FAILED_NOT_YET_RECOVERED
+    return type(notReady) == "string" and msg:find(notReady, 1, true) ~= nil
+end
+
+-- AddMessage can't be unhooked again, so the wrapper is installed once and
+-- checks the live setting on every message.
+function CombatFade:InstallErrorFilter()
+    if self.errHooked then return end
+    local frame = _G.UIErrorsFrame
+    if not frame or not frame.AddMessage then return end
+    self.errHooked = true
+
+    local original = frame.AddMessage
+    frame.AddMessage = function(this, msg, ...)
+        if CombatFade:GetSetting("hideErrors") and IsSuppressedError(msg) then return end
+        return original(this, msg, ...)
     end
 end
 
-function CombatFade:ApplySettings()
-    self._targets = self:GetTargets()
+-- ---- lifecycle --------------------------------------------------------------
+function CombatFade:Refresh()
+    self:ResolveTargets()
     self:ApplyHitIndicator()
-    self:ApplyErrorFilter()
-    self._faded = nil   -- force re-evaluate
+    if self:GetSetting("hideErrors") then self:InstallErrorFilter() end
+    self.faded = nil   -- force a re-evaluation
     self:Evaluate()
 end
 
-function CombatFade:Initialize()
-    if self.initialized then return end
-    if not (JugoUI.db and JugoUI.db.profile) then
-        C_Timer.After(0.5, function() self:Initialize() end)
-        return
-    end
-    self.initialized = true
-    self._targets = self:GetTargets()
-    self:ApplyHitIndicator()
-    self:ApplyErrorFilter()
+function CombatFade:OnEnable()
+    self:RegisterEvent("PLAYER_REGEN_DISABLED", "Evaluate")
+    self:RegisterEvent("PLAYER_REGEN_ENABLED", "Evaluate")
+    self:RegisterEvent("PLAYER_ENTERING_WORLD", "Refresh")
 
-    local ev = CreateFrame("Frame")
-    ev:RegisterEvent("PLAYER_REGEN_DISABLED")
-    ev:RegisterEvent("PLAYER_REGEN_ENABLED")
-    ev:RegisterEvent("PLAYER_ENTERING_WORLD")
-    ev:SetScript("OnEvent", function() CombatFade:Evaluate() end)
-
-    -- Mouseover polling (throttled); only matters when fading is on + out of combat
-    local acc = 0
-    ev:SetScript("OnUpdate", function(_, e)
-        acc = acc + e
-        if acc < 0.2 then return end
-        acc = 0
-        if CombatFade:GetSetting("enabled") and not InCombatLockdown() then
+    -- Throttled mouseover poll; shown only while enabled and out of combat.
+    if not self.poller then
+        local poller = CreateFrame("Frame")
+        local acc = 0
+        poller:SetScript("OnUpdate", function(_, elapsed)
+            acc = acc + elapsed
+            if acc < POLL_INTERVAL then return end
+            acc = 0
             CombatFade:Evaluate()
-        end
-    end)
-    self.eventFrame = ev
-
-    self:Evaluate()
-end
-
-local function RegisterModule()
-    if JugoUI.Core and JugoUI.Core.RegisterModule then
-        JugoUI.Core:RegisterModule("CombatFade", CombatFade)
+        end)
+        self.poller = poller
     end
+
+    self:Refresh()
+    -- Other modules (custom bars, micro menu) build their frames a moment later.
+    C_Timer.After(1, function()
+        if self:IsEnabled() then self:Refresh() end
+    end)
 end
 
-local initFrame = CreateFrame("Frame")
-initFrame:RegisterEvent("PLAYER_LOGIN")
-initFrame:SetScript("OnEvent", function()
-    C_Timer.After(1, function()
-        RegisterModule()
-        CombatFade:Initialize()
-    end)
-end)
+function CombatFade:OnDisable()
+    if self.poller then self.poller:Hide() end
+    self:SetState(false)       -- bring everything back
+    self.faded = nil
+end
+
+function CombatFade:OnUpdate()
+    self:Refresh()
+end
+
+-- Called by the config widgets.
+function CombatFade:ApplySettings()
+    if self:Sync() then self:Refresh() end
+end

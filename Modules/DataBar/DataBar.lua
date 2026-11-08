@@ -1,17 +1,17 @@
--- JugoUI DataBar — movable bar of data texts (Gold, Durability, FPS, Latency,
+-- JugoUI DataBar -- movable bar of data texts (Gold, Durability, FPS, Latency,
 -- Bags, Friends, Guild, Time, Coords). Each segment has a tooltip and a click
 -- action. Self-contained successor to the old InfoBar.
 
 local ADDON_NAME, JugoUI = ...
 local Util = JugoUI.Util
 
-local DataBar = {}
+local DataBar = JugoUI.Core:CreateModule("DataBar", true)
 JugoUI.DataBar = DataBar
 
-local WHITE = "Interface\\Buttons\\WHITE8X8"
 local FONT = "Fonts\\FRIZQT__.TTF"
+local TEXT_COLOR = { 0.92, 0.93, 0.97 }
 
-local defaults = {
+DataBar.defaults = {
     enabled = true,
     width = 560,
     height = 24,
@@ -22,14 +22,6 @@ local defaults = {
     showBags = true, showFriends = true, showGuild = true, showTime = true,
     showCoords = true,
 }
-
-function DataBar:GetSetting(key)
-    if JugoUI.db and JugoUI.db.profile and JugoUI.db.profile.databar then
-        local v = JugoUI.db.profile.databar[key]
-        if v ~= nil then return v end
-    end
-    return defaults[key]
-end
 
 local function money(copper)
     local g = floor(copper / 10000)
@@ -156,9 +148,8 @@ SEG.coords = {
 -- Display order
 local ORDER = { "gold", "durability", "bags", "fps", "latency", "friends", "guild", "coords", "time" }
 
-function DataBar:CreateBar()
+function DataBar:Build()
     if self.bar then return self.bar end
-    local tr, tg, tb = Util.GetThemeColor()
 
     local bar = CreateFrame("Frame", "JugoUI_DataBar", UIParent, "BackdropTemplate")
     bar:SetSize(self:GetSetting("width"), self:GetSetting("height"))
@@ -166,42 +157,50 @@ function DataBar:CreateBar()
     bar:SetMovable(true)
     bar:SetClampedToScreen(true)
 
-    local pos = JugoUI.db and JugoUI.db.profile.databar and JugoUI.db.profile.databar.position
-    if pos then bar:SetPoint(pos[1], UIParent, pos[2], pos[3], pos[4])
-    -- Sit below the XP/Rep bar (which is now at the very top edge) so they don't overlap.
-    else bar:SetPoint("TOP", UIParent, "TOP", 0, -26) end
+    local pos = self:GetSetting("position")
+    if type(pos) == "table" and pos[1] then
+        bar:SetPoint(pos[1], UIParent, pos[2], pos[3], pos[4])
+    else
+        -- Sit below the XP/Rep bar (at the very top edge) so they don't overlap.
+        bar:SetPoint("TOP", UIParent, "TOP", 0, -26)
+    end
 
-    -- Clean look: plain dark fill only. No shadow/glow edge (it tiled into an
-    -- ugly repeating border on a thin bar), no hard border.
+    -- Plain dark fill only: a glow edge tiled into an ugly border on a thin bar.
     bar:SetBackdrop(nil)
-    local fill = bar:CreateTexture(nil, "BACKGROUND")
-    fill:SetAllPoints()
-    fill:SetColorTexture(0.05, 0.055, 0.065, self:GetSetting("bgAlpha"))
-    bar.fill = fill
+    bar.fill = bar:CreateTexture(nil, "BACKGROUND")
+    bar.fill:SetAllPoints()
 
-    -- drag (unlock via right-click anywhere when not locked, or always with shift)
+    -- Shift+drag moves the bar (also from any segment, see BuildSegments).
     bar:EnableMouse(true)
     bar:RegisterForDrag("LeftButton")
-    bar:SetScript("OnDragStart", function(s) if IsShiftKeyDown() then s:StartMoving() end end)
-    bar:SetScript("OnDragStop", function(s)
-        s:StopMovingOrSizing()
-        local p, _, rp, x, y = s:GetPoint()
-        JugoUI.db.profile.databar = JugoUI.db.profile.databar or {}
-        JugoUI.db.profile.databar.position = { p, rp, x, y }
+    bar:SetScript("OnDragStart", function(frame)
+        if IsShiftKeyDown() then frame:StartMoving() end
+    end)
+    bar:SetScript("OnDragStop", function(frame)
+        frame:StopMovingOrSizing()
+        local point, _, relativePoint, x, y = frame:GetPoint()
+        DataBar:SetSetting("position", { point, relativePoint, x, y })
     end)
 
     bar.segments = {}
+    bar.order = {}
     self.bar = bar
-    self:BuildSegments()
     return bar
+end
+
+function DataBar:StyleBar()
+    local bar = self.bar
+    bar:SetHeight(self:GetSetting("height"))
+    bar.fill:SetColorTexture(0.05, 0.055, 0.065, self:GetSetting("bgAlpha"))
 end
 
 function DataBar:BuildSegments()
     local bar = self.bar
-    local fs = self:GetSetting("fontSize")
+    local size = self:GetSetting("fontSize")
+
     for _, seg in pairs(bar.segments) do seg:Hide() end
     wipe(bar.segments)
-    bar.order = {}
+    wipe(bar.order)
 
     for _, id in ipairs(ORDER) do
         local def = SEG[id]
@@ -209,33 +208,39 @@ function DataBar:BuildSegments()
             local seg = CreateFrame("Button", nil, bar)
             seg:SetHeight(bar:GetHeight())
 
-            local icon
             if def.icon then
-                icon = seg:CreateTexture(nil, "ARTWORK")
-                icon:SetSize(fs + 1, fs + 1)
-                icon:SetPoint("LEFT", 0, 0)
-                icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-                icon:SetTexture(def.icon)
-                seg.icon = icon
+                seg.icon = seg:CreateTexture(nil, "ARTWORK")
+                seg.icon:SetSize(size + 1, size + 1)
+                seg.icon:SetPoint("LEFT", 0, 0)
+                seg.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+                seg.icon:SetTexture(def.icon)
             end
-            local txt = seg:CreateFontString(nil, "OVERLAY")
-            txt:SetFont(FONT, fs, "OUTLINE")
-            txt:SetPoint("LEFT", icon or seg, icon and "RIGHT" or "LEFT", icon and 4 or 0, 0)
-            txt:SetTextColor(0.92, 0.93, 0.97)
-            seg.txt = txt
+            seg.txt = seg:CreateFontString(nil, "OVERLAY")
+            seg.txt:SetFont(FONT, size, "OUTLINE")
+            if seg.icon then
+                seg.txt:SetPoint("LEFT", seg.icon, "RIGHT", 4, 0)
+            else
+                seg.txt:SetPoint("LEFT", seg, "LEFT", 0, 0)
+            end
+            seg.txt:SetTextColor(unpack(TEXT_COLOR))
             seg.def = def
 
-            seg:SetScript("OnEnter", function(s)
-                GameTooltip:SetOwner(s, "ANCHOR_BOTTOM")
-                if def.tip then def.tip(s) end
+            seg:SetScript("OnEnter", function(frame)
+                GameTooltip:SetOwner(frame, "ANCHOR_BOTTOM")
+                if def.tip then def.tip(frame) end
                 GameTooltip:AddLine("|cff666666Shift+Ziehen zum Verschieben|r")
                 GameTooltip:Show()
-                s.txt:SetTextColor(1, 1, 1)
+                frame.txt:SetTextColor(1, 1, 1)
             end)
-            seg:SetScript("OnLeave", function(s) GameTooltip:Hide(); s.txt:SetTextColor(0.92, 0.93, 0.97) end)
+            seg:SetScript("OnLeave", function(frame)
+                GameTooltip:Hide()
+                frame.txt:SetTextColor(unpack(TEXT_COLOR))
+            end)
             if def.onClick then seg:SetScript("OnClick", def.onClick) end
             seg:RegisterForDrag("LeftButton")
-            seg:SetScript("OnDragStart", function() if IsShiftKeyDown() then bar:StartMoving() end end)
+            seg:SetScript("OnDragStart", function()
+                if IsShiftKeyDown() then bar:StartMoving() end
+            end)
             seg:SetScript("OnDragStop", function() bar:GetScript("OnDragStop")(bar) end)
 
             bar.segments[id] = seg
@@ -244,29 +249,28 @@ function DataBar:BuildSegments()
     end
 end
 
--- Pack segments left->right by their real content width, with even gaps, then
--- size the bar to fit. Called after text is refreshed so widths are current.
+-- Pack segments left->right by their real content width with even gaps, then
+-- size the bar to fit. Called after the texts are refreshed so widths are current.
 function DataBar:Layout()
     local bar = self.bar
-    if not bar or not bar.order then return end
-    local fs = self:GetSetting("fontSize")
-    local PAD = 18           -- gap between segments
-    local SIDE = 14          -- left/right inner margin
+    if not bar then return end
+    local size = self:GetSetting("fontSize")
+    local GAP, SIDE = 18, 14
     local x = SIDE
     for _, seg in ipairs(bar.order) do
         if seg:IsShown() then
-            local w = seg.txt:GetStringWidth() + (seg.icon and (fs + 1 + 4) or 0)
+            local w = seg.txt:GetStringWidth() + (seg.icon and (size + 1 + 4) or 0)
             seg:SetWidth(w)
             seg:ClearAllPoints()
             seg:SetPoint("LEFT", bar, "LEFT", x, 0)
-            x = x + w + PAD
+            x = x + w + GAP
         end
     end
-    local total = math.max(120, x - PAD + SIDE)
-    bar:SetWidth(total)
+    bar:SetWidth(math.max(120, x - GAP + SIDE))
 end
 
 function DataBar:UpdateAll()
+    self.dirty = false
     if not self.bar then return end
     for _, seg in pairs(self.bar.segments) do
         local ok, text = pcall(seg.def.text)
@@ -276,47 +280,49 @@ function DataBar:UpdateAll()
     self:Layout()
 end
 
-function DataBar:ApplySettings()
+-- BAG_UPDATE & co. fire in bursts: refresh once per burst.
+function DataBar:QueueUpdate()
+    if self.dirty then return end
+    self.dirty = true
+    C_Timer.After(0.2, function()
+        if self.dirty and self.ticker then self:UpdateAll() end
+    end)
+end
+
+function DataBar:Refresh()
     if not self.bar then return end
-    self.bar:SetHeight(self:GetSetting("height"))
-    if self.bar.fill then self.bar.fill:SetColorTexture(0.05, 0.055, 0.065, self:GetSetting("bgAlpha")) end
+    self:StyleBar()
     self:BuildSegments()
     self:UpdateAll()
-    self.bar:SetShown(self:GetSetting("enabled") ~= false)
 end
 
-function DataBar:Initialize()
-    if self.initialized then return end
-    if not (JugoUI.db and JugoUI.db.profile) then
-        C_Timer.After(0.5, function() self:Initialize() end)
-        return
+function DataBar:OnEnable()
+    self:Build()
+    self.bar:Show()
+    self:Refresh()
+
+    self:RegisterEvent("PLAYER_MONEY", "QueueUpdate")
+    self:RegisterEvent("UPDATE_INVENTORY_DURABILITY", "QueueUpdate")
+    self:RegisterEvent("BAG_UPDATE", "QueueUpdate")
+
+    -- FPS / latency / time / coordinates have no event: poll once a second, but
+    -- only while the bar exists and is enabled.
+    self.ticker = C_Timer.NewTicker(1, function() self:UpdateAll() end)
+end
+
+function DataBar:OnDisable()
+    if self.ticker then
+        self.ticker:Cancel()
+        self.ticker = nil
     end
-    self.initialized = true
-    if self:GetSetting("enabled") == false then return end
-
-    self:CreateBar()
-    self:UpdateAll()
-
-    C_Timer.NewTicker(1, function() DataBar:UpdateAll() end)
-
-    local ev = CreateFrame("Frame")
-    ev:RegisterEvent("PLAYER_MONEY")
-    ev:RegisterEvent("UPDATE_INVENTORY_DURABILITY")
-    ev:RegisterEvent("BAG_UPDATE")
-    ev:SetScript("OnEvent", function() DataBar:UpdateAll() end)
+    if self.bar then self.bar:Hide() end
 end
 
-local function RegisterModule()
-    if JugoUI.Core and JugoUI.Core.RegisterModule then
-        JugoUI.Core:RegisterModule("DataBar", DataBar)
-    end
+function DataBar:OnUpdate()
+    self:Refresh()
 end
 
-local initFrame = CreateFrame("Frame")
-initFrame:RegisterEvent("PLAYER_LOGIN")
-initFrame:SetScript("OnEvent", function()
-    C_Timer.After(1, function()
-        RegisterModule()
-        DataBar:Initialize()
-    end)
-end)
+-- Called by the config widgets.
+function DataBar:ApplySettings()
+    if self:Sync() then self:Refresh() end
+end

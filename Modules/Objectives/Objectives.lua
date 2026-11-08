@@ -1,4 +1,4 @@
--- JugoUI Objective Tracker — restyles Blizzard's quest/objective tracker into
+-- JugoUI Objective Tracker -- restyles Blizzard's quest/objective tracker into
 -- the JugoUI look: clean fonts, accent headers, a movable anchor, an optional
 -- combat fade, and a subtle slide-in. We skin Blizzard's tracker rather than
 -- rebuilding it, so scenarios, bonus objectives and world quests keep working.
@@ -6,54 +6,59 @@
 local ADDON_NAME, JugoUI = ...
 local Util = JugoUI.Util
 
-local Objectives = {}
+local Objectives = JugoUI.Core:CreateModule("Objectives", true)
 JugoUI.Objectives = Objectives
 
-local FONT = "Fonts\\FRIZQT__.TTF"
-
-local defaults = {
+Objectives.defaults = {
     enabled = true,
     headerScale = 1.0,
     combatFade = false,     -- fade the tracker while in combat
     accentHeaders = true,
 }
 
-function Objectives:GetSetting(key)
-    if JugoUI.db and JugoUI.db.profile and JugoUI.db.profile.objectives then
-        local v = JugoUI.db.profile.objectives[key]
-        if v ~= nil then return v end
-    end
-    return defaults[key]
-end
+local FONT = "Fonts\\FRIZQT__.TTF"
+local FIND_ATTEMPTS = 20    -- x 0.5s: the tracker may not exist yet at login
 
 local function Tracker()
     return _G.ObjectiveTrackerFrame
 end
 
--- Recolor a module header text to the accent color + our font
+-- ---- skin -----------------------------------------------------------------------
 function Objectives:StyleHeaders()
     if self:GetSetting("accentHeaders") == false then return end
-    local tr, tg, tb = Util.GetThemeColor()
     local tf = Tracker()
     if not tf then return end
 
-    local function styleHeader(h)
-        if not h then return end
-        local text = h.Text or (h.GetRegions and select(1, h:GetRegions()))
+    local tr, tg, tb = Util.GetThemeColor()
+    local r, g, b = math.min(1, tr * 0.6 + 0.4), math.min(1, tg * 0.6 + 0.4), math.min(1, tb * 0.6 + 0.4)
+    local size = 13 * (self:GetSetting("headerScale") or 1)
+
+    local function styleHeader(header)
+        if not header then return end
+        local text = header.Text or (header.GetRegions and (header:GetRegions()))
         if text and text.SetFont then
-            pcall(text.SetFont, text, FONT, 13 * (self:GetSetting("headerScale") or 1), "OUTLINE")
-            pcall(text.SetTextColor, text, math.min(1, tr * 0.6 + 0.4), math.min(1, tg * 0.6 + 0.4), math.min(1, tb * 0.6 + 0.4))
+            pcall(text.SetFont, text, FONT, size, "OUTLINE")
+            pcall(text.SetTextColor, text, r, g, b)
         end
     end
 
     styleHeader(tf.Header)
-    -- Modern tracker keeps its sub-modules in .modules
-    if tf.modules then
-        for _, m in pairs(tf.modules) do styleHeader(m.Header) end
+    if tf.modules then      -- the modern tracker keeps its sub-modules here
+        for _, sub in pairs(tf.modules) do styleHeader(sub.Header) end
     end
 end
 
--- Movable anchor: detach the tracker and let the user drag it
+-- Blizzard re-styles on many quest events; coalesce those into one pass.
+function Objectives:QueueStyle()
+    if self.styleQueued then return end
+    self.styleQueued = true
+    C_Timer.After(0.1, function()
+        self.styleQueued = false
+        if self.active then self:StyleHeaders() end
+    end)
+end
+
+-- ---- movable anchor ---------------------------------------------------------------
 function Objectives:SetupAnchor()
     local tf = Tracker()
     if not tf or self.anchor then return end
@@ -62,31 +67,32 @@ function Objectives:SetupAnchor()
     anchor:SetSize(260, 30)
     anchor:SetMovable(true)
     anchor:EnableMouse(false)
-    local pos = JugoUI.db and JugoUI.db.profile.objectives and JugoUI.db.profile.objectives.position
-    if pos then anchor:SetPoint(pos[1], UIParent, pos[2], pos[3], pos[4])
-    else anchor:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", -90, -260) end
+    local pos = self:GetSetting("position")
+    if type(pos) == "table" and pos[1] then
+        anchor:SetPoint(pos[1], UIParent, pos[2], pos[3], pos[4])
+    else
+        anchor:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", -90, -260)
+    end
     self.anchor = anchor
 
-    -- Pin the tracker to our anchor (guarded; never in combat)
+    -- Pin the tracker to our anchor. Never in combat (the tracker can be anchored
+    -- to protected frames), and never while we are already pinning.
     local function pin()
         if InCombatLockdown() then return end
+        self.pinning = true
         pcall(tf.ClearAllPoints, tf)
         pcall(tf.SetPoint, tf, "TOPRIGHT", anchor, "TOPRIGHT", 0, 0)
+        self.pinning = false
     end
-    self._pin = pin
+    self.pin = pin
     pin()
-    -- Blizzard re-anchors on some events; re-pin after combat
-    if not self._pinHooked then
-        self._pinHooked = true
-        hooksecurefunc(tf, "SetPoint", function(_, _, rel)
-            if self._pinning then return end
-            if rel ~= anchor and not InCombatLockdown() then
-                self._pinning = true
-                pin()
-                self._pinning = false
-            end
-        end)
-    end
+
+    -- Blizzard re-anchors the tracker on some events; pull it back. Hooked once:
+    -- a secure hook can't be removed, so it checks `active` instead.
+    hooksecurefunc(tf, "SetPoint", function(_, _, relativeTo)
+        if self.pinning or not self.active then return end
+        if relativeTo ~= anchor then pin() end
+    end)
 end
 
 function Objectives:Unlock()
@@ -96,21 +102,22 @@ function Objectives:Unlock()
     a:EnableMouse(true)
     a:RegisterForDrag("LeftButton")
     if not a.overlay then
-        local o = a:CreateTexture(nil, "OVERLAY")
-        o:SetAllPoints(); o:SetColorTexture(0, 0.5, 0.25, 0.4)
-        local t = a:CreateFontString(nil, "OVERLAY")
-        t:SetFont(FONT, 11, "OUTLINE"); t:SetPoint("CENTER"); t:SetText("Quest-Tracker")
-        a.overlay = o
+        a.overlay = a:CreateTexture(nil, "OVERLAY")
+        a.overlay:SetAllPoints()
+        a.overlay:SetColorTexture(0, 0.5, 0.25, 0.4)
+        local label = a:CreateFontString(nil, "OVERLAY")
+        label:SetFont(FONT, 11, "OUTLINE")
+        label:SetPoint("CENTER")
+        label:SetText("Quest-Tracker")
     end
     a.overlay:Show()
     a:SetScript("OnDragStart", a.StartMoving)
-    a:SetScript("OnDragStop", function(s)
-        s:StopMovingOrSizing()
-        local p, _, rp, x, y = s:GetPoint()
-        JugoUI.db.profile.objectives = JugoUI.db.profile.objectives or {}
-        JugoUI.db.profile.objectives.position = { p, rp, x, y }
+    a:SetScript("OnDragStop", function(frame)
+        frame:StopMovingOrSizing()
+        local point, _, relativePoint, x, y = frame:GetPoint()
+        self:SetSetting("position", { point, relativePoint, x, y })
     end)
-    print(JugoUI.T("|cff00cc66JugoUI:|r Quest-Tracker entsperrt — ziehen zum Verschieben."))
+    Util.Print("Quest-Tracker entsperrt - ziehen zum Verschieben.")
 end
 
 function Objectives:Lock()
@@ -118,71 +125,73 @@ function Objectives:Lock()
     if not a then return end
     a:EnableMouse(false)
     if a.overlay then a.overlay:Hide() end
-    print("|cff00cc66JugoUI:|r Quest-Tracker fixiert.")
+    Util.Print("Quest-Tracker fixiert.")
 end
 
+-- ---- combat fade ------------------------------------------------------------------
 function Objectives:UpdateCombatFade()
     local tf = Tracker()
     if not tf then return end
-    if self:GetSetting("combatFade") and InCombatLockdown() then
-        tf:SetAlpha(0.15)
-    else
-        tf:SetAlpha(1)
-    end
+    local faded = self.active and self:GetSetting("combatFade") and InCombatLockdown()
+    tf:SetAlpha(faded and 0.15 or 1)
 end
 
-function Objectives:ApplySettings()
+-- ---- lifecycle ----------------------------------------------------------------------
+function Objectives:Refresh()
     self:StyleHeaders()
     self:UpdateCombatFade()
-    local tf = Tracker()
-    if tf then tf:SetShown(self:GetSetting("enabled") ~= false) end
 end
 
-function Objectives:Initialize()
-    if self.initialized then return end
-    if not (JugoUI.db and JugoUI.db.profile and Tracker()) then
-        C_Timer.After(0.5, function() self:Initialize() end)
-        return
-    end
-    self.initialized = true
-    if self:GetSetting("enabled") == false then return end
-
-    self:SetupAnchor()
-    self:StyleHeaders()
-
-    -- Slide-in on first show
+function Objectives:Start()
     local tf = Tracker()
-    if tf and not tf._jugoSlid then
+    self.active = true
+    self:SetupAnchor()
+    self:Refresh()
+
+    if not tf._jugoSlid then            -- slide-in on first show only
         tf._jugoSlid = true
         Util.FadeIn(tf, 0.4, 0, 1)
     end
 
-    local ev = CreateFrame("Frame")
-    ev:RegisterEvent("QUEST_LOG_UPDATE")
-    ev:RegisterEvent("ZONE_CHANGED_NEW_AREA")
-    ev:RegisterEvent("PLAYER_REGEN_DISABLED")
-    ev:RegisterEvent("PLAYER_REGEN_ENABLED")
-    ev:SetScript("OnEvent", function(_, event)
-        if event == "PLAYER_REGEN_DISABLED" or event == "PLAYER_REGEN_ENABLED" then
-            Objectives:UpdateCombatFade()
-        else
-            C_Timer.After(0.1, function() Objectives:StyleHeaders() end)
-        end
-    end)
-    self.eventFrame = ev
+    self:RegisterEvent("QUEST_LOG_UPDATE", "QueueStyle")
+    self:RegisterEvent("ZONE_CHANGED_NEW_AREA", "QueueStyle")
+    self:RegisterEvent("PLAYER_REGEN_DISABLED", "UpdateCombatFade")
+    self:RegisterEvent("PLAYER_REGEN_ENABLED", "UpdateCombatFade")
 end
 
-local function RegisterModule()
-    if JugoUI.Core and JugoUI.Core.RegisterModule then
-        JugoUI.Core:RegisterModule("Objectives", Objectives)
+function Objectives:OnEnable()
+    if Tracker() then
+        self:Start()
+        return
     end
+    -- The tracker is created by Blizzard code that may run after us: poll briefly.
+    local tries = 0
+    local function wait()
+        tries = tries + 1
+        if self.active or not self:IsEnabled() then return end
+        if Tracker() then
+            self:Start()
+        elseif tries < FIND_ATTEMPTS then
+            C_Timer.After(0.5, wait)
+        end
+    end
+    C_Timer.After(0.5, wait)
 end
 
-local initFrame = CreateFrame("Frame")
-initFrame:RegisterEvent("PLAYER_LOGIN")
-initFrame:SetScript("OnEvent", function()
-    C_Timer.After(1.5, function()
-        RegisterModule()
-        Objectives:Initialize()
-    end)
-end)
+-- Switching the skin off stops our work and restores the alpha. The tracker
+-- stays where it is; a /reload puts it back under Blizzard's layout control.
+function Objectives:OnDisable()
+    self.active = false
+    local tf = Tracker()
+    if tf then tf:SetAlpha(1) end
+    if self.anchor then self.anchor:EnableMouse(false) end
+end
+
+function Objectives:OnUpdate()
+    if self.active then self:Refresh() end
+end
+
+-- Called by the config widgets.
+function Objectives:ApplySettings()
+    if self:Sync() and self.active then self:Refresh() end
+end

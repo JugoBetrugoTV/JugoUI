@@ -1,44 +1,45 @@
--- JugoUI AFK Mode v2 — modern cinematic AFK screen
+-- JugoUI AFK Mode v2 -- modern cinematic AFK screen
 -- Letterbox bars with accent line, slowly rotating full-body 3D model on the
 -- left, clock / character / zone / AFK-timer block bottom-right, subtle logo.
 -- Secret-safe: UnitIsAFK can return a secret boolean in restricted content.
 
 local ADDON_NAME, JugoUI = ...
+local Util = JugoUI.Util
 
-local AFKMode = {}
+local AFKMode = JugoUI.Core:CreateModule("AFKMode", true)
 JugoUI.AFKMode = AFKMode
+
+AFKMode.defaults = { enabled = true }
 
 local WHITE = "Interface\\Buttons\\WHITE8X8"
 local FONT = "Fonts\\FRIZQT__.TTF"
 local FONT_BIG = "Fonts\\MORPHEUS.TTF"
-
-local isActive = false
-local afkStart = 0
-
-local function ThemeColor() return JugoUI.Util.GetThemeColor() end
+local TOP_H, BOT_H = 90, 140
+local BAR_COLOR = { 0.02, 0.022, 0.028, 0.97 }
 
 local function ClassColor()
     local _, class = UnitClass("player")
-    local c = RAID_CLASS_COLORS[class]
+    local c = class and RAID_CLASS_COLORS[class]
     if c then return c.r, c.g, c.b end
     return 1, 1, 1
 end
 
-function AFKMode:GetSetting(key, default)
-    if JugoUI.db and JugoUI.db.profile and JugoUI.db.profile.afkmode then
-        local v = JugoUI.db.profile.afkmode[key]
-        if v ~= nil then return v end
-    end
-    return default
+local function Bar(parent, ...)
+    local bar = parent:CreateTexture(nil, "BACKGROUND", nil, 0)
+    for _, point in ipairs({ ... }) do bar:SetPoint(point) end
+    bar:SetColorTexture(unpack(BAR_COLOR))
+    return bar
 end
 
--- ============================================================
--- Screen construction (lazy)
--- ============================================================
+local function Text(parent, font, size, flags)
+    local fs = parent:CreateFontString(nil, "OVERLAY")
+    fs:SetFont(font, size, flags)
+    return fs
+end
+
+-- ---- screen construction (lazy) --------------------------------------------------
 function AFKMode:Build()
     if self.screen then return self.screen end
-    local tr, tg, tb = ThemeColor()
-    local cr, cg, cb = ClassColor()
 
     local s = CreateFrame("Frame", "JugoUI_AFKScreen", UIParent)
     s:SetAllPoints(UIParent)
@@ -47,37 +48,31 @@ function AFKMode:Build()
     s:Hide()
     self.screen = s
 
-    -- Darken the world slightly
+    -- Darken the world slightly.
     local dim = s:CreateTexture(nil, "BACKGROUND", nil, -8)
     dim:SetAllPoints()
     dim:SetColorTexture(0, 0, 0, 0.45)
 
-    -- Cinematic letterbox bars
-    local TOP_H, BOT_H = 90, 140
-    local top = s:CreateTexture(nil, "BACKGROUND", nil, 0)
-    top:SetPoint("TOPLEFT"); top:SetPoint("TOPRIGHT")
+    -- Cinematic letterbox bars.
+    local top = Bar(s, "TOPLEFT", "TOPRIGHT")
     top:SetHeight(TOP_H)
-    top:SetColorTexture(0.02, 0.022, 0.028, 0.97)
-    local bottom = s:CreateTexture(nil, "BACKGROUND", nil, 0)
-    bottom:SetPoint("BOTTOMLEFT"); bottom:SetPoint("BOTTOMRIGHT")
+    local bottom = Bar(s, "BOTTOMLEFT", "BOTTOMRIGHT")
     bottom:SetHeight(BOT_H)
-    bottom:SetColorTexture(0.02, 0.022, 0.028, 0.97)
 
-    -- Accent lines on the inner letterbox edges (signature element)
-    local topLine = s:CreateTexture(nil, "ARTWORK")
-    topLine:SetPoint("TOPLEFT", 0, -TOP_H)
-    topLine:SetPoint("TOPRIGHT", 0, -TOP_H)
-    topLine:SetHeight(2)
-    topLine:SetTexture(WHITE)
-    JugoUI.Util.SetGradient(topLine, "HORIZONTAL", tr, tg, tb, 1, tr, tg, tb, 0.05)
-    local botLine = s:CreateTexture(nil, "ARTWORK")
-    botLine:SetPoint("BOTTOMLEFT", 0, BOT_H)
-    botLine:SetPoint("BOTTOMRIGHT", 0, BOT_H)
-    botLine:SetHeight(2)
-    botLine:SetTexture(WHITE)
-    JugoUI.Util.SetGradient(botLine, "HORIZONTAL", tr, tg, tb, 0.05, tr, tg, tb, 1)
+    -- Accent lines on the inner letterbox edges (signature element). The colour
+    -- is applied in ApplyTheme() so a theme change shows up on the next AFK.
+    s.topLine = s:CreateTexture(nil, "ARTWORK")
+    s.topLine:SetPoint("TOPLEFT", 0, -TOP_H)
+    s.topLine:SetPoint("TOPRIGHT", 0, -TOP_H)
+    s.topLine:SetHeight(2)
+    s.topLine:SetTexture(WHITE)
+    s.botLine = s:CreateTexture(nil, "ARTWORK")
+    s.botLine:SetPoint("BOTTOMLEFT", 0, BOT_H)
+    s.botLine:SetPoint("BOTTOMRIGHT", 0, BOT_H)
+    s.botLine:SetHeight(2)
+    s.botLine:SetTexture(WHITE)
 
-    -- Slowly rotating full-body model (left half)
+    -- Slowly rotating full-body model (left half).
     local model = CreateFrame("PlayerModel", nil, s)
     model:SetPoint("TOPLEFT", 40, -TOP_H)
     model:SetPoint("BOTTOMRIGHT", s, "BOTTOM", -80, BOT_H)
@@ -87,138 +82,129 @@ function AFKMode:Build()
     s.model = model
     s.facing = 0
 
-    -- "AFK" tag, top-left in the letterbox
-    local afkTag = s:CreateFontString(nil, "OVERLAY")
-    afkTag:SetFont(FONT_BIG, 42, "OUTLINE")
-    afkTag:SetPoint("LEFT", top, "LEFT", 40, -6)
-    afkTag:SetText("AFK")
-    afkTag:SetTextColor(tr, tg, tb)
-    s.afkTag = afkTag
+    s.afkTag = Text(s, FONT_BIG, 42, "OUTLINE")
+    s.afkTag:SetPoint("LEFT", top, "LEFT", 40, -6)
+    s.afkTag:SetText("AFK")
 
-    -- Logo hint, top-right
-    local brand = s:CreateFontString(nil, "OVERLAY")
-    brand:SetFont(FONT, 14, "OUTLINE")
+    local brand = Text(s, FONT, 14, "OUTLINE")
     brand:SetPoint("RIGHT", top, "RIGHT", -40, -6)
     brand:SetText("|cff00cc66Jugo|rUI")
     brand:SetAlpha(0.6)
 
-    -- Info block, bottom-right inside the letterbox
-    local clock = s:CreateFontString(nil, "OVERLAY")
-    clock:SetFont(FONT_BIG, 52, "OUTLINE")
-    clock:SetPoint("BOTTOMRIGHT", bottom, "TOPRIGHT", -40, -64)
-    clock:SetTextColor(1, 1, 1)
-    s.clock = clock
+    -- Info block inside the bottom letterbox.
+    s.clock = Text(s, FONT_BIG, 52, "OUTLINE")
+    s.clock:SetPoint("BOTTOMRIGHT", bottom, "TOPRIGHT", -40, -64)
+    s.clock:SetTextColor(1, 1, 1)
 
-    local dateText = s:CreateFontString(nil, "OVERLAY")
-    dateText:SetFont(FONT, 13, "")
-    dateText:SetPoint("TOPRIGHT", clock, "BOTTOMRIGHT", -2, -4)
-    dateText:SetTextColor(0.6, 0.62, 0.68)
-    s.dateText = dateText
+    s.dateText = Text(s, FONT, 13, "")
+    s.dateText:SetPoint("TOPRIGHT", s.clock, "BOTTOMRIGHT", -2, -4)
+    s.dateText:SetTextColor(0.6, 0.62, 0.68)
 
-    local nameText = s:CreateFontString(nil, "OVERLAY")
-    nameText:SetFont(FONT_BIG, 30, "OUTLINE")
-    nameText:SetPoint("BOTTOMLEFT", bottom, "TOPLEFT", 40, -56)
-    nameText:SetTextColor(cr, cg, cb)
-    s.nameText = nameText
+    s.nameText = Text(s, FONT_BIG, 30, "OUTLINE")
+    s.nameText:SetPoint("BOTTOMLEFT", bottom, "TOPLEFT", 40, -56)
 
-    local infoText = s:CreateFontString(nil, "OVERLAY")
-    infoText:SetFont(FONT, 13, "")
-    infoText:SetPoint("TOPLEFT", nameText, "BOTTOMLEFT", 2, -6)
-    infoText:SetTextColor(0.7, 0.72, 0.78)
-    s.infoText = infoText
+    s.infoText = Text(s, FONT, 13, "")
+    s.infoText:SetPoint("TOPLEFT", s.nameText, "BOTTOMLEFT", 2, -6)
+    s.infoText:SetTextColor(0.7, 0.72, 0.78)
 
-    local timerText = s:CreateFontString(nil, "OVERLAY")
-    timerText:SetFont(FONT, 14, "OUTLINE")
-    timerText:SetPoint("TOPLEFT", infoText, "BOTTOMLEFT", 0, -10)
-    timerText:SetTextColor(tr, tg, tb)
-    s.timerText = timerText
+    s.timerText = Text(s, FONT, 14, "OUTLINE")
+    s.timerText:SetPoint("TOPLEFT", s.infoText, "BOTTOMLEFT", 0, -10)
 
-    local hint = s:CreateFontString(nil, "OVERLAY")
-    hint:SetFont(FONT, 11, "")
+    local hint = Text(s, FONT, 11, "")
     hint:SetPoint("BOTTOM", bottom, "BOTTOM", 0, 16)
     hint:SetText("Bewegen oder /afk beendet den AFK-Modus")
     hint:SetTextColor(0.45, 0.47, 0.52)
 
-    -- Ticker: clock / timer / model rotation
-    s:SetScript("OnUpdate", function(self2, elapsed)
-        self2.facing = (self2.facing + elapsed * 0.25) % (math.pi * 2)
-        pcall(self2.model.SetFacing, self2.model, self2.facing)
-        self2._acc = (self2._acc or 1) + elapsed
-        if self2._acc >= 1 then
-            self2._acc = 0
-            self2.clock:SetText(date("%H:%M"))
-            self2.dateText:SetText(date("%A, %d. %B %Y"))
-            local mins = math.floor((GetTime() - afkStart) / 60)
-            local secs = math.floor((GetTime() - afkStart) % 60)
-            self2.timerText:SetText(("AFK seit %d:%02d"):format(mins, secs))
-        end
+    -- Clock / timer once a second, model rotation every frame. The screen is
+    -- hidden when not AFK, so none of this runs outside the AFK state.
+    s:SetScript("OnUpdate", function(frame, elapsed)
+        frame.facing = (frame.facing + elapsed * 0.25) % (math.pi * 2)
+        pcall(frame.model.SetFacing, frame.model, frame.facing)
+        frame.acc = (frame.acc or 1) + elapsed
+        if frame.acc < 1 then return end
+        frame.acc = 0
+        frame.clock:SetText(date("%H:%M"))
+        frame.dateText:SetText(date("%A, %d. %B %Y"))
+        local afkFor = GetTime() - (AFKMode.afkStart or GetTime())
+        frame.timerText:SetText(("AFK seit %d:%02d"):format(math.floor(afkFor / 60), math.floor(afkFor % 60)))
     end)
 
     return s
 end
 
--- ============================================================
--- Show / hide
--- ============================================================
-function AFKMode:Show()
-    if isActive then return end
-    if InCombatLockdown() then return end
-    isActive = true
-    afkStart = GetTime()
+function AFKMode:ApplyTheme()
+    local s = self.screen
+    if not s then return end
+    local tr, tg, tb = Util.GetThemeColor()
+    Util.SetGradient(s.topLine, "HORIZONTAL", tr, tg, tb, 1, tr, tg, tb, 0.05)
+    Util.SetGradient(s.botLine, "HORIZONTAL", tr, tg, tb, 0.05, tr, tg, tb, 1)
+    s.afkTag:SetTextColor(tr, tg, tb)
+    s.timerText:SetTextColor(tr, tg, tb)
+    s.nameText:SetTextColor(ClassColor())
+end
+
+-- ---- show / hide --------------------------------------------------------------------
+function AFKMode:ShowScreen()
+    if self.active or InCombatLockdown() then return end
+    self.active = true
+    self.afkStart = GetTime()
 
     local s = self:Build()
-    -- Fill live data
-    local cr, cg, cb = ClassColor()
+    self:ApplyTheme()
     s.nameText:SetText(UnitName("player") or "")
-    s.nameText:SetTextColor(cr, cg, cb)
-    local _, classLoc = UnitClassBase and UnitClass("player") or nil, UnitClass("player")
-    local className = UnitClass("player")
-    s.infoText:SetText(("Level %s %s  —  %s"):format(
-        UnitLevel("player") or "?", className or "", GetZoneText() or ""))
+    s.infoText:SetText(("Level %s %s  -  %s"):format(
+        UnitLevel("player") or "?", UnitClass("player") or "", GetZoneText() or ""))
     pcall(s.model.SetUnit, s.model, "player")
     s.facing = 0
-    s._acc = 1 -- force immediate clock fill
+    s.acc = 1               -- fill the clock immediately
 
     s:SetAlpha(0)
     s:Show()
     UIFrameFadeIn(s, 0.4, 0, 1)
 end
 
-function AFKMode:Hide()
-    if not isActive then return end
-    isActive = false
+function AFKMode:HideScreen()
+    if not self.active then return end
+    self.active = false
     local s = self.screen
-    if s then
-        UIFrameFadeOut(s, 0.25, s:GetAlpha(), 0)
-        C_Timer.After(0.3, function()
-            if not isActive and s then s:Hide() end
-        end)
+    if not s then return end
+    UIFrameFadeOut(s, 0.25, s:GetAlpha(), 0)
+    C_Timer.After(0.3, function()
+        if not self.active then s:Hide() end
+    end)
+end
+
+-- ---- events -------------------------------------------------------------------------
+function AFKMode:OnFlagsChanged(_, unit)
+    if unit and unit ~= "player" then return end
+    self:Evaluate()
+end
+
+function AFKMode:Evaluate()
+    -- UnitIsAFK returns a SECRET boolean in restricted content: never test it
+    -- raw. Plain() gives nil there, which we treat as "not AFK".
+    if Util.Plain(UnitIsAFK("player")) then
+        self:ShowScreen()
+    else
+        self:HideScreen()
     end
 end
 
--- ============================================================
--- Events
--- ============================================================
-local events = CreateFrame("Frame")
-events:RegisterEvent("PLAYER_FLAGS_CHANGED")
-events:RegisterEvent("PLAYER_REGEN_DISABLED")
-events:RegisterEvent("PLAYER_ENTERING_WORLD")
-events:SetScript("OnEvent", function(_, event, unit)
-    if event == "PLAYER_REGEN_DISABLED" then
-        AFKMode:Hide()
-        return
-    end
-    if event == "PLAYER_FLAGS_CHANGED" and unit ~= "player" then return end
-    if AFKMode:GetSetting("enabled", true) == false then
-        AFKMode:Hide()
-        return
-    end
-    -- UnitIsAFK returns a SECRET boolean in restricted content -- never
-    -- boolean-test it raw. Plain() gives nil there; treat as "not AFK".
-    local afk = JugoUI.Util.Plain(UnitIsAFK("player"))
-    if afk then
-        AFKMode:Show()
-    else
-        AFKMode:Hide()
-    end
-end)
+function AFKMode:OnEnable()
+    self:RegisterEvent("PLAYER_FLAGS_CHANGED", "OnFlagsChanged")
+    self:RegisterEvent("PLAYER_ENTERING_WORLD", "Evaluate")
+    self:RegisterEvent("PLAYER_REGEN_DISABLED", "HideScreen")
+    self:Evaluate()
+end
+
+function AFKMode:OnDisable()
+    self:HideScreen()
+end
+
+function AFKMode:OnUpdate()
+    if self.active then self:ApplyTheme() end
+end
+
+function AFKMode:ApplySettings()
+    self:Sync()
+end
