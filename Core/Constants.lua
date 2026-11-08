@@ -4,8 +4,8 @@
 local ADDON_NAME, JugoUI = ...
 
 -- Version info (jede Version traegt einen Namen; Details in CHANGELOG.md)
-JugoUI.VERSION = "1.1.11"
-JugoUI.VERSION_NAME = "Forever"
+JugoUI.VERSION = "1.2.0"
+JugoUI.VERSION_NAME = "Fundament"
 JugoUI.ADDON_NAME = ADDON_NAME
 JugoUI.WOW_VERSION = select(4, GetBuildInfo())
 JugoUI.IS_RETAIL = JugoUI.WOW_VERSION >= 110000
@@ -975,7 +975,6 @@ JugoUI.ModuleLoadOrder = {
     "Bags",
     "Character",
     "QoL",
-    "FCT",
 }
 
 -- Events that trigger full UI updates

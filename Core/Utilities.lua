@@ -53,18 +53,34 @@ Util.NAME_FONT = "Fonts\\ARIALN.TTF"
 
 -- String utilities
 function Util.Trim(str)
+    if type(str) ~= "string" then return "" end
     return str:match("^%s*(.-)%s*$")
 end
 
+-- Split on a PLAIN delimiter (it used to be spliced into a Lua pattern, so "."
+-- matched every character and "%"/"-"/"(" raised errors or split wrongly).
+-- Empty fields are kept: Split("a,,b", ",") -> { "a", "", "b" }.
 function Util.Split(str, delimiter)
     local result = {}
-    for match in (str .. delimiter):gmatch("(.-)" .. delimiter) do
-        table.insert(result, match)
+    if type(str) ~= "string" then return result end
+    if type(delimiter) ~= "string" or delimiter == "" then
+        result[1] = str
+        return result
     end
-    return result
+    local pos = 1
+    while true do
+        local from, to = str:find(delimiter, pos, true)
+        if not from then
+            result[#result + 1] = str:sub(pos)
+            return result
+        end
+        result[#result + 1] = str:sub(pos, from - 1)
+        pos = to + 1
+    end
 end
 
 function Util.FormatNumber(num)
+    if type(num) ~= "number" then return "0" end
     if num >= 1e9 then
         return string.format("%.1fB", num / 1e9)
     elseif num >= 1e6 then
@@ -109,6 +125,7 @@ function Util.PowerCurMaxText(unit, powerType)
 end
 
 function Util.FormatTime(seconds)
+    if type(seconds) ~= "number" or seconds < 0 then seconds = 0 end
     if seconds >= 86400 then
         return string.format("%dd", math.floor(seconds / 86400))
     elseif seconds >= 3600 then
@@ -123,6 +140,7 @@ function Util.FormatTime(seconds)
 end
 
 function Util.FormatMoney(copper)
+    if type(copper) ~= "number" or copper < 0 then copper = 0 end
     local gold = math.floor(copper / 10000)
     local silver = math.floor((copper % 10000) / 100)
     local copperRem = copper % 100
@@ -400,17 +418,20 @@ function Util.FadeOut(frame, duration, startAlpha, endAlpha)
 end
 
 -- Table utilities
-function Util.DeepCopy(orig)
-    local copy
-    if type(orig) == "table" then
-        copy = {}
-        for k, v in next, orig, nil do
-            copy[Util.DeepCopy(k)] = Util.DeepCopy(v)
-        end
-        setmetatable(copy, Util.DeepCopy(getmetatable(orig)))
-    else
-        copy = orig
+-- Deep copy of plain data tables. Cycle-safe (shared/self references are
+-- preserved) and the metatable is SHARED, not cloned: cloning it duplicated
+-- __index tables/functions and could not be correct for them anyway.
+function Util.DeepCopy(orig, seen)
+    if type(orig) ~= "table" then return orig end
+    seen = seen or {}
+    if seen[orig] then return seen[orig] end
+    local copy = {}
+    seen[orig] = copy
+    for k, v in next, orig, nil do
+        copy[Util.DeepCopy(k, seen)] = Util.DeepCopy(v, seen)
     end
+    local mt = getmetatable(orig)
+    if mt then setmetatable(copy, mt) end
     return copy
 end
 

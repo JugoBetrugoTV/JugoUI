@@ -5,6 +5,48 @@ Jede Version trägt einen Namen: `vX.Y.Z "Name"`.
 
 ---
 
+## v1.2.0 "Fundament" (2026-11-08)
+
+Neubau Phase 1: Kern des Addons (Modul-Manager, Datenbank, Hilfsfunktionen)
+von Grund auf neu geschrieben. Die Module selbst sind in dieser Version noch
+unveraendert und folgen in den naechsten Phasen. Gespeicherte Einstellungen
+(`JugoUIDB`) bleiben vollstaendig kompatibel.
+
+### Changed
+- **`Core/Core.lua` neu**: ein einheitlicher Modul-Lebenszyklus
+  (`RegisterModule -> OnInitialize -> OnEnable -> OnDisable`).
+  - Jeder Hook laeuft geschuetzt (`xpcall`): ein fehlerhaftes Modul bricht den
+    Start der anderen nicht mehr ab; der Fehler steht in `/jugo status`.
+  - `module.db` ist jetzt immer gesetzt. Vorher war es `nil` fuer alle Module,
+    die beim Laden der Dateien registriert wurden (die DB existiert erst spaeter).
+  - Neue Option `autoStart`: neue Module setzen `autoStart = true` und brauchen
+    keinen eigenen `PLAYER_LOGIN`-/Timer-Start mehr. Alte Module, die sich selbst
+    starten, laufen unveraendert weiter und werden nie doppelt initialisiert.
+  - Neue Nachrichten (AceEvent): `JUGOUI_MODULE_ENABLED`, `JUGOUI_MODULE_DISABLED`,
+    `JUGOUI_PROFILE_CHANGED`.
+  - Neue Befehle: `/jugo enable|disable|toggle <modul>`, `/jugo version`.
+    `/jugo status` zeigt jetzt alle Module inkl. Fehler und "self-managed".
+- **`Core/Database.lua` neu**: nummerierte Migrationen, Schema-Version pro
+  Profil (`profile._schema`), Migration laeuft auch beim Profilwechsel/-kopieren.
+  Migration v2 wandelt alte Boolean-Abschnitte (`profile.chat = true`) in
+  Tabellen um. `Export()` escaped Strings korrekt und sortiert die Schluessel.
+
+### Fixed
+- `Util.Split` baute den Trenner in ein Lua-Pattern ein: `"."` traf jedes
+  Zeichen, `"%"`/`"("` warfen Fehler. Dadurch war `Database:Get/Set` mit
+  Punkt-Pfaden unbrauchbar. Jetzt Plain-Suche, leere Felder bleiben erhalten.
+- `Util.DeepCopy`: zyklensicher, Metatables werden geteilt statt geklont.
+- `Util.Trim/FormatNumber/FormatTime/FormatMoney` vertragen `nil`/negative Werte.
+- Tote Eintraege in `JugoUI.ModuleLoadOrder` ("FCT") entfernt.
+
+### Getestet
+- Lua 5.1 (wie WoW): Syntax aller 102 Lua-Dateien, 40 Verhaltenstests des
+  Kerns gegen gestubbte WoW-API (Lebenszyklus, Fehlerisolation, Spaet-
+  Registrierung, Migration, Export-Roundtrip, Slash-Befehle).
+- NICHT im WoW-Client getestet.
+
+---
+
 ## v1.1.11 "Forever" (2026-09-17)
 
 ### Added

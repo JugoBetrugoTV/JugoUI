@@ -1,325 +1,453 @@
 -- JugoUI Core
--- Main addon initialization and module management
+-- Addon bootstrap and module manager.
+--
+-- Module lifecycle (one place, one order):
+--     RegisterModule -> OnInitialize -> OnEnable ... OnDisable
+--
+--   * Every hook is optional and runs inside pcall: one broken module can no
+--     longer abort the start of the others, and its error is kept in
+--     Core.moduleErrors[name] (shown by /jugo status).
+--   * Modules registered at file-load time are started by Core:OnEnable if they
+--     are "managed":
+--         module.autoStart == true            -> managed
+--         module.autoStart == false           -> never started by the Core
+--         module.autoStart == nil             -> managed iff it is listed in
+--                                                JugoUI.ModuleLoadOrder (legacy)
+--   * Modules registered LATER (e.g. on PLAYER_LOGIN) are started immediately
+--     only with autoStart == true. Legacy modules that bootstrap themselves
+--     (PLAYER_LOGIN + timer) therefore keep working unchanged and are never
+--     initialised twice.
+--     New / rewritten modules set autoStart = true and drop their own bootstrap.
+--   * module.db is always JugoUI.db (also for modules registered before the
+--     database exists -- it is back-filled in OnInitialize).
+--
+-- Messages (AceEvent): JUGOUI_MODULE_ENABLED / JUGOUI_MODULE_DISABLED (name),
+-- JUGOUI_PROFILE_CHANGED.
 
 local ADDON_NAME, JugoUI = ...
 
--- Create the main addon object with Ace3
 local AceAddon = LibStub("AceAddon-3.0")
-local AceEvent = LibStub("AceEvent-3.0")
-local AceConsole = LibStub("AceConsole-3.0")
-local AceHook = LibStub("AceHook-3.0")
 
--- Create the addon
 local Core = AceAddon:NewAddon(ADDON_NAME, "AceEvent-3.0", "AceConsole-3.0", "AceHook-3.0")
 JugoUI.Core = Core
 
--- Module registry
-Core.modules = {}
-Core.moduleStatus = {}
+local pcall, xpcall, pairs, ipairs, type, tostring = pcall, xpcall, pairs, ipairs, type, tostring
+local tinsert, tconcat, sort = table.insert, table.concat, table.sort
 
--- Called when the addon is initialized
-function Core:OnInitialize()
-    -- Initialize database
-    JugoUI.Database:Initialize()
+Core.modules = {}        -- name -> module table
+Core.moduleOrder = {}    -- names in registration order
+Core.moduleStatus = {}   -- name -> true (enabled) / false (disabled)
+Core.moduleErrors = {}   -- name -> last error string
+Core.running = false     -- true once InitializeModules has run
 
-    -- Store reference to settings
-    self.db = JugoUI.db
+local initialized = {}   -- name -> true once OnInitialize ran
 
-    -- Register slash commands
-    self:RegisterChatCommand("jugo", "SlashCommand")
-    self:RegisterChatCommand("jugoui", "SlashCommand")
+-- ---------------------------------------------------------------------------
+-- helpers
+-- ---------------------------------------------------------------------------
 
-    -- Initialize the config system
-    if JugoUI.Config then
-        JugoUI.Config:Initialize()
-    end
+local function Print(...) JugoUI.Util.Print(...) end
+local function Debug(...) JugoUI.Util.Debug(...) end
 
-    JugoUI.Util.Debug("Core initialized")
+-- Run fn(module) protected. xpcall (not pcall) so the global error handler
+-- (BugSack / our ErrorLog) sees the full stack; the failure is also recorded on
+-- Core.moduleErrors and the caller carries on with the next module.
+local function SafeCall(name, what, fn, module)
+    local ok = xpcall(function() return fn(module) end, function(err)
+        local msg = ("%s:%s failed: %s"):format(name, what, tostring(err))
+        Core.moduleErrors[name] = msg
+        local handler = geterrorhandler()
+        if handler then return handler(msg) end
+        return msg
+    end)
+    return ok
 end
 
--- Called when the addon is enabled
-function Core:OnEnable()
-    -- Register events
-    self:RegisterEvent("PLAYER_ENTERING_WORLD", "OnPlayerEnteringWorld")
-    self:RegisterEvent("PLAYER_REGEN_ENABLED", "OnCombatEnd")
-    self:RegisterEvent("PLAYER_REGEN_DISABLED", "OnCombatStart")
-
-    -- Create minimap button
-    if JugoUI.MinimapButton then
-        JugoUI.MinimapButton:Initialize()
-    end
-
-    -- (No chat spam on login.)
-
-    -- ALWAYS initialize the modules -- the setup wizard runs modally on top and
-    -- applies its choices via the finishing reload. (Previously modules were
-    -- skipped while the wizard was due: pressing "Skip" then left a dead UI with
-    -- no frames/bars until a manual reload.)
-    self:InitializeModules()
-
-    -- First-run: show the setup wizard on top
-    if JugoUI.Setup and JugoUI.Setup:ShouldRun() then
-        C_Timer.After(1, function()
-            JugoUI.Setup:Start()
-        end)
-    end
-
-    JugoUI.Util.Debug("Core enabled")
+local function DBKey(module)
+    return module.dbKey or module.name:lower()
 end
 
--- Called when the addon is disabled
-function Core:OnDisable()
-    -- Disable all modules
-    for name, module in pairs(self.modules) do
-        if module.OnDisable then
-            module:OnDisable()
-        end
-    end
-
-    JugoUI.Util.Debug("Core disabled")
+-- Settings section of a module, or nil.
+local function Section(module)
+    local profile = JugoUI.db and JugoUI.db.profile
+    local section = profile and profile[DBKey(module)]
+    if type(section) == "table" then return section end
+    return nil
 end
 
--- Handle slash commands
-function Core:SlashCommand(input)
-    input = input and input:trim():lower() or ""
-
-    if input == "" or input == "config" or input == "options" then
-        self:ToggleConfig()
-    elseif input == "reset" then
-        JugoUI.Database:ResetProfile()
-    elseif input == "status" then
-        self:PrintStatus()
-    elseif input == "debug" then
-        JugoUI.DEBUG = not JugoUI.DEBUG
-        JugoUI.Util.Print("Debug mode:", JugoUI.DEBUG and "enabled" or "disabled")
-    else
-        JugoUI.Util.Print("Available commands:")
-        JugoUI.Util.Print("  /jugo - Open configuration")
-        JugoUI.Util.Print("  /jugo reset - Reset to defaults")
-        JugoUI.Util.Print("  /jugo status - Show module status")
-        JugoUI.Util.Print("  /jugo debug - Toggle debug mode")
+-- Is the module switched on in the saved settings? Missing section/flag = on.
+-- Old profiles stored a bare boolean instead of a table; normalise those.
+local function IsEnabledInSettings(module)
+    local profile = JugoUI.db and JugoUI.db.profile
+    if not profile then return true end
+    local key = DBKey(module)
+    local section = profile[key]
+    if type(section) == "table" then
+        return section.enabled ~= false
+    elseif type(section) == "boolean" then
+        profile[key] = { enabled = section }
+        return section
     end
+    return true
 end
 
--- Toggle configuration window
-function Core:ToggleConfig()
-    if JugoUI.Config then
-        JugoUI.Config:Toggle()
-    end
+local function SaveEnabled(module, enabled)
+    local profile = JugoUI.db and JugoUI.db.profile
+    if not profile then return end
+    local key = DBKey(module)
+    if type(profile[key]) ~= "table" then profile[key] = {} end
+    profile[key].enabled = enabled and true or false
 end
 
--- Print module status
-function Core:PrintStatus()
-    JugoUI.Util.Print("Module Status:")
-    for _, name in ipairs(JugoUI.ModuleLoadOrder) do
-        local module = self.modules[name]
-        if module then
-            local status = self.moduleStatus[name] and "|cff00ff00enabled|r" or "|cffff0000disabled|r"
-            print("  " .. name .. ": " .. status)
-        end
+local function IsManaged(name, module)
+    if module.autoStart ~= nil then return module.autoStart and true or false end
+    for _, listed in ipairs(JugoUI.ModuleLoadOrder or {}) do
+        if listed == name then return true end
     end
+    return false
 end
 
--- Initialize all modules
-function Core:InitializeModules()
-    local loadedModules = {}
+-- ---------------------------------------------------------------------------
+-- module registry
+-- ---------------------------------------------------------------------------
 
-    for _, name in ipairs(JugoUI.ModuleLoadOrder) do
-        local module = self.modules[name]
-        if module then
-            local success, err = pcall(function()
-                if module.OnInitialize then
-                    module:OnInitialize()
-                end
+-- Default implementations shared by every module made with CreateModule.
+local ModuleMixin = {}
 
-                -- Check if module is enabled in settings
-                local dbKey = name:lower()
-                local dbSection = self.db.profile[dbKey]
-
-                -- Ensure dbSection is a table, not a boolean
-                local enabled = true  -- Default to enabled
-                if type(dbSection) == "table" then
-                    enabled = dbSection.enabled ~= false
-                elseif type(dbSection) == "boolean" then
-                    enabled = dbSection
-                    -- Fix the database to use proper table structure
-                    self.db.profile[dbKey] = { enabled = dbSection }
-                end
-
-                if enabled then
-                    if module.OnEnable then
-                        module:OnEnable()
-                    end
-                    self.moduleStatus[name] = true
-                    table.insert(loadedModules, name)
-                else
-                    self.moduleStatus[name] = false
-                end
-            end)
-
-            if not success then
-                JugoUI.Util.Error("Failed to initialize module:", name, err)
-            else
-                JugoUI.Util.Debug("Module initialized:", name)
-            end
-        end
-    end
-
-    -- Only show disabled modules (if any)
-    local disabledModules = {}
-    for _, name in ipairs(JugoUI.ModuleLoadOrder) do
-        if self.moduleStatus[name] == false then
-            table.insert(disabledModules, name)
-        end
-    end
-    if #disabledModules > 0 then
-        print("|cff00ff00JugoUI|r |cffff6666Disabled:|r " .. table.concat(disabledModules, ", "))
-    end
+function ModuleMixin:GetSetting(key, default)
+    local section = Section(self)
+    if section and section[key] ~= nil then return section[key] end
+    return default
 end
 
--- Register a new module
+function ModuleMixin:SetSetting(key, value)
+    local profile = JugoUI.db and JugoUI.db.profile
+    if not profile then return end
+    local dbKey = DBKey(self)
+    if type(profile[dbKey]) ~= "table" then profile[dbKey] = {} end
+    profile[dbKey][key] = value
+end
+
+function ModuleMixin:IsEnabled()
+    return Core.moduleStatus[self.name] == true
+end
+
+function ModuleMixin:OnInitialize() end
+function ModuleMixin:OnUpdate() end
+
+function ModuleMixin:OnEnable()
+    self.enabled = true
+end
+
+function ModuleMixin:OnDisable()
+    self.enabled = false
+end
+
+-- Create a module table with the default hooks and settings accessors.
+-- Pass autoStart = true for modules that should be started by the Core.
+function Core:CreateModule(name, autoStart)
+    local module = {
+        name = name,
+        enabled = false,
+        autoStart = autoStart,
+    }
+    for k, v in pairs(ModuleMixin) do module[k] = v end
+    return module
+end
+
+-- Register a module (legacy name kept: ~35 call sites). Returns the module.
 function Core:RegisterModule(name, module)
+    if type(name) ~= "string" or type(module) ~= "table" then
+        JugoUI.Util.Error("RegisterModule: bad arguments", tostring(name))
+        return
+    end
     if self.modules[name] then
         JugoUI.Util.Error("Module already registered:", name)
-        return
+        return self.modules[name]
     end
 
     self.modules[name] = module
+    tinsert(self.moduleOrder, name)
     module.name = name
     module.Core = self
-    module.db = JugoUI.db
+    module.db = JugoUI.db   -- nil before OnInitialize; back-filled there
 
-    JugoUI.Util.Debug("Module registered:", name)
+    Debug("Module registered:", name)
+
+    -- Registered after startup (e.g. on PLAYER_LOGIN): start it right away, but
+    -- only on an explicit opt-in. Legacy modules that register late (Nameplates,
+    -- RaidFrames, ...) bootstrap themselves and were never started by the Core;
+    -- being listed in ModuleLoadOrder must not change that, or they would run
+    -- their initialisation twice.
+    if self.running and module.autoStart == true then
+        self:StartModule(name)
+    end
+    return module
 end
 
--- Get a module by name
 function Core:GetModule(name)
     return self.modules[name]
 end
 
--- Enable a module
-function Core:EnableModule(name)
+function Core:IsModuleEnabled(name)
+    return self.moduleStatus[name] == true
+end
+
+-- Initialise (once) and enable (if the settings allow) a single module.
+function Core:StartModule(name)
     local module = self.modules[name]
-    if module and not self.moduleStatus[name] then
-        if module.OnEnable then
-            module:OnEnable()
-        end
-        self.moduleStatus[name] = true
+    if not module then return false end
 
-        -- Save to database
-        local dbKey = name:lower()
-        if self.db.profile[dbKey] then
-            self.db.profile[dbKey].enabled = true
+    if not initialized[name] then
+        initialized[name] = true
+        if module.OnInitialize then
+            SafeCall(name, "OnInitialize", module.OnInitialize, module)
         end
+    end
 
+    if IsEnabledInSettings(module) then
+        return self:EnableModule(name, true)
+    end
+    self.moduleStatus[name] = false
+    return false
+end
+
+-- Iteration order: JugoUI.ModuleLoadOrder first (explicit dependencies), then
+-- everything else in registration order.
+local function StartupOrder(self)
+    local order, seen = {}, {}
+    for _, name in ipairs(JugoUI.ModuleLoadOrder or {}) do
+        if self.modules[name] and not seen[name] then
+            seen[name] = true
+            tinsert(order, name)
+        end
+    end
+    for _, name in ipairs(self.moduleOrder) do
+        if not seen[name] then
+            seen[name] = true
+            tinsert(order, name)
+        end
+    end
+    return order
+end
+
+function Core:InitializeModules()
+    local disabled = {}
+
+    for _, name in ipairs(StartupOrder(self)) do
+        local module = self.modules[name]
+        if module and IsManaged(name, module) then
+            self:StartModule(name)
+            if self.moduleStatus[name] == false then
+                tinsert(disabled, name)
+            end
+        end
+    end
+    self.running = true
+
+    -- Modules that registered before the manager started but are unmanaged keep
+    -- their own bootstrap. Nothing to do for them here.
+
+    if #disabled > 0 then
+        print("|cff00ff00JugoUI|r |cffff6666Disabled:|r " .. tconcat(disabled, ", "))
     end
 end
 
--- Disable a module
+-- Enable a module. `silent` skips persisting the flag (used at startup).
+function Core:EnableModule(name, silent)
+    local module = self.modules[name]
+    if not module then return false end
+    if self.moduleStatus[name] then return true end
+
+    if not initialized[name] then
+        initialized[name] = true
+        if module.OnInitialize then
+            SafeCall(name, "OnInitialize", module.OnInitialize, module)
+        end
+    end
+
+    local ok = true
+    if module.OnEnable then
+        ok = SafeCall(name, "OnEnable", module.OnEnable, module)
+    end
+    self.moduleStatus[name] = ok
+    if ok then
+        self.moduleErrors[name] = nil
+        if not silent then SaveEnabled(module, true) end
+        self:SendMessage("JUGOUI_MODULE_ENABLED", name)
+    end
+    return ok
+end
+
 function Core:DisableModule(name)
     local module = self.modules[name]
-    if module and self.moduleStatus[name] then
-        if module.OnDisable then
-            module:OnDisable()
-        end
-        self.moduleStatus[name] = false
+    if not module or not self.moduleStatus[name] then return false end
 
-        -- Save to database
-        local dbKey = name:lower()
-        if self.db.profile[dbKey] then
-            self.db.profile[dbKey].enabled = false
-        end
-
+    if module.OnDisable then
+        SafeCall(name, "OnDisable", module.OnDisable, module)
     end
+    self.moduleStatus[name] = false
+    SaveEnabled(module, false)
+    self:SendMessage("JUGOUI_MODULE_DISABLED", name)
+    return true
 end
 
--- Toggle a module
 function Core:ToggleModule(name)
     if self.moduleStatus[name] then
-        self:DisableModule(name)
-    else
-        self:EnableModule(name)
+        return self:DisableModule(name)
     end
+    return self:EnableModule(name)
 end
 
--- Update all modules
+-- Ask every enabled module to re-read its settings (profile change, login).
 function Core:UpdateAllModules()
-    for name, module in pairs(self.modules) do
-        if self.moduleStatus[name] and module.OnUpdate then
-            module:OnUpdate()
+    for _, name in ipairs(self.moduleOrder) do
+        local module = self.modules[name]
+        if module and self.moduleStatus[name] and module.OnUpdate then
+            SafeCall(name, "OnUpdate", module.OnUpdate, module)
         end
     end
 end
 
--- Event: Player entering world
-function Core:OnPlayerEnteringWorld(event, isLogin, isReload)
+local function Dispatch(self, hook)
+    for _, name in ipairs(self.moduleOrder) do
+        local module = self.modules[name]
+        if module and self.moduleStatus[name] and module[hook] then
+            SafeCall(name, hook, module[hook], module)
+        end
+    end
+end
+
+-- ---------------------------------------------------------------------------
+-- addon lifecycle
+-- ---------------------------------------------------------------------------
+
+function Core:OnInitialize()
+    JugoUI.Database:Initialize()
+    self.db = JugoUI.db
+
+    -- Modules registered while the file chain was loading had no database yet.
+    for _, module in pairs(self.modules) do module.db = JugoUI.db end
+
+    self:RegisterChatCommand("jugo", "SlashCommand")
+    self:RegisterChatCommand("jugoui", "SlashCommand")
+
+    if JugoUI.Config then JugoUI.Config:Initialize() end
+
+    Debug("Core initialized")
+end
+
+function Core:OnEnable()
+    self:RegisterEvent("PLAYER_ENTERING_WORLD", "OnPlayerEnteringWorld")
+    self:RegisterEvent("PLAYER_REGEN_ENABLED", "OnCombatEnd")
+    self:RegisterEvent("PLAYER_REGEN_DISABLED", "OnCombatStart")
+
+    if JugoUI.MinimapButton then JugoUI.MinimapButton:Initialize() end
+
+    -- Always start the modules; the setup wizard runs modally on top and applies
+    -- its choices through the final reload (skipping it must not leave a dead UI).
+    self:InitializeModules()
+
+    if JugoUI.Setup and JugoUI.Setup:ShouldRun() then
+        C_Timer.After(1, function() JugoUI.Setup:Start() end)
+    end
+
+    Debug("Core enabled")
+end
+
+function Core:OnDisable()
+    for _, name in ipairs(self.moduleOrder) do
+        if self.moduleStatus[name] then
+            local module = self.modules[name]
+            if module and module.OnDisable then
+                SafeCall(name, "OnDisable", module.OnDisable, module)
+            end
+            self.moduleStatus[name] = false
+        end
+    end
+    self.running = false
+    Debug("Core disabled")
+end
+
+function Core:OnPlayerEnteringWorld(_, isLogin, isReload)
     if isLogin or isReload then
-        -- Update all modules
-        C_Timer.After(0.5, function()
-            self:UpdateAllModules()
-        end)
+        C_Timer.After(0.5, function() self:UpdateAllModules() end)
     end
 end
 
--- Event: Combat started
-function Core:OnCombatStart()
-    -- Notify modules of combat start
-    for name, module in pairs(self.modules) do
-        if self.moduleStatus[name] and module.OnCombatStart then
-            module:OnCombatStart()
+function Core:OnCombatStart() Dispatch(self, "OnCombatStart") end
+function Core:OnCombatEnd()   Dispatch(self, "OnCombatEnd")   end
+
+-- ---------------------------------------------------------------------------
+-- slash commands
+-- ---------------------------------------------------------------------------
+
+function Core:ToggleConfig()
+    if JugoUI.Config then JugoUI.Config:Toggle() end
+end
+
+function Core:PrintStatus()
+    Print("Module Status:")
+    local names = {}
+    for name in pairs(self.modules) do tinsert(names, name) end
+    sort(names)
+    for _, name in ipairs(names) do
+        local state
+        if self.moduleErrors[name] then
+            state = "|cffff0000error|r"
+        elseif self.moduleStatus[name] then
+            state = "|cff00ff00enabled|r"
+        elseif self.moduleStatus[name] == false then
+            state = "|cffff6666disabled|r"
+        else
+            state = "|cff888888self-managed|r"
+        end
+        print(("  %s: %s"):format(name, state))
+        if self.moduleErrors[name] then
+            print("    |cffff6666" .. self.moduleErrors[name] .. "|r")
         end
     end
 end
 
--- Event: Combat ended
-function Core:OnCombatEnd()
-    -- Notify modules of combat end
-    for name, module in pairs(self.modules) do
-        if self.moduleStatus[name] and module.OnCombatEnd then
-            module:OnCombatEnd()
+function Core:SlashCommand(input)
+    input = (input or ""):trim()
+    local cmd, arg = input:match("^(%S*)%s*(.-)$")
+    cmd = (cmd or ""):lower()
+
+    if cmd == "" or cmd == "config" or cmd == "options" then
+        self:ToggleConfig()
+    elseif cmd == "reset" then
+        JugoUI.Database:ResetProfile()
+    elseif cmd == "status" then
+        self:PrintStatus()
+    elseif cmd == "enable" or cmd == "disable" or cmd == "toggle" then
+        local target
+        for name in pairs(self.modules) do
+            if name:lower() == arg:lower() then target = name break end
         end
-    end
-end
-
--- Create a simple module template
-function Core:CreateModule(name)
-    local module = {
-        name = name,
-        enabled = false,
-    }
-
-    function module:OnInitialize()
-        -- Override in implementation
-    end
-
-    function module:OnEnable()
-        self.enabled = true
-    end
-
-    function module:OnDisable()
-        self.enabled = false
-    end
-
-    function module:OnUpdate()
-        -- Override in implementation
-    end
-
-    function module:GetSetting(key, default)
-        local dbKey = self.name:lower()
-        local section = JugoUI.db.profile[dbKey]
-        if section and section[key] ~= nil then
-            return section[key]
+        if not target then
+            Print("Unknown module:", arg)
+        elseif cmd == "enable" then
+            self:EnableModule(target)
+        elseif cmd == "disable" then
+            self:DisableModule(target)
+        else
+            self:ToggleModule(target)
         end
-        return default
+    elseif cmd == "version" then
+        Print(("v%s \"%s\" (%s, interface %s)"):format(
+            JugoUI.VERSION, JugoUI.VERSION_NAME or "", JugoUI.FLAVOR or "?",
+            tostring(JugoUI.WOW_VERSION)))
+    elseif cmd == "debug" then
+        JugoUI.DEBUG = not JugoUI.DEBUG
+        Print("Debug mode:", JugoUI.DEBUG and "enabled" or "disabled")
+    else
+        Print("Available commands:")
+        Print("  /jugo - Open configuration")
+        Print("  /jugo reset - Reset to defaults")
+        Print("  /jugo status - Show module status")
+        Print("  /jugo enable|disable|toggle <module>")
+        Print("  /jugo version - Show version / client")
+        Print("  /jugo debug - Toggle debug mode")
     end
-
-    function module:SetSetting(key, value)
-        local dbKey = self.name:lower()
-        if not JugoUI.db.profile[dbKey] then
-            JugoUI.db.profile[dbKey] = {}
-        end
-        JugoUI.db.profile[dbKey][key] = value
-    end
-
-    return module
 end

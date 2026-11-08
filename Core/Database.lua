@@ -1,177 +1,217 @@
 -- JugoUI Database
--- Database initialization and management
+-- SavedVariables layer on top of AceDB-3.0.
+--
+-- Compatibility contract (do not break): the SavedVariable is still `JugoUIDB`
+-- with one profile per character ("Name - Realm"), and every profile key keeps
+-- its name and meaning. Existing profiles are therefore picked up unchanged.
+-- Schema changes go through the numbered migrations below -- never edit saved
+-- data anywhere else.
 
 local ADDON_NAME, JugoUI = ...
 
 JugoUI.Database = {}
 local Database = JugoUI.Database
 
--- Database structure version for migrations
-local DB_VERSION = 1
+local type, pairs, ipairs, next, tostring = type, pairs, ipairs, next, tostring
+local sort, tconcat = table.sort, table.concat
 
--- Initialize database with defaults
+-- Bump when adding a migration. The version is stored PER PROFILE
+-- (profile._schema) because profiles can be copied/switched between characters
+-- and may be older than the one currently loaded.
+local DB_VERSION = 2
+
+-- ---------------------------------------------------------------------------
+-- migrations: [n] upgrades a profile from schema n-1 to n
+-- ---------------------------------------------------------------------------
+local migrations = {}
+
+-- v2: some old profiles stored a bare boolean for a module section
+--     (`profile.chat = true`) where the code now expects a table
+--     (`profile.chat.enabled`). Convert those, but only for keys that really are
+--     module sections (their default is a table), so unrelated flags such as
+--     `_accentGreenV1 = true` stay untouched.
+migrations[2] = function(profile)
+    local defaults = JugoUI.Defaults and JugoUI.Defaults.profile or {}
+    for key, value in pairs(profile) do
+        if type(value) == "boolean" and type(defaults[key]) == "table" then
+            profile[key] = { enabled = value }
+        end
+    end
+end
+
+function Database:Migrate(profile)
+    if type(profile) ~= "table" then return end
+    local from = profile._schema or 0
+    if from >= DB_VERSION then return end
+
+    for version = from + 1, DB_VERSION do
+        local step = migrations[version]
+        if step then
+            local ok, err = pcall(step, profile)
+            if not ok then
+                -- Keep the profile usable and report; do not stamp the failed
+                -- version so the step is retried next login.
+                JugoUI.Util.Error("DB migration to v" .. version .. " failed:", err)
+                return
+            end
+        end
+        profile._schema = version
+    end
+    JugoUI.Util.Debug("Profile migrated", from, "->", DB_VERSION)
+end
+
+-- ---------------------------------------------------------------------------
+-- initialisation
+-- ---------------------------------------------------------------------------
+
 function Database:Initialize()
     local AceDB = LibStub("AceDB-3.0")
 
-    -- Create database with character-specific profiles
-    -- Using "char" means each character gets its own profile by default (Character - Realm)
+    -- "char": every character gets its own profile by default.
     JugoUI.db = AceDB:New("JugoUIDB", JugoUI.Defaults, "char")
+    JugoUICharDB = JugoUICharDB or {}
 
-    -- First install: seed a brand-new (empty) profile with the recommended
-    -- DefaultProfile. AceDB only iterates EXPLICITLY-set keys, so next()==nil
-    -- means a truly fresh profile (new char / after a full reset). Existing
-    -- profiles are never touched. pcall-guarded so a bad table can't block login.
+    -- Brand-new (empty) profile -> seed the recommended DefaultProfile once.
+    -- AceDB only iterates explicitly stored keys, so next() == nil means fresh.
+    -- Existing profiles are never touched.
     if JugoUI.DefaultProfile and next(JugoUI.db.profile) == nil then
-        pcall(function()
-            for k, v in pairs(JugoUI.DefaultProfile) do
-                JugoUI.db.profile[k] = JugoUI.Util.DeepCopy(v)
+        local ok, err = pcall(function()
+            for key, value in pairs(JugoUI.DefaultProfile) do
+                JugoUI.db.profile[key] = JugoUI.Util.DeepCopy(value)
             end
         end)
+        if not ok then JugoUI.Util.Error("DefaultProfile could not be applied:", err) end
+        -- A seeded profile is already current: skip migrations.
+        JugoUI.db.profile._schema = DB_VERSION
     end
 
-    -- Set up callbacks for profile changes
+    self:Migrate(JugoUI.db.profile)
+
     JugoUI.db.RegisterCallback(self, "OnProfileChanged", "OnProfileChanged")
     JugoUI.db.RegisterCallback(self, "OnProfileCopied", "OnProfileChanged")
     JugoUI.db.RegisterCallback(self, "OnProfileReset", "OnProfileChanged")
 
-    -- Check for database version and migrate if needed
-    self:CheckVersion()
-
     JugoUI.Util.Debug("Database initialized")
 end
 
--- Handle profile changes
 function Database:OnProfileChanged()
-    JugoUI.Util.Debug("Profile changed")
+    self:Migrate(JugoUI.db.profile)
 
-    -- Notify all modules of the profile change
-    if JugoUI.Core and JugoUI.Core.UpdateAllModules then
-        JugoUI.Core:UpdateAllModules()
+    local core = JugoUI.Core
+    if core then
+        core:UpdateAllModules()
+        core:SendMessage("JUGOUI_PROFILE_CHANGED")
     end
 end
 
--- Check database version and run migrations if needed
-function Database:CheckVersion()
-    local db = JugoUI.db.global
-    db.version = db.version or 0
+-- ---------------------------------------------------------------------------
+-- path access: Database:Get("chat.fontSize", 12)
+-- ---------------------------------------------------------------------------
 
-    if db.version < DB_VERSION then
-        self:RunMigrations(db.version, DB_VERSION)
-        db.version = DB_VERSION
-    end
+local function SplitPath(path)
+    local keys = {}
+    for part in tostring(path):gmatch("[^%.]+") do keys[#keys + 1] = part end
+    return keys
 end
 
--- Run database migrations
-function Database:RunMigrations(fromVersion, toVersion)
-    JugoUI.Util.Debug("Running migrations from", fromVersion, "to", toVersion)
-
-    -- Add migration logic here as needed
-    -- Example:
-    -- if fromVersion < 1 then
-    --     self:MigrateToV1()
-    -- end
-end
-
--- Get a setting value with optional default
 function Database:Get(path, default)
-    local db = JugoUI.db.profile
-    local keys = JugoUI.Util.Split(path, ".")
-
-    local value = db
-    for _, key in ipairs(keys) do
-        if type(value) ~= "table" then
-            return default
-        end
+    local value = JugoUI.db and JugoUI.db.profile
+    for _, key in ipairs(SplitPath(path)) do
+        if type(value) ~= "table" then return default end
         value = value[key]
     end
-
-    if value == nil then
-        return default
-    end
-
+    if value == nil then return default end
     return value
 end
 
--- Set a setting value
 function Database:Set(path, value)
-    local db = JugoUI.db.profile
-    local keys = JugoUI.Util.Split(path, ".")
+    local current = JugoUI.db and JugoUI.db.profile
+    if not current then return false end
 
-    local current = db
+    local keys = SplitPath(path)
+    if #keys == 0 then return false end
+
     for i = 1, #keys - 1 do
         local key = keys[i]
-        if type(current[key]) ~= "table" then
-            current[key] = {}
-        end
+        if type(current[key]) ~= "table" then current[key] = {} end
         current = current[key]
     end
-
     current[keys[#keys]] = value
+    return true
 end
 
--- Toggle a boolean setting
 function Database:Toggle(path)
-    local current = self:Get(path, false)
-    self:Set(path, not current)
-    return not current
+    local new = not self:Get(path, false)
+    self:Set(path, new)
+    return new
 end
 
--- Reset a section to defaults
+-- ---------------------------------------------------------------------------
+-- reset
+-- ---------------------------------------------------------------------------
+
 function Database:ResetSection(section)
-    local defaults = JugoUI.Defaults.profile[section]
-    if defaults then
-        JugoUI.db.profile[section] = JugoUI.Util.DeepCopy(defaults)
-        JugoUI.Util.Print("Section '" .. section .. "' reset to defaults.")
-    end
+    local defaults = JugoUI.Defaults and JugoUI.Defaults.profile[section]
+    if defaults == nil then return false end
+    JugoUI.db.profile[section] = JugoUI.Util.DeepCopy(defaults)
+    JugoUI.Util.Print("Section '" .. section .. "' reset to defaults.")
+    return true
 end
 
--- Reset entire profile to defaults
 function Database:ResetProfile()
-    JugoUI.db:ResetProfile()
+    JugoUI.db:ResetProfile()   -- fires OnProfileReset -> OnProfileChanged
     JugoUI.Util.Print(JugoUI.L["Settings reset to defaults."])
 end
 
--- Export current profile as a string
-function Database:Export()
-    local profile = JugoUI.db.profile
+-- ---------------------------------------------------------------------------
+-- export (human readable Lua-style dump of the current profile)
+-- ---------------------------------------------------------------------------
 
-    -- Simple serialization
-    local serialized = ""
-    local function serialize(tbl, indent)
-        indent = indent or 0
-        local prefix = string.rep("  ", indent)
+local function SortedKeys(tbl)
+    local keys = {}
+    for k in pairs(tbl) do keys[#keys + 1] = k end
+    sort(keys, function(a, b)
+        local ta, tb = type(a), type(b)
+        if ta ~= tb then return ta < tb end        -- numbers before strings
+        return a < b
+    end)
+    return keys
+end
 
-        for k, v in pairs(tbl) do
-            local keyStr = type(k) == "string" and k or ("[" .. k .. "]")
-
-            if type(v) == "table" then
-                serialized = serialized .. prefix .. keyStr .. " = {\n"
-                serialize(v, indent + 1)
-                serialized = serialized .. prefix .. "},\n"
-            elseif type(v) == "string" then
-                serialized = serialized .. prefix .. keyStr .. ' = "' .. v .. '",\n'
-            elseif type(v) == "boolean" then
-                serialized = serialized .. prefix .. keyStr .. " = " .. tostring(v) .. ",\n"
-            else
-                serialized = serialized .. prefix .. keyStr .. " = " .. tostring(v) .. ",\n"
-            end
+local function Serialize(value, indent, out)
+    local t = type(value)
+    if t == "table" then
+        out[#out + 1] = "{\n"
+        local pad = ("  "):rep(indent + 1)
+        for _, k in ipairs(SortedKeys(value)) do
+            local key = type(k) == "string" and ("[%q]"):format(k) or ("[" .. tostring(k) .. "]")
+            out[#out + 1] = pad .. key .. " = "
+            Serialize(value[k], indent + 1, out)
+            out[#out + 1] = ",\n"
         end
+        out[#out + 1] = ("  "):rep(indent) .. "}"
+    elseif t == "string" then
+        out[#out + 1] = ("%q"):format(value)
+    else
+        out[#out + 1] = tostring(value)   -- number / boolean
     end
-
-    serialized = "{\n"
-    serialize(profile, 1)
-    serialized = serialized .. "}"
-
-    return serialized
 end
 
--- Get character-specific database
+function Database:Export()
+    local out = {}
+    Serialize(JugoUI.db.profile, 0, out)
+    return tconcat(out)
+end
+
+-- ---------------------------------------------------------------------------
+-- per-character data (SavedVariablesPerCharacter: JugoUICharDB)
+-- ---------------------------------------------------------------------------
+
 function Database:GetCharDB()
-    return JugoUICharDB or {}
+    JugoUICharDB = JugoUICharDB or {}
+    return JugoUICharDB
 end
 
--- Save character-specific data
 function Database:SetCharDB(key, value)
-    JugoUICharDB = JugoUICharDB or {}
-    JugoUICharDB[key] = value
+    self:GetCharDB()[key] = value
 end
