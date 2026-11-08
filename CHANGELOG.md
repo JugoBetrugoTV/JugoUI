@@ -5,6 +5,57 @@ Jede Version trägt einen Namen: `vX.Y.Z "Name"`.
 
 ---
 
+## v1.2.8 "RaidFrames" (2026-11-08)
+
+Neubau Phase 9: RaidFrames von Grund auf neu. Gespeicherte Einstellungen
+bleiben kompatibel (`raidframes`, die Position in `JugoUICharDB.raidFramesPosition`);
+die Felder, auf die andere Module zugreifen (`partyFrames`, `raidFrames`,
+`petFrames` mit `unit`), sowie `ApplySettings`, `UpdateVisibility`,
+`UpdateAllFrames`, `ToggleAnchor`, `Unlock` / `Lock` sind unveraendert. Die beiden
+einmaligen Profil-Umstellungen (`_blizzModeV1`: Blizzards Frames als Standard,
+`_auraFilterV3`: nur bannbare Debuffs, keine Buffs) laufen weiter in
+`OnInitialize` -- das Modul ist daher fuer bestehende Profile weiterhin aus, bis
+es im Config eingeschaltet wird.
+
+### Changed
+- **Laeuft ueber den Core** (`CreateModule(name, true)`): Ein- und Ausschalten im
+  Spiel, kein eigener Login-Timer. Die 5 + 40 Frames werden einmal gebaut und
+  danach nur gezeigt / versteckt; alles Geschuetzte (Einheit zuweisen, Anzeigen,
+  Anordnen, Groesse) laeuft ueber `Util.AfterCombat`. Ein Rosterwechsel im Kampf
+  wird nach dem Kampf nachgeholt.
+- **Events pro Einheit**: jeder Frame hoert per `RegisterUnitEvent` nur auf die
+  Einheit, an die er gerade gebunden ist (und wird beim Neu-Zuweisen umgehaengt).
+  Vorher waren Health / Power / Aura / Threat usw. global registriert und liefen
+  fuer jede Einheit im Spiel (Nameplates, Arena ...) durch den Verteiler. Jedes
+  Ereignis aktualisiert nur noch den passenden Teil (Balken, Text, Status,
+  Auren, Bedrohung) statt des ganzen Frames.
+- **Blizzards Raid- / Party-Frames** werden beim Ausschalten (oder bei "Blizzard-
+  Frames verstecken" aus) wieder eingeblendet; die urspruengliche Transparenz
+  wird gemerkt. Weiter nur per Alpha (EditMode schuetzt Hide / SetParent).
+- Der Reichweiten-Ticker (0,5 s) laeuft nur noch, solange Frames sichtbar sind
+  und "Reichweiten-Check" an ist.
+- Pet-Frames werden erst beim ersten Bedarf angelegt (vorher nur, wenn "Pets
+  zeigen" schon beim Start an war: spaeteres Einschalten tat nichts).
+- Das Einstellen von Frame-Groesse, Schriftgroessen, Power-Leiste und
+  Aura-Slots laeuft ueber eine Funktion (`LayoutUnitFrame`, vorher doppelt) und
+  wartet im Kampf bis zum Kampfende.
+- Die Power-Leiste verschiebt den Gesundheitsbalken nur noch, wenn sich ihr
+  Zustand aendert (vorher bei jedem Update zwei `SetPoint`).
+
+### Fixed
+- `ApplySettings` im Kampf warf Fehler auf den geschuetzten Frames.
+- Namen: ein geheimer Name wurde mit `#` gemessen (Fehler); jetzt nur lesbare.
+- "HP-Text: Defizit" ohne `UnitHealthMissing` rechnete mit geheimen Werten.
+- Nach einem Wechsel von Raid zu Party blieben alte Raid-Frames sichtbar, wenn
+  die Zuweisung im Kampf aufgeschoben wurde.
+
+### Removed
+- Das tote Kontrollpanel (`CreateControlPanel`, ca. 640 Zeilen; der Aufruf war
+  laengst entfernt) und die dazugehoerigen Einstellungen (`showControlPanel`,
+  `controlPanelCollapsed`, `controlPanelYOffset`); die nie ausgewerteten
+  Einstellungen `texture`, `showHealthText`, `showAggro`, `showCooldowns`.
+  Gespeicherte Werte bleiben in der Datenbank.
+
 ## v1.2.7 "UnitFrames" (2026-11-08)
 
 Neubau Phase 8: UnitFrames und BigDebuffs von Grund auf neu. Gespeicherte
