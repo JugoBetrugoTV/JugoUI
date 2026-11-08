@@ -5,6 +5,45 @@ Jede Version trägt einen Namen: `vX.Y.Z "Name"`.
 
 ---
 
+## v1.2.3 "Nebenmodule" (2026-11-08)
+
+Neubau Phase 4: PrivateAuras, PartyCooldowns und CombatFeedback von Grund auf
+neu; das leere Character-Modul ist entfernt. Gespeicherte Einstellungen bleiben
+kompatibel (`privateauras`, `combatfeedback`, die Gruppen-CD-Optionen im
+`raidframes`-Abschnitt); `ApplySettings`, `Unlock` und `Lock` sind unveraendert.
+
+### Changed
+- **Alle drei laufen ueber den Core** (`CreateModule(name, true)`): kein
+  `PLAYER_LOGIN`-/1-s-Timer-Start, kein "warte bis die DB da ist". Ein- und
+  Ausschalten in der Config wirkt sofort -- bisher brauchte CombatFeedback dafuer
+  einen Reload, weil es beim Start abbrach, wenn es ausgeschaltet war.
+- **PartyCooldowns**: der Dauer-Ticker (alle 0,5 s, immer) laeuft nur noch, solange
+  ein Cooldown angezeigt wird. `UNIT_SPELLCAST_SUCCEEDED` (global, sehr haeufig)
+  ist nur registriert, solange "Gruppen-CDs zeigen" an ist. Symbole stehen jetzt
+  in fester Reihenfolge (aelteste zuerst) statt in `pairs()`-Reihenfolge, in der
+  sie beim Aktualisieren springen konnten. Das Modul hat einen eigenen
+  Ein/Aus-Schalter (`partycooldowns.enabled`); die Optionen bleiben im
+  `raidframes`-Abschnitt, und Ausschalten fasst die Raidframes nicht an.
+- **PrivateAuras**: beim Ausschalten werden die Anker entfernt und der Container
+  versteckt; die Anker werden nur bei laufendem Modul neu gesetzt.
+- **CombatFeedback**: Ausschalten gibt Blizzards Kampftext sofort zurueck (Preset
+  wie bisher), Einschalten blendet ihn wieder aus. Steht das Modul von Anfang an
+  auf "aus", geschieht das beim Login wie bisher. Liegt der Spieler-Frame beim
+  ersten Aufbau noch nicht vor, rutscht der Anker nach dem Zonenwechsel dorthin
+  (ohne gespeicherte Position).
+
+### Removed
+- **Character**: das Modul war leer ("Charakterfenster bleibt Blizzard"), hat sich
+  aber trotzdem registriert. Datei, Ladeeintrag und Eintrag in `ModuleLoadOrder`
+  sind weg.
+
+### Getestet
+- Lua 5.1 mit gestubbter WoW-API: Syntax aller 101 Dateien; 40 Kern-, 128
+  Kleinmodul-, 215 Mittelmodul- und 90 Tests fuer diese drei Module (Anker,
+  Gruppenrollen, Cooldown-Ablauf, Secret-Werte, Pool-Ueberlauf, Lock/Unlock/Drag,
+  Aus-/Einschalten, Profilwechsel).
+- NICHT im WoW-Client getestet.
+
 ## v1.2.2 "Mittelmodule" (2026-11-08)
 
 Neubau Phase 3: Tooltip, Minimap, Bags und QoL von Grund auf neu geschrieben.

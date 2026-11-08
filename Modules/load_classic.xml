@@ -14,7 +14,6 @@
     <Include file="Nameplates\load.xml"/>
     <Include file="Tooltip\load.xml"/>
     <Include file="Bags\load.xml"/>
-    <Include file="Character\load.xml"/>
     <Include file="Cooldowns\load.xml"/>
     <Include file="DataBar\load.xml"/>
     <Include file="Objectives\load.xml"/>

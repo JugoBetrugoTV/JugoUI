@@ -1,44 +1,43 @@
 -- JugoUI Private Auras
 -- Surfaces Blizzard's PRIVATE auras (12.0): certain encounter auras (mostly in
--- M+/raids) are hidden from addons but the game will render them into an anchor
--- frame you register via C_UnitAuras.AddPrivateAuraAnchor. We never read the aura
--- (it stays private) -- Blizzard draws the icon + cooldown straight into our slot.
--- Player unit only (that's what private auras are for).
+-- M+/raids) are hidden from addons, but the game renders them into an anchor you
+-- register via C_UnitAuras.AddPrivateAuraAnchor. We never read the aura (it stays
+-- private) -- Blizzard draws icon + cooldown straight into our slot.
+-- Player unit only (that is what private auras are for).
 
 local ADDON_NAME, JugoUI = ...
 
-local PA = {}
+local PA = JugoUI.Core:CreateModule("PrivateAuras", true)
 JugoUI.PrivateAuras = PA
 
+PA.defaults = { enabled = true, size = 32, spacing = 4 }
+
 local NUM_SLOTS = 4
-local defaults = { enabled = true, size = 32, spacing = 4 }
+local FONT = "Fonts\\FRIZQT__.TTF"
 
-function PA:GetSetting(key)
-    if JugoUI.db and JugoUI.db.profile and JugoUI.db.profile.privateauras then
-        local v = JugoUI.db.profile.privateauras[key]
-        if v ~= nil then return v end
-    end
-    return defaults[key]
+local function HasAPI()
+    return C_UnitAuras and C_UnitAuras.AddPrivateAuraAnchor and true or false
 end
 
-function PA:SetSetting(key, value)
-    if JugoUI.db and JugoUI.db.profile then
-        JugoUI.db.profile.privateauras = JugoUI.db.profile.privateauras or {}
-        JugoUI.db.profile.privateauras[key] = value
+-- ---- container ------------------------------------------------------------------
+function PA:Layout()
+    local c = self.container
+    if not c then return end
+    local size, spacing = self:GetSetting("size"), self:GetSetting("spacing")
+    c:SetSize(NUM_SLOTS * (size + spacing) - spacing, size)
+    for i, slot in ipairs(c.slots) do
+        slot:SetSize(size, size)
+        slot:ClearAllPoints()
+        slot:SetPoint("LEFT", c, "LEFT", (i - 1) * (size + spacing), 0)
     end
 end
 
--- ---- UI ---------------------------------------------------------------------
-function PA:CreateUI()
+function PA:Build()
     if self.container then return self.container end
-    local size = self:GetSetting("size")
-    local sp = self:GetSetting("spacing")
 
     local c = CreateFrame("Frame", "JugoUI_PrivateAuras", UIParent)
-    c:SetSize(NUM_SLOTS * (size + sp) - sp, size)
-    local pos = JugoUI.db and JugoUI.db.profile and JugoUI.db.profile.privateauras
-                and JugoUI.db.profile.privateauras.position
-    if pos and pos.point then
+    local pos = self:GetSetting("position")
+    if type(pos) == "table" and pos.point then
         c:SetPoint(pos.point, UIParent, pos.point, pos.x or 0, pos.y or 0)
     else
         c:SetPoint("CENTER", UIParent, "CENTER", 0, 180)
@@ -46,43 +45,37 @@ function PA:CreateUI()
     c:SetMovable(true)
     c:EnableMouse(false)
     c:RegisterForDrag("LeftButton")
-    c:SetScript("OnDragStart", function(s) if PA.unlocked then s:StartMoving() end end)
-    c:SetScript("OnDragStop", function(s)
-        s:StopMovingOrSizing()
-        local point, _, _, x, y = s:GetPoint()
-        PA:SetSetting("position", { point = point, x = x, y = y })
+    c:SetScript("OnDragStart", function(frame)
+        if self.unlocked then frame:StartMoving() end
+    end)
+    c:SetScript("OnDragStop", function(frame)
+        frame:StopMovingOrSizing()
+        local point, _, _, x, y = frame:GetPoint()
+        self:SetSetting("position", { point = point, x = x, y = y })
     end)
 
     c.slots = {}
-    for i = 1, NUM_SLOTS do
-        local slot = CreateFrame("Frame", nil, c)
-        slot:SetSize(size, size)
-        slot:SetPoint("LEFT", c, "LEFT", (i - 1) * (size + sp), 0)
-        c.slots[i] = slot
-    end
+    for i = 1, NUM_SLOTS do c.slots[i] = CreateFrame("Frame", nil, c) end
     self.container = c
+    self:Layout()
     return c
 end
 
--- ---- Private aura anchors ---------------------------------------------------
+-- ---- anchors ---------------------------------------------------------------------------
 function PA:RemoveAnchors()
-    if self.anchorIDs then
-        for _, id in pairs(self.anchorIDs) do
-            pcall(C_UnitAuras.RemovePrivateAuraAnchor, id)
-        end
+    for _, id in pairs(self.anchorIDs or {}) do
+        pcall(C_UnitAuras.RemovePrivateAuraAnchor, id)
     end
     self.anchorIDs = {}
 end
 
+-- Remove-then-add: cheap, and it re-asserts the anchors after zoning.
 function PA:RegisterAnchors()
-    if not (C_UnitAuras and C_UnitAuras.AddPrivateAuraAnchor) then return end
-    if self:GetSetting("enabled") == false then self:RemoveAnchors(); return end
-    if not self.container then return end
     self:RemoveAnchors()
+    if not (self.active and self.container and HasAPI()) then return end
     local size = self:GetSetting("size")
-    for i = 1, NUM_SLOTS do
-        local slot = self.container.slots[i]
-        local data = {
+    for i, slot in ipairs(self.container.slots) do
+        local ok, id = pcall(C_UnitAuras.AddPrivateAuraAnchor, {
             unitToken = "player",
             auraIndex = i,
             showCountdownFrame = true,
@@ -90,84 +83,74 @@ function PA:RegisterAnchors()
             iconInfo = {
                 iconWidth = size,
                 iconHeight = size,
-                iconAnchor = {
-                    relativeTo = slot, point = "CENTER",
-                    relativePoint = "CENTER", offsetX = 0, offsetY = 0,
-                },
+                iconAnchor = { relativeTo = slot, point = "CENTER", relativePoint = "CENTER", offsetX = 0, offsetY = 0 },
             },
-            durationAnchor = {
-                relativeTo = slot, point = "BOTTOM",
-                relativePoint = "BOTTOM", offsetX = 0, offsetY = 0,
-            },
-        }
-        local ok, id = pcall(C_UnitAuras.AddPrivateAuraAnchor, data)
+            durationAnchor = { relativeTo = slot, point = "BOTTOM", relativePoint = "BOTTOM", offsetX = 0, offsetY = 0 },
+        })
         if ok and id then self.anchorIDs[i] = id end
     end
 end
 
--- ---- Lock / unlock (config) -------------------------------------------------
+-- ---- lock / unlock (config) ------------------------------------------------------------
 function PA:Unlock()
-    self:CreateUI()
+    self:Build()
     self.unlocked = true
-    self.container:EnableMouse(true)
-    if not self.container.unlockTex then
-        local t = self.container:CreateTexture(nil, "OVERLAY")
-        t:SetAllPoints()
-        t:SetColorTexture(0.2, 0.6, 1, 0.3)
-        local label = self.container:CreateFontString(nil, "OVERLAY")
-        label:SetFont("Fonts\\FRIZQT__.TTF", 11, "OUTLINE")
-        label:SetPoint("CENTER")
-        label:SetText("Private Auras")
-        self.container.unlockTex = t
-        self.container.unlockLabel = label
+    local c = self.container
+    c:Show()
+    c:EnableMouse(true)
+    if not c.unlockTex then
+        c.unlockTex = c:CreateTexture(nil, "OVERLAY")
+        c.unlockTex:SetAllPoints()
+        c.unlockTex:SetColorTexture(0.2, 0.6, 1, 0.3)
+        c.unlockLabel = c:CreateFontString(nil, "OVERLAY")
+        c.unlockLabel:SetFont(FONT, 11, "OUTLINE")
+        c.unlockLabel:SetPoint("CENTER")
+        c.unlockLabel:SetText("Private Auras")
     end
-    self.container.unlockTex:Show()
-    self.container.unlockLabel:Show()
-    print((JugoUI.T or function(s) return s end)("|cff00ff00JugoUI:|r Private-Auras-Anker entsperrt - ziehen zum Verschieben."))
+    c.unlockTex:Show()
+    c.unlockLabel:Show()
+    JugoUI.Util.Print("Private-Auras-Anker entsperrt - ziehen zum Verschieben.")
 end
 
 function PA:Lock()
     self.unlocked = false
-    if self.container then
-        self.container:EnableMouse(false)
-        if self.container.unlockTex then self.container.unlockTex:Hide() end
-        if self.container.unlockLabel then self.container.unlockLabel:Hide() end
+    local c = self.container
+    if not c then return end
+    c:EnableMouse(false)
+    if c.unlockTex then c.unlockTex:Hide() end
+    if c.unlockLabel then c.unlockLabel:Hide() end
+    if not self.active then c:Hide() end
+end
+
+-- ---- lifecycle -----------------------------------------------------------------------------
+function PA:OnEnable()
+    if not HasAPI() then return end             -- API missing on this client
+    self.active = true
+    self:Build():Show()
+    self:Layout()
+    self:RegisterAnchors()
+    self:RegisterEvent("PLAYER_ENTERING_WORLD", "RegisterAnchors")
+end
+
+function PA:OnDisable()
+    self.active = false
+    self:RemoveAnchors()
+    if self.container and not self.unlocked then self.container:Hide() end
+end
+
+function PA:OnUpdate()
+    if self.active then
+        self:Layout()
+        self:RegisterAnchors()
     end
 end
 
+-- Called by the config widgets.
 function PA:ApplySettings()
-    if not self.container then return end
-    local size = self:GetSetting("size")
-    local sp = self:GetSetting("spacing")
-    self.container:SetSize(NUM_SLOTS * (size + sp) - sp, size)
-    for i, slot in ipairs(self.container.slots) do
-        slot:SetSize(size, size)
-        slot:ClearAllPoints()
-        slot:SetPoint("LEFT", self.container, "LEFT", (i - 1) * (size + sp), 0)
+    local wasActive = self.active
+    -- A fresh enable already laid out and registered; only a running module re-reads.
+    if self:Sync() and wasActive and self.active then
+        self:Layout()
+        self:RegisterAnchors()
     end
-    self:RegisterAnchors()
 end
-
-function PA:Initialize()
-    if self.initialized then return end
-    if not (C_UnitAuras and C_UnitAuras.AddPrivateAuraAnchor) then return end  -- API missing
-    if not (JugoUI.db and JugoUI.db.profile) then
-        C_Timer.After(0.5, function() self:Initialize() end)
-        return
-    end
-    self.initialized = true
-    self:CreateUI()
-    self:RegisterAnchors()
-
-    -- Re-assert anchors after zoning (cheap, remove-then-add).
-    local f = CreateFrame("Frame")
-    f:RegisterEvent("PLAYER_ENTERING_WORLD")
-    f:SetScript("OnEvent", function() PA:RegisterAnchors() end)
-    self.eventFrame = f
-end
-
-local initFrame = CreateFrame("Frame")
-initFrame:RegisterEvent("PLAYER_LOGIN")
-initFrame:SetScript("OnEvent", function()
-    C_Timer.After(1, function() PA:Initialize() end)
-end)
