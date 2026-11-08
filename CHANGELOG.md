@@ -26,10 +26,10 @@ gelesen wurden. Jetzt gibt es eines.
   uebersetzbar (vorher aus Teilen zusammengesetzt und deshalb deutsch).
 
 ### Fixed
-- **Fehlende Uebersetzungen**: gut 120 Texte des Einstellungsfensters (Suche,
-  Export / Import, Karten, Raid-Frames, ...) und rund 90 Texte aus Modulen
+- **Fehlende Uebersetzungen**: rund 150 Texte hatten keine englische Version -- im
+  Einstellungsfenster (Suche, Export / Import, Karten, Raid-Frames, ...) und in Modulen
   (Entsperr- / Sperr-Meldungen, Chat-Leiste, Datenleiste, PvE-Dashboard, Buff-Reminder,
-  AFK-Anzeige ...) waren auf Englisch nur deutsch.
+  AFK-Anzeige ...); sie erschienen auch im englischen Interface deutsch.
 - **Umgekehrt**: der Tooltip der EP-/Ruf-Leiste, die Zusatzzeilen im Spieler-Tooltip,
   der Minimap-Tooltip und die Mover-Beschriftungen waren nur englisch; mit dem
   deutschen Interface erscheinen sie jetzt deutsch.
