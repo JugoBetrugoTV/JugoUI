@@ -150,6 +150,7 @@ local CONSUMERS = {
     { "Chat", "ApplyThemeBorder" },
     { "Tooltip", "ApplySettings" },
     { "PlayerBuffs", "ApplySettings" },
+    { "Buffs", "ApplySettings" },
     { "CastBar", "ApplySettings" },
     { "ActionBars", "ApplyThemeBorder" },
     { "XPBar", "ApplySettings" },

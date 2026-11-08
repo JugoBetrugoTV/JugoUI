@@ -1,296 +1,172 @@
 -- JugoUI CastBar
--- Clean, modern cast bars with full customization
+-- Cast bars for player, target and focus in the JugoUI look. Blizzard's own bars
+-- are parked under a hidden parent while the module is on (and come back when it
+-- is switched off).
+--
+-- Cast times of other units are SECRET in arenas / M+: those bars are driven by
+-- StatusBar:SetTimerDuration and show no remaining-time text. Readable casts
+-- (your own, or outside restricted content) use a light OnUpdate that only runs
+-- while the bar is actually casting.
 
 local ADDON_NAME, JugoUI = ...
+local Util = JugoUI.Util
 
-local CastBar = {}
+local CastBar = JugoUI.Core:CreateModule("CastBar", true)
 JugoUI.CastBar = CastBar
 
-CastBar.bars = {}
+CastBar.bars = {}          -- unit -> bar frame
 CastBar.unlocked = false
 
--- Default sizes
-local DEFAULTS = {
-    player = { width = 280, height = 26 },
-    target = { width = 250, height = 22 },
-    focus = { width = 200, height = 20 },
+CastBar.defaults = {
+    enabled = true,
+    showSpark = true, castGlow = true, latencyZone = true, interruptFlash = true,
+    castTicks = true,
+    playerWidth = 280, playerHeight = 26, playerIcon = true, playerTimer = true,
+    targetWidth = 250, targetHeight = 22, targetIcon = true, targetTimer = true,
+    focusWidth = 200, focusHeight = 20, focusIcon = true, focusTimer = true,
 }
 
--- Empowered casts (Evoker): channels that fill UP through discrete stages and
--- then hold at max. Coloured per reached stage so the release point is obvious.
--- Declared up here because the bar's OnUpdate closure is built further below.
-local EMPOWER_STAGE_COLORS = {
-    [0] = { 0.85, 0.40, 0.10 },   -- not yet at stage I
+local UNITS = { "player", "target", "focus" }
+local SIZE_FALLBACK = { player = { 280, 26 }, target = { 250, 22 }, focus = { 200, 20 } }
+local DEFAULT_POS = {
+    player = { "BOTTOM", "BOTTOM", 0, 200 },
+    target = { "BOTTOM", "BOTTOM", 0, 380 },
+    focus = { "LEFT", "LEFT", 50, 50 },
+}
+
+local FONT = "Fonts\\FRIZQT__.TTF"
+local WHITE = "Interface\\Buttons\\WHITE8X8"
+local FLAT = "Interface\\AddOns\\JugoUI\\Textures\\Flat"
+
+-- Empowered casts (Evoker): they fill UP through discrete stages and then hold at
+-- max. Coloured per reached stage so the release point is obvious.
+local EMPOWER_COLORS = {
+    [0] = { 0.85, 0.40, 0.10 },
     { 1.00, 0.60, 0.10 },
     { 1.00, 0.82, 0.15 },
     { 0.75, 1.00, 0.35 },
-    { 0.40, 1.00, 0.85 },         -- stage IV (Font of Magic)
+    { 0.40, 1.00, 0.85 },
 }
-local EMPOWER_STAGE_LABEL = { [0] = "", "I", "II", "III", "IV" }
+local EMPOWER_LABEL = { [0] = "", "I", "II", "III", "IV" }
 
--- Get theme color (uses centralized utility)
-local function GetThemeColor() return JugoUI.Util.GetThemeColor() end
+-- Channel tick counts (base values: haste / talents shift them, so this is only
+-- an approximation and opt-in via castTicks). spellID -> ticks.
+local CHANNEL_TICKS = {
+    [15407] = 6,    -- Mind Flay
+    [48045] = 5,    -- Mind Sear
+    [47540] = 3,    -- Penance
+    [5143] = 5,     -- Arcane Missiles
+    [198013] = 10,  -- Eye Beam
+    [257044] = 7,   -- Rapid Fire
+    [113656] = 4,   -- Fists of Fury
+    [234153] = 5,   -- Drain Life
+    [198590] = 5,   -- Drain Soul
+    [755] = 5,      -- Health Funnel
+    [12051] = 6,    -- Evocation
+    [205021] = 10,  -- Ray of Frost
+    [391403] = 4,   -- placeholder common id
+}
 
--- Initialize
-function CastBar:Initialize()
-    if self.initialized then return end
-    self.initialized = true
+local UNIT_EVENTS = {
+    "UNIT_SPELLCAST_START", "UNIT_SPELLCAST_STOP", "UNIT_SPELLCAST_FAILED",
+    "UNIT_SPELLCAST_INTERRUPTED", "UNIT_SPELLCAST_DELAYED",
+    "UNIT_SPELLCAST_CHANNEL_START", "UNIT_SPELLCAST_CHANNEL_STOP", "UNIT_SPELLCAST_CHANNEL_UPDATE",
+    "UNIT_SPELLCAST_INTERRUPTIBLE", "UNIT_SPELLCAST_NOT_INTERRUPTIBLE",
+    "UNIT_SPELLCAST_EMPOWER_START", "UNIT_SPELLCAST_EMPOWER_UPDATE", "UNIT_SPELLCAST_EMPOWER_STOP",
+}
 
-    -- Wait for database
-    if not JugoUI.db or not JugoUI.db.profile then
-        C_Timer.After(0.5, function() self:Initialize() end)
-        return
-    end
+-- event -> what to do (START / DELAYED / UPDATE all re-read the cast)
+local ACTION = {
+    UNIT_SPELLCAST_START = "read", UNIT_SPELLCAST_DELAYED = "read",
+    UNIT_SPELLCAST_CHANNEL_START = "read", UNIT_SPELLCAST_CHANNEL_UPDATE = "read",
+    UNIT_SPELLCAST_EMPOWER_START = "read", UNIT_SPELLCAST_EMPOWER_UPDATE = "read",
+    UNIT_SPELLCAST_STOP = "stop", UNIT_SPELLCAST_FAILED = "stop",
+    UNIT_SPELLCAST_CHANNEL_STOP = "stop", UNIT_SPELLCAST_EMPOWER_STOP = "stop",
+    UNIT_SPELLCAST_INTERRUPTED = "interrupted",
+    UNIT_SPELLCAST_INTERRUPTIBLE = "kick", UNIT_SPELLCAST_NOT_INTERRUPTIBLE = "kick",
+}
 
-    local db = JugoUI.db.profile.castbar
-    if type(db) ~= "table" then
-        JugoUI.db.profile.castbar = {
-            enabled = true,
-            positions = {},
-            -- Player settings
-            playerWidth = 280,
-            playerHeight = 26,
-            playerIcon = true,
-            playerTimer = true,
-            -- Target settings
-            targetWidth = 250,
-            targetHeight = 22,
-            targetIcon = true,
-            targetTimer = true,
-            -- Focus settings
-            focusWidth = 200,
-            focusHeight = 20,
-            focusIcon = true,
-            focusTimer = true,
-            -- General
-            showSpark = true,
-            castGlow = true,
-            latencyZone = true,
-            interruptFlash = true,
-            castTicks = true,
-        }
-        db = JugoUI.db.profile.castbar
-    end
-    self.db = db
+local BLIZZARD_BARS = { "PlayerCastingBarFrame", "CastingBarFrame", "PetCastingBarFrame", "TargetFrameSpellBar", "FocusFrameSpellBar" }
 
-    if db.enabled == false then return end
+local function Theme() return Util.GetThemeColor() end
 
-    -- IMPORTANT: Hide Blizzard cast bars first
-    self:HideBlizzardCastBars()
-
-    -- Create our cast bars with sizes from db
-    self:CreateCastBar("player")
-    self:CreateCastBar("target")
-    self:CreateCastBar("focus")
-
-    -- Register events
-    self:RegisterEvents()
-
-    -- Keep hiding Blizzard bars
-    self:SetupBlizzardHooks()
-end
-
--- Get size for unit from db
+-- ---- settings ---------------------------------------------------------------------------------
 function CastBar:GetSize(unit)
-    local db = self.db
-    if unit == "player" then
-        return db.playerWidth or DEFAULTS.player.width, db.playerHeight or DEFAULTS.player.height
-    elseif unit == "target" then
-        return db.targetWidth or DEFAULTS.target.width, db.targetHeight or DEFAULTS.target.height
-    elseif unit == "focus" then
-        return db.focusWidth or DEFAULTS.focus.width, db.focusHeight or DEFAULTS.focus.height
-    end
-    return 250, 22
+    local fallback = SIZE_FALLBACK[unit]
+    if not fallback then return 250, 22 end
+    return self:GetSetting(unit .. "Width") or fallback[1], self:GetSetting(unit .. "Height") or fallback[2]
 end
 
--- Get icon setting for unit
-function CastBar:GetShowIcon(unit)
-    local db = self.db
-    if unit == "player" then
-        return db.playerIcon ~= false
-    elseif unit == "target" then
-        return db.targetIcon ~= false
-    elseif unit == "focus" then
-        return db.focusIcon ~= false
-    end
-    return true
-end
+function CastBar:GetShowIcon(unit) return self:GetSetting(unit .. "Icon") ~= false end
+function CastBar:GetShowTimer(unit) return self:GetSetting(unit .. "Timer") ~= false end
 
--- Get timer setting for unit
-function CastBar:GetShowTimer(unit)
-    local db = self.db
-    if unit == "player" then
-        return db.playerTimer ~= false
-    elseif unit == "target" then
-        return db.targetTimer ~= false
-    elseif unit == "focus" then
-        return db.focusTimer ~= false
-    end
-    return true
-end
-
--- Hide Blizzard cast bars completely
+-- ---- Blizzard's bars --------------------------------------------------------------------------
 function CastBar:HideBlizzardCastBars()
-    -- Player cast bar (retail)
-    if PlayerCastingBarFrame then
-        PlayerCastingBarFrame:UnregisterAllEvents()
-        PlayerCastingBarFrame:SetScript("OnEvent", nil)
-        PlayerCastingBarFrame:SetScript("OnUpdate", nil)
-        PlayerCastingBarFrame:SetScript("OnShow", function(self) self:Hide() end)
-        PlayerCastingBarFrame:Hide()
-        PlayerCastingBarFrame:SetAlpha(0)
-        PlayerCastingBarFrame:ClearAllPoints()
-        PlayerCastingBarFrame:SetPoint("TOP", UIParent, "BOTTOM", 0, -500)
+    local complete = true
+    for _, name in ipairs(BLIZZARD_BARS) do
+        local frame = _G[name]
+        if frame and not Util.HideBlizzardFrame(frame) then complete = false end
     end
-
-    -- Classic cast bar
-    if CastingBarFrame then
-        CastingBarFrame:UnregisterAllEvents()
-        CastingBarFrame:SetScript("OnEvent", nil)
-        CastingBarFrame:SetScript("OnUpdate", nil)
-        CastingBarFrame:SetScript("OnShow", function(self) self:Hide() end)
-        CastingBarFrame:Hide()
-    end
-
-    -- Pet cast bar
-    if PetCastingBarFrame then
-        PetCastingBarFrame:UnregisterAllEvents()
-        PetCastingBarFrame:SetScript("OnShow", function(self) self:Hide() end)
-        PetCastingBarFrame:Hide()
-    end
-
-    -- Target cast bar
-    if TargetFrameSpellBar then
-        TargetFrameSpellBar:UnregisterAllEvents()
-        TargetFrameSpellBar:SetScript("OnShow", function(self) self:Hide() end)
-        TargetFrameSpellBar:Hide()
-    end
-
-    -- Focus cast bar
-    if FocusFrameSpellBar then
-        FocusFrameSpellBar:UnregisterAllEvents()
-        FocusFrameSpellBar:SetScript("OnShow", function(self) self:Hide() end)
-        FocusFrameSpellBar:Hide()
-    end
+    self.blizzardPending = not complete
 end
 
--- Setup hooks to keep Blizzard bars hidden
-function CastBar:SetupBlizzardHooks()
-    local f = CreateFrame("Frame")
-    f:RegisterEvent("PLAYER_ENTERING_WORLD")
-    f:RegisterEvent("PLAYER_REGEN_ENABLED")
-    f:SetScript("OnEvent", function()
-        C_Timer.After(0.1, function()
-            self:HideBlizzardCastBars()
-        end)
-    end)
+function CastBar:RestoreBlizzardCastBars()
+    for _, name in ipairs(BLIZZARD_BARS) do
+        local frame = _G[name]
+        if frame then Util.RestoreBlizzardFrame(frame) end
+    end
+    self.blizzardPending = false
 end
 
--- Register events
-function CastBar:RegisterEvents()
-    local f = CreateFrame("Frame")
-
-    local events = {
-        "UNIT_SPELLCAST_START",
-        "UNIT_SPELLCAST_STOP",
-        "UNIT_SPELLCAST_FAILED",
-        "UNIT_SPELLCAST_INTERRUPTED",
-        "UNIT_SPELLCAST_DELAYED",
-        "UNIT_SPELLCAST_CHANNEL_START",
-        "UNIT_SPELLCAST_CHANNEL_STOP",
-        "UNIT_SPELLCAST_CHANNEL_UPDATE",
-        "UNIT_SPELLCAST_INTERRUPTIBLE",
-        "UNIT_SPELLCAST_NOT_INTERRUPTIBLE",
-        "PLAYER_TARGET_CHANGED",
-        "PLAYER_FOCUS_CHANGED",
-    }
-
-    -- Empowered casts (Evoker, Retail 10.0+). Registering an event the client
-    -- does not know throws, so gate on the API that ships with the feature.
-    -- The dispatcher below already routes by name (START/UPDATE/STOP).
-    if GetUnitEmpowerStageDuration then
-        tinsert(events, "UNIT_SPELLCAST_EMPOWER_START")
-        tinsert(events, "UNIT_SPELLCAST_EMPOWER_UPDATE")
-        tinsert(events, "UNIT_SPELLCAST_EMPOWER_STOP")
-    end
-
-    for _, event in ipairs(events) do
-        f:RegisterEvent(event)
-    end
-
-    f:SetScript("OnEvent", function(_, event, unit, ...)
-        if event == "PLAYER_TARGET_CHANGED" then
-            self:UpdateCastBar("target")
-        elseif event == "PLAYER_FOCUS_CHANGED" then
-            self:UpdateCastBar("focus")
-        elseif unit and self.bars[unit] then
-            if event:find("START") then
-                self:StartCast(unit)
-            elseif event == "UNIT_SPELLCAST_INTERRUPTED" then
-                self:OnInterrupted(unit)
-            elseif event:find("STOP") or event:find("FAILED") then
-                self:StopCast(unit)
-            elseif event:find("DELAYED") or event:find("UPDATE") then
-                self:UpdateCast(unit)
-            elseif event:find("INTERRUPTIBLE") then
-                self:UpdateInterruptible(unit)
-            end
-        end
-    end)
-
-    self.eventFrame = f
+-- ---- bar construction -------------------------------------------------------------------------
+local function SkinTex(slot)
+    local Skin = JugoUI.Skin
+    return Skin and Skin:Tex("castbar", slot) or WHITE
 end
 
--- Create cast bar
-function CastBar:CreateCastBar(unit)
-    local width, height = self:GetSize(unit)
-    local showIcon = self:GetShowIcon(unit)
-    local showTimer = self:GetShowTimer(unit)
-    local tr, tg, tb = GetThemeColor()
+function CastBar:PlaceBar(unit)
+    local frame = self.bars[unit]
+    if not frame then return end
+    local positions = self:GetSetting("positions")
+    local pos = (type(positions) == "table" and positions[unit]) or DEFAULT_POS[unit]
+    frame:ClearAllPoints()
+    frame:SetPoint(pos[1], UIParent, pos[2], pos[3], pos[4])
+end
 
-    local iconSize = height
-    local totalWidth = showIcon and (width + iconSize + 6) or width
+function CastBar:CreateBar(unit)
+    local Skin = JugoUI.Skin
+    local tr, tg, tb = Theme()
 
-    local frame = CreateFrame("Frame", "JugoUI_CastBar_"..unit, UIParent, "BackdropTemplate")
-    frame:SetSize(totalWidth + 8, height + 8)
+    local frame = CreateFrame("Frame", "JugoUI_CastBar_" .. unit, UIParent, "BackdropTemplate")
+    frame.unit = unit
     frame:SetFrameStrata("MEDIUM")
     frame:SetFrameLevel(20)
 
-    -- ===== Signature look (matches the new unit frames) =====
-    -- Soft drop shadow
-    local Skin = JugoUI.Skin
-    local dropShadow = frame:CreateTexture(nil, "BACKGROUND", nil, -8)
-    dropShadow:SetPoint("TOPLEFT", -6, 6)
-    dropShadow:SetPoint("BOTTOMRIGHT", 6, -6)
-    dropShadow:SetTexture(Skin:Tex("castbar", "shadow"))
-    dropShadow:SetVertexColor(0, 0, 0, 0.6)
-    frame.dropShadow = dropShadow
+    -- signature look (matches the unit frames): soft shadow, dark glossy panel, 1px border
+    local shadow = frame:CreateTexture(nil, "BACKGROUND", nil, -8)
+    shadow:SetPoint("TOPLEFT", -6, 6)
+    shadow:SetPoint("BOTTOMRIGHT", 6, -6)
+    shadow:SetTexture(SkinTex("shadow"))
+    shadow:SetVertexColor(0, 0, 0, 0.6)
+    frame.dropShadow = shadow
 
-    -- Dark glossy panel + crisp 1px border
-    frame:SetBackdrop({
-        bgFile = Skin:Tex("castbar", "panel"),
-        edgeFile = "Interface\\Buttons\\WHITE8X8",
-        edgeSize = 1,
-    })
+    frame:SetBackdrop({ bgFile = SkinTex("panel"), edgeFile = WHITE, edgeSize = 1 })
     frame:SetBackdropColor(0.05, 0.055, 0.065, 0.97)
     frame:SetBackdropBorderColor(0, 0, 0, 0.9)
 
-    -- Theme accent line across the top, fading right (signature element)
+    -- theme accent line across the top, fading right
     local accent = frame:CreateTexture(nil, "ARTWORK", nil, 4)
     accent:SetPoint("TOPLEFT", 1, -1)
     accent:SetPoint("TOPRIGHT", -1, -1)
     accent:SetHeight(2)
-    accent:SetTexture("Interface\\Buttons\\WHITE8X8")
-    JugoUI.Util.SetGradient(accent, "HORIZONTAL", tr, tg, tb, 1, tr, tg, tb, 0.12)
-    frame.glow = accent -- kept under the old field name for ApplySettings compat
+    accent:SetTexture(WHITE)
+    frame.glow = accent
 
-    -- Icon (left, full height, dark backing + thin colored divider)
+    -- icon (left, full height, dark backing + thin coloured divider)
     local iconBg = CreateFrame("Frame", nil, frame, "BackdropTemplate")
-    iconBg:SetSize(iconSize, height)
     iconBg:SetPoint("LEFT", 4, 0)
-    iconBg:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8" })
+    iconBg:SetBackdrop({ bgFile = WHITE })
     iconBg:SetBackdropColor(0.03, 0.03, 0.05, 1)
-    iconBg:SetShown(showIcon)
     frame.iconBg = iconBg
 
     local icon = iconBg:CreateTexture(nil, "ARTWORK")
@@ -298,40 +174,29 @@ function CastBar:CreateCastBar(unit)
     icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
     frame.icon = icon
 
-    local iconDivider = frame:CreateTexture(nil, "ARTWORK", nil, 4)
-    iconDivider:SetPoint("TOPLEFT", iconBg, "TOPRIGHT", 0, 0)
-    iconDivider:SetPoint("BOTTOMLEFT", iconBg, "BOTTOMRIGHT", 0, 0)
-    iconDivider:SetWidth(2)
-    iconDivider:SetColorTexture(tr, tg, tb, 0.9)
-    iconDivider:SetShown(showIcon)
-    frame.iconDivider = iconDivider
+    local divider = frame:CreateTexture(nil, "ARTWORK", nil, 4)
+    divider:SetPoint("TOPLEFT", iconBg, "TOPRIGHT", 0, 0)
+    divider:SetPoint("BOTTOMLEFT", iconBg, "BOTTOMRIGHT", 0, 0)
+    divider:SetWidth(2)
+    divider:SetColorTexture(tr, tg, tb, 0.9)
+    frame.iconDivider = divider
 
-    -- Status bar
+    -- the status bar
     local bar = CreateFrame("StatusBar", nil, frame)
-    if showIcon then
-        bar:SetPoint("LEFT", iconBg, "RIGHT", 3, 0)
-    else
-        bar:SetPoint("LEFT", 4, 0)
-    end
-    bar:SetPoint("RIGHT", -4, 0)
-    bar:SetHeight(height)
-    bar:SetStatusBarTexture(Skin:Tex("castbar", "fill"))
+    bar:SetStatusBarTexture(SkinTex("fill"))
     bar:SetStatusBarColor(1, 0.7, 0)
     bar:SetMinMaxValues(0, 1)
     bar:SetValue(0)
     frame.bar = bar
 
-    -- Bar background
     local barBg = bar:CreateTexture(nil, "BACKGROUND")
     barBg:SetAllPoints()
-    barBg:SetTexture(Skin:Tex("castbar", "background"))
+    barBg:SetTexture(SkinTex("background"))
     barBg:SetVertexColor(0.08, 0.08, 0.10, 1)
 
-    -- Shared glass treatment (gloss + top highlight) -- one place for all frames
-    Skin:StyleBarGloss(bar)
+    if Skin then Skin:StyleBarGloss(bar) end
 
-    -- Latency safe-zone (player only): red strip at the cast end -- inside it
-    -- you can already queue the next spell / your cast finishes despite moving
+    -- latency safe zone (player): red strip at the cast end
     if unit == "player" then
         local latency = bar:CreateTexture(nil, "ARTWORK", nil, 2)
         latency:SetColorTexture(0.9, 0.18, 0.18, 0.40)
@@ -342,18 +207,21 @@ function CastBar:CreateCastBar(unit)
         frame.latencyZone = latency
     end
 
-    -- Spark riding the fill edge
+    -- red tint over casts that cannot be interrupted (driven by a possibly secret boolean)
+    local lockTint = bar:CreateTexture(nil, "ARTWORK", nil, 3)
+    lockTint:SetAllPoints()
+    lockTint:SetColorTexture(0.75, 0.15, 0.15, 0.55)
+    lockTint:SetAlpha(0)
+    frame.lockTint = lockTint
+
+    -- the spark rides the fill edge (anchored once; the texture follows the value)
     local spark = bar:CreateTexture(nil, "OVERLAY")
-    spark:SetSize(16, height + 8)
-    spark:SetTexture(Skin:Tex("castbar", "spark"))
+    spark:SetTexture(SkinTex("spark"))
     spark:SetBlendMode("ADD")
     spark:SetPoint("CENTER", bar:GetStatusBarTexture(), "RIGHT", 0, 0)
-    spark:SetShown(self.db.showSpark ~= false)
     frame.spark = spark
 
-    -- Spell name (bold, left)
     local spellName = bar:CreateFontString(nil, "OVERLAY")
-    spellName:SetFont("Fonts\\FRIZQT__.TTF", math.max(10, height - 11), "OUTLINE")
     spellName:SetPoint("LEFT", 5, 0)
     spellName:SetJustifyH("LEFT")
     spellName:SetWordWrap(false)
@@ -362,40 +230,35 @@ function CastBar:CreateCastBar(unit)
     spellName:SetShadowColor(0, 0, 0, 1)
     frame.spellName = spellName
 
-    -- Cast time (right); the name truncates before reaching it
     local castTime = bar:CreateFontString(nil, "OVERLAY")
-    castTime:SetFont("Fonts\\FRIZQT__.TTF", math.max(9, height - 12), "OUTLINE")
     castTime:SetPoint("RIGHT", -5, 0)
     castTime:SetJustifyH("RIGHT")
     castTime:SetTextColor(1, 1, 1)
     castTime:SetShadowOffset(1, -1)
     castTime:SetShadowColor(0, 0, 0, 1)
-    castTime:SetShown(showTimer)
     frame.castTime = castTime
     spellName:SetPoint("RIGHT", castTime, "LEFT", -6, 0)
 
-    -- Pulsing alert glow: enemy casts you can kick must catch the eye
+    -- pulsing glow: enemy casts you can kick must catch the eye
     local alertGlow = frame:CreateTexture(nil, "BACKGROUND", nil, -7)
     alertGlow:SetPoint("TOPLEFT", -12, 12)
     alertGlow:SetPoint("BOTTOMRIGHT", 12, -12)
-    alertGlow:SetTexture(Skin:Tex("castbar", "glow"))
+    alertGlow:SetTexture(SkinTex("glow"))
     alertGlow:SetBlendMode("ADD")
     alertGlow:SetVertexColor(1, 0.45, 0.1, 0)
     frame.alertGlow = alertGlow
 
-    -- Ornate painted border overlay (no-op until painted hollow art + flag)
-    Skin:AddBorderOverlay(frame, "castbar", 0)
+    if Skin then Skin:AddBorderOverlay(frame, "castbar", 0) end
 
     local alertAg = alertGlow:CreateAnimationGroup()
     alertAg:SetLooping("BOUNCE")
-    local alertAnim = alertAg:CreateAnimation("Alpha")
-    alertAnim:SetFromAlpha(0.85)
-    alertAnim:SetToAlpha(0.2)
-    alertAnim:SetDuration(0.45)
-    alertAnim:SetSmoothing("IN_OUT")
+    local anim = alertAg:CreateAnimation("Alpha")
+    anim:SetFromAlpha(0.85)
+    anim:SetToAlpha(0.2)
+    anim:SetDuration(0.45)
+    anim:SetSmoothing("IN_OUT")
     frame.alertAg = alertAg
 
-    -- Not interruptible shield
     local shield = frame:CreateTexture(nil, "OVERLAY")
     shield:SetSize(20, 20)
     shield:SetPoint("CENTER", iconBg, "LEFT", -2, 0)
@@ -403,241 +266,120 @@ function CastBar:CreateCastBar(unit)
     shield:Hide()
     frame.shield = shield
 
-    -- Unlock overlay (shown when unlocked)
-    local unlockOverlay = frame:CreateTexture(nil, "OVERLAY", nil, 7)
-    unlockOverlay:SetAllPoints()
-    unlockOverlay:SetColorTexture(0, 0.5, 0.25, 0.3)
-    unlockOverlay:Hide()
-    frame.unlockOverlay = unlockOverlay
+    -- unlock overlay
+    local overlay = frame:CreateTexture(nil, "OVERLAY", nil, 7)
+    overlay:SetAllPoints()
+    overlay:SetColorTexture(0, 0.5, 0.25, 0.3)
+    overlay:Hide()
+    frame.unlockOverlay = overlay
 
     local unlockText = frame:CreateFontString(nil, "OVERLAY")
-    unlockText:SetFont("Fonts\\FRIZQT__.TTF", 10, "OUTLINE")
+    unlockText:SetFont(FONT, 10, "OUTLINE")
     unlockText:SetPoint("CENTER")
     unlockText:SetText(unit:upper())
     unlockText:SetTextColor(1, 1, 1)
     unlockText:Hide()
     frame.unlockText = unlockText
 
-    -- Make movable
+    -- movable, but only takes the mouse while unlocked
     frame:SetMovable(true)
-    frame:EnableMouse(true)
+    frame:EnableMouse(false)
     frame:RegisterForDrag("LeftButton")
-    frame:SetScript("OnDragStart", function(self)
-        if CastBar.unlocked and not InCombatLockdown() then
-            self:StartMoving()
-        end
+    frame:SetScript("OnDragStart", function(f)
+        if CastBar.unlocked and not InCombatLockdown() then f:StartMoving() end
     end)
-    frame:SetScript("OnDragStop", function(self)
-        self:StopMovingOrSizing()
-        local point, _, relPoint, x, y = self:GetPoint()
-        CastBar.db.positions = CastBar.db.positions or {}
-        CastBar.db.positions[unit] = {point, relPoint, x, y}
-    end)
-
-    -- Position
-    local pos = self.db.positions and self.db.positions[unit]
-    if pos then
-        frame:SetPoint(pos[1], UIParent, pos[2], pos[3], pos[4])
-    else
-        if unit == "player" then
-            frame:SetPoint("BOTTOM", UIParent, "BOTTOM", 0, 200)
-        elseif unit == "target" then
-            frame:SetPoint("BOTTOM", UIParent, "BOTTOM", 0, 380)
-        elseif unit == "focus" then
-            frame:SetPoint("LEFT", UIParent, "LEFT", 50, 50)
-        end
-    end
-
-    -- Update function
-    frame:SetScript("OnUpdate", function(self, elapsed)
-        if not self.casting and not self.channeling then return end
-        -- When cast times are secret the bar is driven by SetTimerDuration;
-        -- skip the manual progress math.
-        if not self.startTime or not self.duration then return end
-
-        local now = GetTime()
-
-        if self.casting then
-            local progress = (now - self.startTime) / self.duration
-            if progress >= 1 then
-                self.bar:SetValue(1)
-                if not CastBar.unlocked then self:Hide() end
-                self.casting = false
-            else
-                self.bar:SetValue(progress)
-                if self.empowered then
-                    CastBar:UpdateEmpowerStage(self, now - self.startTime)
-                end
-                if self.castTime:IsShown() then
-                    if self.empowered then
-                        -- The reached empower stage is what you act on, not the
-                        -- remaining seconds.
-                        self.castTime:SetText(EMPOWER_STAGE_LABEL[self.empowerStage or 0] or "")
-                    else
-                        self.castTime:SetText(format("%.1f", self.endTime - now))
-                    end
-                end
-                self.spark:SetPoint("CENTER", self.bar:GetStatusBarTexture(), "RIGHT", 0, 0)
-            end
-        elseif self.channeling then
-            local progress = (self.endTime - now) / self.duration
-            if progress <= 0 then
-                self.bar:SetValue(0)
-                if not CastBar.unlocked then self:Hide() end
-                self.channeling = false
-            else
-                self.bar:SetValue(progress)
-                if self.castTime:IsShown() then
-                    self.castTime:SetText(format("%.1f", self.endTime - now))
-                end
-                self.spark:SetPoint("CENTER", self.bar:GetStatusBarTexture(), "RIGHT", 0, 0)
-            end
-        end
+    frame:SetScript("OnDragStop", function(f)
+        f:StopMovingOrSizing()
+        local point, _, relPoint, x, y = f:GetPoint()
+        local positions = CastBar:GetSetting("positions")
+        if type(positions) ~= "table" then positions = {} end
+        positions[unit] = { point, relPoint, x, y }
+        CastBar:SetSetting("positions", positions)
     end)
 
-    frame.unit = unit
+    frame:SetScript("OnEvent", function(f, event) CastBar:HandleEvent(f, event) end)
     frame:Hide()
 
     self.bars[unit] = frame
+    self:Layout(frame)
+    self:Style(frame)
+    self:PlaceBar(unit)
     return frame
 end
 
--- Apply settings (real-time update)
-function CastBar:ApplySettings()
-    local tr, tg, tb = GetThemeColor()
+-- Everything that depends on the size / icon / timer options.
+function CastBar:Layout(frame)
+    local unit = frame.unit
+    local width, height = self:GetSize(unit)
+    local showIcon, showTimer = self:GetShowIcon(unit), self:GetShowTimer(unit)
+    local iconSize = height
 
-    local flat = JugoUI.Util.IsFlat()
-    for unit, frame in pairs(self.bars) do
-        local width, height = self:GetSize(unit)
-        local showIcon = self:GetShowIcon(unit)
-        local showTimer = self:GetShowTimer(unit)
+    frame:SetSize((showIcon and (width + iconSize + 6) or width) + 8, height + 8)
 
-        -- Flat style: plain fill + hidden gloss (matches the action-bar look)
-        if frame.bar then
-            frame.bar:SetStatusBarTexture(flat and "Interface\\AddOns\\JugoUI\\Textures\\Flat"
-                or Skin:Tex("castbar", "fill"))
-            if frame.bar._gloss then frame.bar._gloss:SetShown(not flat) end
-            if frame.bar._glass then frame.bar._glass:SetShown(not flat) end
-        end
+    frame.iconBg:SetSize(iconSize, height)
+    frame.iconBg:SetShown(showIcon)
+    frame.iconDivider:SetShown(showIcon)
 
-        local iconSize = height
-        local totalWidth = showIcon and (width + iconSize + 6) or width
+    local bar = frame.bar
+    bar:ClearAllPoints()
+    if showIcon then
+        bar:SetPoint("LEFT", frame.iconBg, "RIGHT", 3, 0)
+    else
+        bar:SetPoint("LEFT", frame, "LEFT", 4, 0)
+    end
+    bar:SetPoint("RIGHT", frame, "RIGHT", -4, 0)
+    bar:SetHeight(height)
 
-        -- Update frame size
-        frame:SetSize(totalWidth + 8, height + 8)
+    frame.spark:SetSize(16, height + 8)
+    frame.spark:SetShown(self:GetSetting("showSpark") ~= false)
 
-        -- Update colors (border stays black; accent line + divider get theme color)
-        frame:SetBackdropBorderColor(0, 0, 0, 0.9)
-        if frame.glow then
-            JugoUI.Util.SetGradient(frame.glow, "HORIZONTAL", tr, tg, tb, 1, tr, tg, tb, 0.12)
-        end
-        if frame.iconDivider then
-            frame.iconDivider:SetColorTexture(tr, tg, tb, 0.9)
-            frame.iconDivider:SetShown(showIcon)
-        end
+    frame.spellName:SetFont(FONT, math.max(10, height - 11), "OUTLINE")
+    frame.castTime:SetFont(FONT, math.max(9, height - 12), "OUTLINE")
+    frame.castTime:SetShown(showTimer)
+end
 
-        -- Update icon (full bar height, signature style)
-        frame.iconBg:SetSize(iconSize, height)
-        frame.iconBg:SetShown(showIcon)
+-- Flat style (action-bar look) and the theme colour.
+function CastBar:Style(frame)
+    local flat = Util.IsFlat()
+    local bar = frame.bar
+    bar:SetStatusBarTexture(flat and FLAT or SkinTex("fill"))
+    if bar._gloss then bar._gloss:SetShown(not flat) end
+    if bar._glass then bar._glass:SetShown(not flat) end
+    frame:SetBackdropBorderColor(0, 0, 0, 0.9)
 
-        -- Update bar position and size
-        if showIcon then
-            frame.bar:SetPoint("LEFT", frame.iconBg, "RIGHT", 3, 0)
-        else
-            frame.bar:ClearAllPoints()
-            frame.bar:SetPoint("LEFT", 4, 0)
-            frame.bar:SetPoint("RIGHT", -4, 0)
-        end
-        frame.bar:SetHeight(height)
-
-        -- Update spark size
-        frame.spark:SetSize(16, height + 8)
-        frame.spark:SetShown(self.db.showSpark ~= false)
-
-        -- Update font sizes
-        frame.spellName:SetFont("Fonts\\FRIZQT__.TTF", math.max(9, height - 12), "OUTLINE")
-        frame.castTime:SetFont("Fonts\\FRIZQT__.TTF", math.max(8, height - 14), "OUTLINE")
-        frame.castTime:SetShown(showTimer)
+    local tr, tg, tb = Theme()
+    frame.iconDivider:SetColorTexture(tr, tg, tb, 0.9)
+    -- a running cast keeps its interrupt colours
+    if not frame.mode then
+        Util.SetGradient(frame.glow, "HORIZONTAL", tr, tg, tb, 1, tr, tg, tb, 0.12)
     end
 end
 
--- Unlock castbars for moving
-function CastBar:Unlock()
-    self.unlocked = true
-    for unit, frame in pairs(self.bars) do
-        frame.unlockOverlay:Show()
-        frame.unlockText:Show()
-        frame:Show()
-        frame.bar:SetValue(0.5)
-        frame.spellName:SetText("Drag to move")
-    end
-    print("|cff00ff00JugoUI|r: CastBars unlocked - drag to reposition")
-end
-
--- Lock castbars
-function CastBar:Lock()
-    self.unlocked = false
-    for unit, frame in pairs(self.bars) do
-        frame.unlockOverlay:Hide()
-        frame.unlockText:Hide()
-        frame:Hide()
-        frame.casting = false
-        frame.channeling = false
-        frame.empowered = nil
-        self:HideEmpowerPips(frame)
-    end
-    print("|cff00ff00JugoUI|r: CastBars locked")
-end
-
--- Reset positions
-function CastBar:ResetPositions()
-    self.db.positions = {}
-    for unit, frame in pairs(self.bars) do
-        frame:ClearAllPoints()
-        if unit == "player" then
-            frame:SetPoint("BOTTOM", UIParent, "BOTTOM", 0, 200)
-        elseif unit == "target" then
-            frame:SetPoint("BOTTOM", UIParent, "BOTTOM", 0, 380)
-        elseif unit == "focus" then
-            frame:SetPoint("LEFT", UIParent, "LEFT", 50, 50)
+function CastBar:ApplyAll()
+    for _, unit in ipairs(UNITS) do
+        local frame = self.bars[unit]
+        if frame then
+            self:Layout(frame)
+            self:Style(frame)
         end
     end
-    print("|cff00ff00JugoUI|r: CastBar positions reset")
 end
 
--- Start cast
--- Channel tick counts (base; haste/talents can shift these, so it is approximate
--- and opt-in via db.castTicks). spellID -> number of ticks.
-local CHANNEL_TICKS = {
-    [15407] = 6,    -- Mind Flay
-    [48045] = 5,    -- Mind Sear
-    [47540] = 3,    -- Penance
-    [5143]  = 5,    -- Arcane Missiles
-    [198013] = 10,  -- Eye Beam (DH)
-    [257044] = 7,   -- Rapid Fire (Hunter)
-    [113656] = 4,   -- Fists of Fury (Monk)
-    [234153] = 5,   -- Drain Life (Warlock)
-    [198590] = 5,   -- Drain Soul
-    [755]   = 5,    -- Health Funnel
-    [12051] = 6,    -- Evocation (Mage)
-    [205021] = 10,  -- Ray of Frost (Mage)
-    [391403] = 4,   -- Maelstrom-ish channels (placeholder common id)
-}
-
+-- ---- ticks + empower pips ----------------------------------------------------------------------------
 function CastBar:HideTicks(frame)
     if frame.ticks then
         for _, t in ipairs(frame.ticks) do t:Hide() end
     end
 end
 
--- Draw (numTicks-1) thin vertical lines dividing the bar into numTicks segments.
+-- (numTicks - 1) thin lines that divide the bar into numTicks segments.
 function CastBar:SetTicks(frame, numTicks)
     self:HideTicks(frame)
     if not numTicks or numTicks <= 1 then return end
-    frame.ticks = frame.ticks or {}
     local w = frame.bar:GetWidth()
     if not w or w <= 0 then return end
-    local offset = w / numTicks
+    frame.ticks = frame.ticks or {}
+    local step = w / numTicks
     for i = 1, numTicks - 1 do
         local t = frame.ticks[i]
         if not t then
@@ -649,12 +391,11 @@ function CastBar:SetTicks(frame, numTicks)
         t:ClearAllPoints()
         t:SetPoint("TOP", frame.bar, "TOP", 0, 0)
         t:SetPoint("BOTTOM", frame.bar, "BOTTOM", 0, 0)
-        t:SetPoint("LEFT", frame.bar, "LEFT", offset * i, 0)
+        t:SetPoint("LEFT", frame.bar, "LEFT", step * i, 0)
         t:Show()
     end
 end
 
--- ============================ EMPOWERED CASTS ============================
 function CastBar:HideEmpowerPips(frame)
     if frame.empowerPips then
         for _, p in ipairs(frame.empowerPips) do p:Hide() end
@@ -663,36 +404,32 @@ function CastBar:HideEmpowerPips(frame)
     frame.empowerStage = nil
 end
 
--- Stage lengths differ and the bar's total duration also covers the
--- hold-at-max window, so the pips sit at the real cumulative stage boundaries
--- instead of even divisions like the channel ticks.
+-- Stage lengths differ and the bar's total duration also covers the hold-at-max
+-- window, so the pips sit at the real cumulative stage boundaries.
 function CastBar:SetEmpowerStages(frame, unit, numStages)
     self:HideEmpowerPips(frame)
     if not GetUnitEmpowerStageDuration then return end
     if not numStages or numStages < 1 then return end
-
     local dur = frame.duration
-    if not dur or dur <= 0 then return end          -- secret times -> no pips
+    if not dur or dur <= 0 then return end              -- secret times -> no pips
     local w = frame.bar:GetWidth()
     if not w or w <= 0 then return end
 
     local ends, total = {}, 0
     for i = 1, numStages do
-        -- The API is 0-indexed, matching Blizzard's own casting bar.
+        -- the API is 0-indexed, like Blizzard's own casting bar
         local ok, ms = pcall(GetUnitEmpowerStageDuration, unit, i - 1)
-        ms = ok and JugoUI.Util.Plain(ms) or nil
-        if not ms or ms <= 0 then return end        -- unreliable -> skip pips
+        ms = ok and Util.Plain(ms) or nil
+        if not ms or ms <= 0 then return end            -- unreliable -> skip the pips
         total = total + ms / 1000
         ends[i] = total
     end
 
     frame.empowerPips = frame.empowerPips or {}
     frame.empowerStageEnds = ends
-
     for i = 1, numStages do
         local frac = ends[i] / dur
-        -- The final boundary only earns a pip when a hold-at-max window follows
-        -- it; otherwise it coincides with the end of the bar.
+        -- the last boundary only earns a pip when a hold-at-max window follows it
         if frac > 0 and frac < 0.999 then
             local p = frame.empowerPips[i]
             if not p then
@@ -714,76 +451,157 @@ end
 function CastBar:UpdateEmpowerStage(frame, elapsed)
     local ends = frame.empowerStageEnds
     if not ends then return end
-
     local stage = 0
     for i = 1, #ends do
         if elapsed >= ends[i] then stage = i else break end
     end
     if stage == frame.empowerStage then return end
-
     frame.empowerStage = stage
-    local c = EMPOWER_STAGE_COLORS[math.min(stage, #EMPOWER_STAGE_COLORS)] or EMPOWER_STAGE_COLORS[0]
+    local c = EMPOWER_COLORS[math.min(stage, #EMPOWER_COLORS)] or EMPOWER_COLORS[0]
     frame.bar:SetStatusBarColor(c[1], c[2], c[3])
-    -- Light up the boundary that was just crossed.
     if stage > 0 and frame.empowerPips and frame.empowerPips[stage] then
         frame.empowerPips[stage]:SetColorTexture(1, 1, 1, 0.9)
     end
 end
 
+-- ---- running a cast -------------------------------------------------------------------------------------
+-- Per-frame progress for readable casts; installed only while one is running.
+local function Tick(frame)
+    local mode = frame.mode
+    if not (mode and frame.startTime and frame.duration) then
+        frame:SetScript("OnUpdate", nil)
+        return
+    end
+    local now = GetTime()
+    local progress
+    if mode == "channel" then
+        progress = (frame.endTime - now) / frame.duration
+        if progress <= 0 then
+            frame.bar:SetValue(0)
+            CastBar:Finish(frame)
+            return
+        end
+    else
+        progress = (now - frame.startTime) / frame.duration
+        if progress >= 1 then
+            frame.bar:SetValue(1)
+            CastBar:Finish(frame)
+            return
+        end
+    end
+    frame.bar:SetValue(progress)
+
+    if frame.castTime:IsShown() then
+        if mode == "empower" then
+            -- the reached stage is what you act on, not the remaining seconds
+            CastBar:UpdateEmpowerStage(frame, now - frame.startTime)
+            frame.castTime:SetText(EMPOWER_LABEL[frame.empowerStage or 0] or "")
+        else
+            frame.castTime:SetText(("%.1f"):format(frame.endTime - now))
+        end
+    elseif mode == "empower" then
+        CastBar:UpdateEmpowerStage(frame, now - frame.startTime)
+    end
+end
+
+-- A readable cast ran to its end by itself.
+function CastBar:Finish(frame)
+    frame.mode = nil
+    frame:SetScript("OnUpdate", nil)
+    if not self.unlocked then frame:Hide() end
+end
+
+-- Forget everything about a running cast (the frame itself stays as it is).
+function CastBar:ResetCast(frame)
+    frame.mode = nil
+    frame.empowered = nil
+    frame:SetScript("OnUpdate", nil)
+    if frame.alertAg then frame.alertAg:Stop() end
+    if frame.alertGlow then frame.alertGlow:SetAlpha(0) end
+    if frame.latencyZone then frame.latencyZone:Hide() end
+    frame.lockTint:SetAlpha(0)
+    self:HideTicks(frame)
+    self:HideEmpowerPips(frame)
+end
+
+-- name, texture, startMs, endMs, notInterruptible, spellID, channeling, isEmpowered, stages
+local function ReadCast(unit)
+    local name, _, texture, startTime, endTime, _, _, notInterruptible, spellID = UnitCastingInfo(unit)
+    if name then
+        return name, texture, startTime, endTime, notInterruptible, spellID, false
+    end
+    -- empowered casts arrive as channels with two extra return values
+    local isEmpowered, stages
+    name, _, texture, startTime, endTime, _, notInterruptible, spellID, isEmpowered, stages = UnitChannelInfo(unit)
+    if name then
+        return name, texture, startTime, endTime, notInterruptible, spellID, true, isEmpowered, stages
+    end
+    return nil
+end
+
+-- Read the unit's cast / channel and (re)start the bar. Also used for DELAYED /
+-- UPDATE: the cast is simply read again.
 function CastBar:StartCast(unit)
     local frame = self.bars[unit]
     if not frame then return end
 
-    local name, text, texture, startTime, endTime, isTradeSkill, castID, notInterruptible, spellID
-    local channeling, isEmpowered, numEmpowerStages = false
-
-    -- Try casting first
-    name, text, texture, startTime, endTime, isTradeSkill, castID, notInterruptible, spellID = UnitCastingInfo(unit)
-
-    -- If not casting, try channeling (empowered casts arrive as channels and
-    -- carry two extra return values on Retail)
+    local name, texture, startTime, endTime, notInterruptible, spellID, channeling, isEmpowered, stages = ReadCast(unit)
     if not name then
-        name, text, texture, startTime, endTime, isTradeSkill, notInterruptible, spellID,
-            isEmpowered, numEmpowerStages = UnitChannelInfo(unit)
-        channeling = true
-    end
-
-    numEmpowerStages = JugoUI.Util.Plain(numEmpowerStages)
-    local empowered = channeling and JugoUI.Util.Plain(isEmpowered) == true
-                      and numEmpowerStages ~= nil and numEmpowerStages > 0
-
-    if not name then
+        self:ResetCast(frame)
         if not self.unlocked then frame:Hide() end
         return
     end
 
+    stages = Util.Plain(stages)
+    local empowered = channeling and Util.Plain(isEmpowered) == true and stages ~= nil and stages > 0
+
+    -- a new cast ends a pending interrupt flash and resets the look
+    frame.flashing = false
+    frame._flashToken = (frame._flashToken or 0) + 1
+    self:ResetCast(frame)
+
     frame.icon:SetTexture(texture)
     frame.spellName:SetText(name)
-    if JugoUI.Util.IsSecret(startTime) or JugoUI.Util.IsSecret(endTime) then
-        -- Enemy cast times are secret (arena/M+): drive the fill with the secure
-        -- timer API and skip manual progress math / remaining-time text.
+    frame.empowered = empowered or nil
+    frame.mode = empowered and "empower" or (channeling and "channel" or "cast")
+    frame.bar:SetMinMaxValues(0, 1)
+
+    if Util.IsSecret(startTime) or Util.IsSecret(endTime) then
+        -- Enemy cast times are secret (arena / M+): the secure timer drives the
+        -- fill; no manual progress, no remaining-time text.
         frame.startTime, frame.endTime, frame.duration = nil, nil, nil
-        local dur = channeling and (UnitChannelDuration and UnitChannelDuration(unit))
-                              or (UnitCastingDuration and UnitCastingDuration(unit))
+        local dur
+        if channeling then
+            dur = UnitChannelDuration and UnitChannelDuration(unit)
+        else
+            dur = UnitCastingDuration and UnitCastingDuration(unit)
+        end
         if dur and frame.bar.SetTimerDuration then
-            -- Empowers fill up like a cast even though they are channels, so
-            -- only a plain channel gets the draining direction.
+            -- an empower fills up like a cast although it is a channel
             frame.bar:SetTimerDuration(dur, 1, (channeling and not empowered) and 1 or 0)
         end
-        frame.spark:SetPoint("CENTER", frame.bar:GetStatusBarTexture(), "RIGHT", 0, 0)
         frame.castTime:SetText("")
     else
         frame.startTime = startTime / 1000
         frame.endTime = endTime / 1000
         frame.duration = frame.endTime - frame.startTime
+        frame.bar:SetValue(frame.mode == "channel" and 1 or 0)
+        if frame.duration > 0 then frame:SetScript("OnUpdate", Tick) end
     end
 
-    -- New cast invalidates a pending interrupt flash and resets the look
-    frame._flashToken = (frame._flashToken or 0) + 1
+    -- base colour per kind of cast (the interrupt look below may override it)
+    if empowered then
+        local c = EMPOWER_COLORS[0]
+        frame.bar:SetStatusBarColor(c[1], c[2], c[3])
+    elseif channeling then
+        frame.bar:SetStatusBarColor(0, 0.7, 1)
+    else
+        frame.bar:SetStatusBarColor(1, 0.7, 0)
+    end
 
-    -- Latency zone (player, plain cast times only)
+    -- latency zone: your own plain casts only
     if frame.latencyZone then
-        if self.db.latencyZone ~= false and frame.duration and not channeling and GetNetStats then
+        if self:GetSetting("latencyZone") ~= false and frame.duration and not channeling and GetNetStats then
             local _, _, home, world = GetNetStats()
             local ms = math.max(home or 0, world or 0)
             local frac = math.min(0.4, (ms / 1000) / math.max(0.1, frame.duration))
@@ -794,102 +612,84 @@ function CastBar:StartCast(unit)
         end
     end
 
-    frame.empowered = empowered or nil
-
+    -- stage pips for empowers, channel ticks otherwise (approximate)
     if empowered then
-        -- An empower builds UP toward max power rather than draining like a
-        -- normal channel, so it runs on the cast branch of the OnUpdate math.
-        local c = EMPOWER_STAGE_COLORS[0]
-        frame.bar:SetStatusBarColor(c[1], c[2], c[3])
-        frame.casting = true
-        frame.channeling = false
-        if frame.startTime then frame.bar:SetValue(0) end
-    elseif channeling then
-        frame.bar:SetStatusBarColor(0, 0.7, 1)
-        frame.channeling = true
-        frame.casting = false
-        if frame.startTime then frame.bar:SetValue(1) end
-    else
-        frame.bar:SetStatusBarColor(1, 0.7, 0)
-        frame.casting = true
-        frame.channeling = false
-        if frame.startTime then frame.bar:SetValue(0) end
-    end
-
-    -- Stage pips for empowers, channel ticks otherwise (opt-in; approximate due
-    -- to haste/talents). The two never apply at the same time.
-    self:HideTicks(frame)
-    if empowered then
-        self:SetEmpowerStages(frame, unit, numEmpowerStages)
-    else
-        self:HideEmpowerPips(frame)
-        if channeling and self.db.castTicks then
-            local sid = JugoUI.Util.Plain(spellID)
-            local n = sid and CHANNEL_TICKS[sid]
-            if n then self:SetTicks(frame, n) end
-        end
+        self:SetEmpowerStages(frame, unit, stages)
+    elseif channeling and self:GetSetting("castTicks") ~= false then
+        local sid = Util.Plain(spellID)
+        local n = sid and CHANNEL_TICKS[sid]
+        if n then self:SetTicks(frame, n) end
     end
 
     self:ApplyInterruptLook(frame, notInterruptible, channeling)
-
     frame:Show()
 end
 
--- Interruptibility styling: kickable enemy casts pulse with an alert glow and
--- keep their bright fill; locked casts go gray (shield + gray accent + fill).
--- notInterruptible is a secret boolean for enemies in arena; assume
--- interruptible when we can't read it.
+-- Interruptibility: kickable enemy casts pulse and are green, locked casts are red
+-- with a shield. notInterruptible is a SECRET boolean for enemies in arenas, so
+-- the shield and the red tint are driven by SetAlphaFromBoolean in that case.
 function CastBar:ApplyInterruptLook(frame, notInterruptible, channeling)
-    local tr, tg, tb = GetThemeColor()
-    local locked = (not JugoUI.Util.IsSecret(notInterruptible)) and notInterruptible
-    local isEnemy = frame.unit and frame.unit ~= "player"
+    local tr, tg, tb = Theme()
+    local secret = Util.IsSecret(notInterruptible)
+    local locked = (not secret) and notInterruptible == true
+    local isEnemy = frame.unit ~= "player"
+
+    frame.shield:Show()
+    frame.shield:SetAlpha(1)
+    frame.lockTint:SetAlpha(0)
+
+    if secret then
+        Util.SetAlphaFromBoolean(frame.shield, notInterruptible)
+        Util.SetAlphaFromBoolean(frame.lockTint, notInterruptible)
+    elseif not locked then
+        frame.shield:Hide()
+    end
+
     if locked then
-        -- NOT kickable: unmistakable RED bar + shield. (PvE & PvP.)
-        frame.shield:Show()
-        if frame.glow then JugoUI.Util.SetGradient(frame.glow, "HORIZONTAL", 0.8, 0.15, 0.15, 1, 0.8, 0.15, 0.15, 0.12) end
+        -- NOT kickable: unmistakable red bar + shield
+        Util.SetGradient(frame.glow, "HORIZONTAL", 0.8, 0.15, 0.15, 1, 0.8, 0.15, 0.15, 0.12)
         frame.bar:SetStatusBarColor(0.75, 0.15, 0.15)
         frame.alertAg:Stop()
         frame.alertGlow:SetAlpha(0)
+        return
+    end
+
+    if isEnemy then
+        -- kickable (or unknown) enemy cast: green
+        frame.bar:SetStatusBarColor(0.15, 0.85, 0.25)
+        Util.SetGradient(frame.glow, "HORIZONTAL", 0.15, 0.85, 0.25, 1, 0.15, 0.85, 0.25, 0.12)
     else
-        frame.shield:Hide()
-        if isEnemy then
-            -- KICKABLE enemy cast: unmistakable GREEN bar.
-            frame.bar:SetStatusBarColor(0.15, 0.85, 0.25)
-            if frame.glow then JugoUI.Util.SetGradient(frame.glow, "HORIZONTAL", 0.15, 0.85, 0.25, 1, 0.15, 0.85, 0.25, 0.12) end
-        else
-            -- Player's own cast: theme/channel colors (you don't interrupt yourself).
-            if frame.glow then JugoUI.Util.SetGradient(frame.glow, "HORIZONTAL", tr, tg, tb, 1, tr, tg, tb, 0.12) end
-            if channeling then
-                frame.bar:SetStatusBarColor(0.1, 0.75, 1)
-            else
-                frame.bar:SetStatusBarColor(1, 0.62, 0.05)
-            end
+        -- your own cast: channel / theme colours (you do not interrupt yourself)
+        Util.SetGradient(frame.glow, "HORIZONTAL", tr, tg, tb, 1, tr, tg, tb, 0.12)
+        if channeling then
+            frame.bar:SetStatusBarColor(0.1, 0.75, 1)
+        elseif frame.mode ~= "empower" then
+            frame.bar:SetStatusBarColor(1, 0.62, 0.05)
         end
-        -- Pulse only on enemy bars (target/focus) and only if enabled
-        if isEnemy and self.db.castGlow ~= false then
-            frame.alertGlow:SetAlpha(0.85)
-            frame.alertAg:Play()
-        else
-            frame.alertAg:Stop()
-            frame.alertGlow:SetAlpha(0)
-        end
+    end
+
+    -- the pulse only on kickable enemy bars; with a secret boolean we cannot tell
+    if isEnemy and not secret and self:GetSetting("castGlow") ~= false then
+        frame.alertGlow:SetAlpha(0.85)
+        frame.alertAg:Play()
+    else
+        frame.alertAg:Stop()
+        frame.alertGlow:SetAlpha(0)
     end
 end
 
--- Interrupt feedback: bar flashes red with "Unterbrochen" before hiding, so a
--- successful kick (yours or the enemy's) is unmistakable
+-- Interrupt feedback: the bar flashes red with "Interrupted" before it hides, so
+-- a successful kick (yours or the enemy's) is unmistakable.
 function CastBar:OnInterrupted(unit)
     local frame = self.bars[unit]
     if not frame or not frame:IsShown() then return end
-    if self.db.interruptFlash == false then
+    if self:GetSetting("interruptFlash") == false then
         self:StopCast(unit)
         return
     end
-    frame.casting, frame.channeling, frame.empowered = false, false, nil
-    self:HideEmpowerPips(frame)
-    if frame.alertAg then frame.alertAg:Stop() end
-    if frame.alertGlow then frame.alertGlow:SetAlpha(0) end
-    if frame.latencyZone then frame.latencyZone:Hide() end
+    self:ResetCast(frame)
+    frame.flashing = true
+    frame.shield:Hide()
     frame.bar:SetValue(1)
     frame.bar:SetStatusBarColor(0.85, 0.15, 0.15)
     frame.spellName:SetText(_G.INTERRUPTED or "Unterbrochen")
@@ -898,51 +698,34 @@ function CastBar:OnInterrupted(unit)
     local token = (frame._flashToken or 0) + 1
     frame._flashToken = token
     C_Timer.After(0.8, function()
-        if frame._flashToken == token and not CastBar.unlocked then
-            frame:Hide()
+        if frame._flashToken == token then
+            frame.flashing = false
+            if not CastBar.unlocked then frame:Hide() end
         end
     end)
 end
 
--- Stop cast
 function CastBar:StopCast(unit)
     local frame = self.bars[unit]
-    if not frame then return end
-
-    frame.casting = false
-    frame.channeling = false
-    frame.empowered = nil
-    if frame.alertAg then frame.alertAg:Stop() end
-    if frame.alertGlow then frame.alertGlow:SetAlpha(0) end
-    self:HideTicks(frame)
-    self:HideEmpowerPips(frame)
+    -- the STOP that follows an interrupt must not cut the flash short
+    if not frame or frame.flashing then return end
+    self:ResetCast(frame)
     if not self.unlocked then frame:Hide() end
 end
 
--- Update cast (delayed/updated)
-function CastBar:UpdateCast(unit)
-    self:StartCast(unit) -- Re-read cast info
-end
-
--- Update interruptible status
+-- Interruptibility changed during the cast.
 function CastBar:UpdateInterruptible(unit)
     local frame = self.bars[unit]
-    if not frame then return end
-
-    local _, _, _, _, _, _, _, notInterruptible = UnitCastingInfo(unit)
-    local channeling = false
-    if notInterruptible == nil then
-        _, _, _, _, _, _, notInterruptible = UnitChannelInfo(unit)
-        channeling = true
-    end
-    self:ApplyInterruptLook(frame, notInterruptible, channeling)
+    if not (frame and frame.mode) then return end
+    local name, _, _, _, notInterruptible, _, channeling = ReadCast(unit)
+    if name then self:ApplyInterruptLook(frame, notInterruptible, channeling) end
 end
 
--- Update cast bar for unit (check if still casting)
+-- Is the unit casting right now? (target / focus changed, login, enable)
 function CastBar:UpdateCastBar(unit)
     local frame = self.bars[unit]
     if not frame then return end
-
+    frame.flashing = false
     if UnitCastingInfo(unit) or UnitChannelInfo(unit) then
         self:StartCast(unit)
     else
@@ -950,24 +733,129 @@ function CastBar:UpdateCastBar(unit)
     end
 end
 
--- Register module
-local function RegisterModule()
-    if JugoUI.Core and JugoUI.Core.RegisterModule then
-        JugoUI.Core:RegisterModule("CastBar", CastBar)
+function CastBar:HandleEvent(frame, event)
+    local action, unit = ACTION[event], frame.unit
+    if action == "read" then
+        self:StartCast(unit)
+    elseif action == "interrupted" then
+        self:OnInterrupted(unit)
+    elseif action == "stop" then
+        -- a STOP / FAILED of some other spell must not hide a bar that is still casting
+        if UnitCastingInfo(unit) or UnitChannelInfo(unit) then
+            self:StartCast(unit)
+        else
+            self:StopCast(unit)
+        end
+    elseif action == "kick" then
+        self:UpdateInterruptible(unit)
     end
 end
 
--- Initialize on PLAYER_LOGIN
-local initFrame = CreateFrame("Frame")
-initFrame:RegisterEvent("PLAYER_LOGIN")
-initFrame:SetScript("OnEvent", function()
-    C_Timer.After(0.5, function()
-        RegisterModule()
-        CastBar:Initialize()
-    end)
-end)
+-- ---- unlock / lock / reset --------------------------------------------------------------------------------
+function CastBar:Unlock()
+    self.unlocked = true
+    for _, frame in pairs(self.bars) do
+        frame:EnableMouse(true)
+        frame.unlockOverlay:Show()
+        frame.unlockText:Show()
+        frame:Show()
+        if not frame.mode then
+            frame.bar:SetValue(0.5)
+            frame.spellName:SetText("Drag to move")
+        end
+    end
+    Util.Print("Castbars entsperrt - ziehen zum Verschieben.")
+end
 
--- Slash commands
+function CastBar:Lock(silent)
+    self.unlocked = false
+    for _, frame in pairs(self.bars) do
+        frame:EnableMouse(false)
+        frame.unlockOverlay:Hide()
+        frame.unlockText:Hide()
+        frame.flashing = false
+        self:ResetCast(frame)
+        frame:Hide()
+    end
+    if silent ~= true then Util.Print("Castbars gesperrt.") end
+end
+
+-- The default spots are stored explicitly: that is what survives the next login.
+function CastBar:ResetPositions()
+    local positions = {}
+    for _, unit in ipairs(UNITS) do
+        local p = DEFAULT_POS[unit]
+        positions[unit] = { p[1], p[2], p[3], p[4] }
+    end
+    self:SetSetting("positions", positions)
+    for _, unit in ipairs(UNITS) do self:PlaceBar(unit) end
+    Util.Print("Castbar-Positionen zurückgesetzt.")
+end
+
+-- ---- lifecycle ----------------------------------------------------------------------------------------------------
+function CastBar:OnTargetChanged() self:UpdateCastBar("target") end
+function CastBar:OnFocusChanged() self:UpdateCastBar("focus") end
+
+function CastBar:OnWorld()
+    self:HideBlizzardCastBars()
+    for _, unit in ipairs(UNITS) do self:UpdateCastBar(unit) end
+end
+
+function CastBar:OnCombatEnd()
+    if self.blizzardPending then self:HideBlizzardCastBars() end
+end
+
+function CastBar:OnEnable()
+    self.active = true
+    self:HideBlizzardCastBars()
+
+    for _, unit in ipairs(UNITS) do
+        local frame = self.bars[unit] or self:CreateBar(unit)
+        for _, event in ipairs(UNIT_EVENTS) do
+            -- newer events (empower) do not exist on every client
+            pcall(frame.RegisterUnitEvent, frame, event, unit)
+        end
+    end
+    self:ApplyAll()
+
+    self:RegisterEventSafe("PLAYER_TARGET_CHANGED", "OnTargetChanged")
+    self:RegisterEventSafe("PLAYER_FOCUS_CHANGED", "OnFocusChanged")
+    self:RegisterEventSafe("PLAYER_ENTERING_WORLD", "OnWorld")
+
+    -- enabled in the middle of a cast
+    for _, unit in ipairs(UNITS) do self:UpdateCastBar(unit) end
+end
+
+function CastBar:OnDisable()
+    self.active = false
+    for _, frame in pairs(self.bars) do
+        frame:UnregisterAllEvents()
+        frame.flashing = false
+        self:ResetCast(frame)
+        frame:EnableMouse(false)
+        frame.unlockOverlay:Hide()
+        frame.unlockText:Hide()
+        frame:Hide()
+    end
+    self.unlocked = false
+    self:RestoreBlizzardCastBars()
+end
+
+-- Profile change / login.
+function CastBar:OnUpdate()
+    for _, unit in ipairs(UNITS) do self:PlaceBar(unit) end
+    self:ApplyAll()
+end
+
+-- Called by the config widgets.
+function CastBar:ApplySettings()
+    local wasActive = self.active
+    self:Sync()
+    -- a fresh enable has just applied everything; a running module re-reads
+    if wasActive and self.active then self:ApplyAll() end
+end
+
+-- ---- slash command --------------------------------------------------------------------------------------------------
 SLASH_JUGOCASTBAR1 = "/jugocastbar"
 SlashCmdList["JUGOCASTBAR"] = function(msg)
     if msg == "unlock" then

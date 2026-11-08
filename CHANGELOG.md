@@ -5,6 +5,83 @@ Jede Version trägt einen Namen: `vX.Y.Z "Name"`.
 
 ---
 
+## v1.2.5 "Buffs und CastBar" (2026-11-08)
+
+Neubau Phase 6: Buffs, PlayerBuffs und CastBar von Grund auf neu. Gespeicherte
+Einstellungen bleiben kompatibel (`buffs`, `playerBuffs`, `castbar`, gleiche
+Positionsformate); `ApplySettings`, `Unlock`, `Lock`, `ResetPositions`,
+`UnlockAll` / `LockAll` / `ResetAll` und die Slash-Befehle `/jugobuffs` und
+`/jugocastbar` sind unveraendert.
+
+### Changed
+- **Alle drei laufen ueber den Core** (`CreateModule(name, true)`), ohne
+  Login-Timer. Ein- und Ausschalten wirkt sofort -- bisher stand dafuer im
+  Config "wirksam nach Reload" (die Hinweistexte bleiben bis zum Config-Neubau
+  stehen).
+- **Blizzards Rahmen werden umkehrbar versteckt** (neu: `Util.HideBlizzardFrame` /
+  `Util.RestoreBlizzardFrame`): Buff-, Debuff- und Cast-Leisten (Player, Target,
+  Focus, Pet) liegen unter einem versteckten Parent, statt dass ihre Events
+  abgemeldet und ihre Skripte (`OnEvent`, `OnShow`, `OnUpdate`) ersetzt werden.
+  Das liess sich bisher nicht rueckgaengig machen; jetzt bekommt man Blizzards
+  Leisten beim Ausschalten sofort zurueck. In Kampf und bei geschuetzten Frames
+  wird nachgeholt, sobald der Kampf endet.
+- **Buffs ist die zentrale Stelle fuer Blizzards Buff-Frames**
+  (`Buffs:Evaluate()`): `hidden` (PlayerBuffs an oder "auch Blizzard-Buffs bei
+  Aus ausblenden"), `styled` (PlayerBuffs aus: Mover + JugoUI-Look) oder
+  `default`. PlayerBuffs ruft sie bei jeder Aenderung auf; sie funktioniert auch,
+  wenn das Buffs-Modul selbst aus ist. Beim Verlassen von `styled` werden
+  Position, Parent, Skalierung und das Aussehen der Aura-Buttons wiederhergestellt.
+- **PlayerBuffs**: die Behaelter werden einmal gebaut und beim Ausschalten nur
+  versteckt (die Blizzard-AuraContainer deaktiviert); der Ersatz-Renderer ohne
+  AuraContainer (Classic) legt seine Icons erst bei Bedarf an, faltet
+  `UNIT_AURA`-Schuebe zu einem Update zusammen und hoert nur auf `player`.
+  "Position zuruecksetzen" speichert die Standardposition ausdruecklich, damit
+  sie auch nach dem naechsten Login gilt.
+- **CastBar**: jede Leiste hoert nur auf die Events ihrer eigenen Einheit
+  (`RegisterUnitEvent`); ihr `OnUpdate` laeuft nur waehrend eines lesbaren Casts.
+  Groessen-/Icon-/Timer-Optionen werden an einer Stelle angewendet (vorher
+  doppelt, mit alten Ankern nach dem Umschalten des Icons). Die Leisten nehmen die
+  Maus nur noch im entsperrten Zustand. Die Spark-Position wird einmal verankert
+  statt in jedem Frame gesetzt.
+- **Unterbrechbarkeit bei geheimen Werten** (Arena / M+): der rote Ton und der
+  Schild werden jetzt ueber `SetAlphaFromBoolean` aus dem geheimen Wert gesteuert,
+  statt dass solche Casts immer als unterbrechbar gezeigt werden. Der pulsierende
+  Glow bleibt auf bekannt unterbrechbare Casts beschraenkt.
+- **Theme-Wechsel** erreicht jetzt auch die Blizzard-Buff-Frames
+  (`Buffs:ApplySettings`).
+- "Alle Buffs/Auras entsperren / sperren / zuruecksetzen" bezieht die JugoUI-Buff-
+  Anzeige jetzt mit ein (bisher nur die Mover der Blizzard-Frames, die bei
+  eingeschalteter Buff-Anzeige gar nicht existieren, und die Unit-Frame-Auras).
+
+### Fixed
+- **Kanal-Ticks** (`castTicks`) waren im Config als an angezeigt, im Code aber aus
+  (fehlender Standardwert): jetzt an, wie angezeigt.
+- Jede Aenderung im CastBar-Panel warf einen Lua-Fehler, sobald der Flat-Stil aus
+  war (`Skin` war in `ApplySettings` nicht definiert).
+- Ein `STOP` / `FAILED` eines anderen Zaubers versteckt keine laufende Cast-Leiste
+  mehr; das `STOP` nach einem Interrupt kuerzt den roten Blitz nicht mehr ab, und
+  ein neuer Cast waehrend des Blitzes wird nicht vom alten Timer versteckt.
+- Die Gruppe "Blizzard Buff-Frame" im Config: `buffSize` / `debuffSize` und die
+  Mover-Groessen wirken sofort; die Mover wurden bisher nur beim Erstellen
+  dimensioniert.
+- "Auras auf Bereich begrenzen" liess die Auras unsichtbar, wenn man die Option
+  wieder ausschaltete; der Ticker dafuer lief ausserdem ewig weiter.
+- Rollen-Presets riefen `Buffs:UpdateSettings` auf, das es nicht gibt: jetzt
+  `ApplySettings` (Buffs und PlayerBuffs).
+- Das Schreiben in `_` (globale Variable) in der Cast-Auslese ist weg.
+
+### Removed
+- Vier wirkungslose Regler "Blizzard Buff-Frame": Buff-/Debuff-Abstand und
+  Buffs/Debuffs pro Reihe (Blizzards Anordnung bleibt unangetastet; gespeicherte
+  Werte bleiben in der Datenbank).
+- Die tote Einstellung `separateBuffsDebuffs`, die Funktionen `FormatTime` und
+  `UpdateDurations` (No-op) in PlayerBuffs.
+
+### Hinweise
+- `UnitFrames` entscheidet beim Start, ob es eine eigene Player-Castbar baut
+  (`castbar.enabled`). Wer die CastBar im Spiel ein- oder ausschaltet, braucht fuer
+  diese eine Entscheidung weiterhin einen Reload.
+
 ## v1.2.4 "Chat und Skins" (2026-11-08)
 
 Neubau Phase 5: Chat und Skins von Grund auf neu. Gespeicherte Einstellungen

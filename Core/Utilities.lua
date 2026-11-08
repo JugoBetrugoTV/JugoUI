@@ -625,6 +625,50 @@ function Util.StyleCooldownText(cd, size)
     end
 end
 
+-- Hide a Blizzard frame REVERSIBLY: park it under a hidden parent instead of
+-- unregistering its events / replacing its scripts (which cannot be undone).
+-- Safe to call again (e.g. after a loading screen); a frame Blizzard re-parented
+-- in the meantime is parked again. Returns false when the frame is protected
+-- and we are in combat -- the caller retries after combat.
+local parkedFrames = setmetatable({}, { __mode = "k" })
+local frameHider
+
+function Util.HideBlizzardFrame(frame)
+    if not (frame and frame.SetParent) then return false end
+    if not frameHider then
+        frameHider = CreateFrame("Frame")
+        frameHider:Hide()
+    end
+    local state = parkedFrames[frame]
+    if state and frame:GetParent() == frameHider then return true end
+    if InCombatLockdown() and frame.IsProtected and frame:IsProtected() then return false end
+    if not state then
+        state = { parent = frame:GetParent() }
+        parkedFrames[frame] = state
+    end
+    local ok = pcall(frame.SetParent, frame, frameHider)
+    if not ok and parkedFrames[frame] == state and frame:GetParent() ~= frameHider then
+        parkedFrames[frame] = nil
+    end
+    return ok
+end
+
+-- Undo HideBlizzardFrame. A frame that was never hidden by us is left alone.
+function Util.RestoreBlizzardFrame(frame)
+    local state = frame and parkedFrames[frame]
+    if not state then return true end
+    if InCombatLockdown() and frame.IsProtected and frame:IsProtected() then return false end
+    if pcall(frame.SetParent, frame, state.parent or UIParent) then
+        parkedFrames[frame] = nil
+        return true
+    end
+    return false
+end
+
+function Util.IsBlizzardFrameHidden(frame)
+    return frame ~= nil and parkedFrames[frame] ~= nil
+end
+
 -- Drive a Cooldown swipe + countdown from a live aura's DurationObject. This is
 -- the ONLY way to show an aura timer in combat: expirationTime/duration are
 -- secret values there (can't be subtracted or string.format'd), but the

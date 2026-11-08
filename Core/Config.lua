@@ -1659,7 +1659,8 @@ local function LoadRolePreset(role)
     -- Trigger module updates
     local moduleUpdaters = {
         {module = JugoUI.UnitFrames, method = "ApplySettings"},
-        {module = JugoUI.Buffs, method = "UpdateSettings"},
+        {module = JugoUI.Buffs, method = "ApplySettings"},
+        {module = JugoUI.PlayerBuffs, method = "ApplySettings"},
         {module = JugoUI.Nameplates, method = "ApplySettings"},
         {module = JugoUI.CombatFeedback, method = "ApplySettings"},
         {module = JugoUI.CastBar, method = "ApplySettings"},
@@ -2459,16 +2460,12 @@ function Config:CreateBuffsPanel(parent)
     y = self:CreateDesc(panel, y, "Gilt nur, wenn die JugoUI-Buff-Anzeige oben AUS ist - dann stylt JugoUI Blizzards eigenen Buff-Frame.")
     y = self:CreateSlider(panel, y, "Buff-Skalierung (%)", "buffs", "buffScale", 50, 150, 5, 100, UpdateBuffs)
     y = self:CreateSlider(panel, y, "Buff-Icongröße", "buffs", "buffSize", 20, 50, 1, 32, UpdateBuffs)
-    y = self:CreateSlider(panel, y, "Buff-Abstand", "buffs", "buffSpacing", 0, 10, 1, 2, UpdateBuffs)
-    y = self:CreateSlider(panel, y, "Buffs pro Reihe", "buffs", "buffsPerRow", 5, 20, 1, 10, UpdateBuffs)
     y = self:CreateCheckbox(panel, y, "Blizzard-Buffs stylen", "buffs", "styleBlizzard", true, "JugoUI-Look auf Buffs anwenden", UpdateBuffs)
 
     y = y - 10
     y = self:CreateHeader(panel, y, "Blizzard Debuff-Frame")
     y = self:CreateSlider(panel, y, "Debuff-Skalierung (%)", "buffs", "debuffScale", 50, 150, 5, 100, UpdateBuffs)
     y = self:CreateSlider(panel, y, "Debuff-Icongröße", "buffs", "debuffSize", 20, 50, 1, 32, UpdateBuffs)
-    y = self:CreateSlider(panel, y, "Debuff-Abstand", "buffs", "debuffSpacing", 0, 10, 1, 2, UpdateBuffs)
-    y = self:CreateSlider(panel, y, "Debuffs pro Reihe", "buffs", "debuffsPerRow", 5, 20, 1, 10, UpdateBuffs)
 
     -- Private Auras (12.0 hidden encounter auras)
     y = y - 10

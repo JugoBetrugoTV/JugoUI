@@ -1,685 +1,488 @@
--- JugoUI Player Buffs Module
--- Custom buff/debuff display (top right of screen)
+-- JugoUI Player Buffs
+-- The player's own buff / debuff display (top right). Retail 12.1 draws the
+-- auras through Blizzard's AuraContainer (the only thing that can still show
+-- them in combat); clients without it (Classic) get self-drawn icons.
+--
+-- Blizzard's own BuffFrame / DebuffFrame are handled by the Buffs module
+-- (Buffs:Evaluate), which parks them while this module is on.
 
 local ADDON_NAME, JugoUI = ...
+local Util = JugoUI.Util
 -- 12.1: aura queries throw when restricted -> pcall-wrapped proxy (Core/Utilities.lua)
 local C_UnitAuras = JugoUI.SafeAuras
 
-local PlayerBuffs = {}
-JugoUI.PlayerBuffs = PlayerBuffs
+local PB = JugoUI.Core:CreateModule("PlayerBuffs", true)
+PB.dbKey = "playerBuffs"                 -- the profile section is camel-cased
+JugoUI.PlayerBuffs = PB
 
-PlayerBuffs.buffIcons = {}
-PlayerBuffs.debuffIcons = {}
-PlayerBuffs.enabled = false
+PB.defaults = {
+    enabled = true,
+    hideBlizzardWhenOff = false,
+    buffSize = 32, debuffSize = 36,
+    buffsPerRow = 12, debuffsPerRow = 8,
+    showBuffDurations = true, showDebuffDurations = true,
+    buffGrowth = "LEFT", debuffGrowth = "LEFT",
+}
+
+PB.buffIcons, PB.debuffIcons = {}, {}   -- fallback renderer pools
+PB.unlocked = false
 
 local FONT = "Fonts\\FRIZQT__.TTF"
+local SPACING = 4
+local MAX = { buff = 40, debuff = 20 }
 
--- Get theme color (uses centralized utility)
-local function GetThemeColor() return JugoUI.Util.GetThemeColor() end
+-- kind -> names, settings and default spot
+local KINDS = {
+    buff = {
+        name = "JugoUI_BuffContainer", posKey = "buffPosition", label = "BUFFS",
+        size = "buffSize", perRow = "buffsPerRow", growth = "buffGrowth", durations = "showBuffDurations",
+        sizeDefault = 32, perRowDefault = 12, rows = 3,
+        group = { key = "buffs", filter = "HELPFUL" },
+    },
+    debuff = {
+        name = "JugoUI_DebuffContainer", posKey = "debuffPosition", label = "DEBUFFS",
+        size = "debuffSize", perRow = "debuffsPerRow", growth = "debuffGrowth", durations = "showDebuffDurations",
+        sizeDefault = 36, perRowDefault = 8, rows = 2,
+        group = { key = "debuffs", filter = "HARMFUL" },
+    },
+}
+local KIND_ORDER = { "buff", "debuff" }
 
--- Format time
-local function FormatTime(seconds)
-    if seconds > 3600 then
-        return format("%dh", math.ceil(seconds / 3600))
-    elseif seconds > 60 then
-        return format("%dm", math.ceil(seconds / 60))
-    elseif seconds > 5 then
-        return format("%d", math.ceil(seconds))
-    elseif seconds > 0 then
-        return format("%.1f", seconds)
-    end
-    return ""
-end
+local function Buffs() return JugoUI.Buffs end
 
--- Initialize
-function PlayerBuffs:Initialize()
-    if self.initialized then return end
-    self.initialized = true
-
-    if not JugoUI.db or not JugoUI.db.profile then
-        C_Timer.After(0.5, function() self:Initialize() end)
-        return
-    end
-
-    -- Setup defaults
-    if not JugoUI.db.profile.playerBuffs then
-        JugoUI.db.profile.playerBuffs = {}
-    end
-
-    local db = JugoUI.db.profile.playerBuffs
-
-    -- Set defaults
-    if db.enabled == nil then db.enabled = true end
-    if db.buffSize == nil then db.buffSize = 32 end
-    if db.debuffSize == nil then db.debuffSize = 36 end
-    if db.buffsPerRow == nil then db.buffsPerRow = 12 end
-    if db.debuffsPerRow == nil then db.debuffsPerRow = 8 end
-    if db.showBuffDurations == nil then db.showBuffDurations = true end
-    if db.showDebuffDurations == nil then db.showDebuffDurations = true end
-    if db.buffGrowth == nil then db.buffGrowth = "LEFT" end
-    if db.debuffGrowth == nil then db.debuffGrowth = "LEFT" end
-    if db.separateBuffsDebuffs == nil then db.separateBuffsDebuffs = true end
-    -- Only relevant while the module is OFF: keep Blizzard's buff frame hidden
-    -- too, for players who show their buffs elsewhere (unit frame / nameplate)
-    -- and want nothing in the top right at all.
-    if db.hideBlizzardWhenOff == nil then db.hideBlizzardWhenOff = false end
-
-    self.db = db
-
-    if db.enabled == false then
-        -- Module off -> Blizzard's own buffs come back (safe default), unless
-        -- the player explicitly asked for no buff display whatsoever.
-        if db.hideBlizzardWhenOff then self:HideBlizzardBuffs() end
-        return
-    end
-
-    self.enabled = true
-    self:HideBlizzardBuffs()
-    self:CreateBuffContainer()
-    self:CreateDebuffContainer()
-
-    -- Retail 12.1: auras are unreadable for addon code in combat, so the
-    -- self-drawn icons went blank as soon as a fight started. Blizzard's
-    -- AuraContainer renders them securely; our own icons stay as the fallback
-    -- for clients without it (Classic), where nothing is restricted.
-    if self:SetupAuraContainers() then return end
-
-    self:CreateIconPools()
-    self:RegisterEvents()
-
-    -- Initialize runs ~1s after login, so the PLAYER_ENTERING_WORLD that would
-    -- have triggered the first refresh is already gone -> buffs stayed blank until
-    -- the next aura change. Populate now (+ a short retry once auras are queryable).
-    self:UpdateBuffs()
-    self:UpdateDebuffs()
-    C_Timer.After(0.5, function()
-        if PlayerBuffs.enabled then PlayerBuffs:UpdateBuffs(); PlayerBuffs:UpdateDebuffs() end
-    end)
-end
-
--- Hide Blizzard buff frame
-function PlayerBuffs:HideBlizzardBuffs()
-    if BuffFrame then
-        BuffFrame:UnregisterAllEvents()
-        BuffFrame:Hide()
-        BuffFrame:SetScript("OnShow", function(self) self:Hide() end)
-    end
-
-    if DebuffFrame then
-        DebuffFrame:UnregisterAllEvents()
-        DebuffFrame:Hide()
-        DebuffFrame:SetScript("OnShow", function(self) self:Hide() end)
-    end
-
-    -- Hide consolidated buffs
-    if ConsolidatedBuffs then
-        ConsolidatedBuffs:Hide()
-    end
-end
-
--- Create buff container (top right)
-function PlayerBuffs:CreateBuffContainer()
-    local tr, tg, tb = GetThemeColor()
-
-    local container = CreateFrame("Frame", "JugoUI_BuffContainer", UIParent)
-    container:SetSize(self.db.buffsPerRow * (self.db.buffSize + 4), self.db.buffSize * 3)
-
-    -- Restore position or use default
-    local pos = self.db.buffPosition
-    if pos then
-        container:SetPoint(pos[1], UIParent, pos[2], pos[3], pos[4])
-    else
-        container:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", -180, -5)
-    end
-
-    -- Movable only while unlocked (otherwise it would eat buff clicks/tooltips)
-    container:SetMovable(true)
-    container:EnableMouse(false)
-    container:RegisterForDrag("LeftButton")
-    container:SetScript("OnDragStart", function(self)
-        if PlayerBuffs.unlocked and not InCombatLockdown() then self:StartMoving() end
-    end)
-    container:SetScript("OnDragStop", function(self)
-        self:StopMovingOrSizing()
-        local point, _, relPoint, x, y = self:GetPoint()
-        PlayerBuffs.db.buffPosition = {point, relPoint, x, y}
-    end)
-
-    self.buffContainer = container
-end
-
--- Create debuff container (below buffs)
-function PlayerBuffs:CreateDebuffContainer()
-    local tr, tg, tb = GetThemeColor()
-
-    local container = CreateFrame("Frame", "JugoUI_DebuffContainer", UIParent)
-    container:SetSize(self.db.debuffsPerRow * (self.db.debuffSize + 4), self.db.debuffSize * 2)
-
-    -- Restore position or use default
-    local pos = self.db.debuffPosition
-    if pos then
-        container:SetPoint(pos[1], UIParent, pos[2], pos[3], pos[4])
-    else
-        container:SetPoint("TOPRIGHT", self.buffContainer, "BOTTOMRIGHT", 0, -10)
-    end
-
-    -- Movable only while unlocked (otherwise it would eat buff clicks/tooltips)
-    container:SetMovable(true)
-    container:EnableMouse(false)
-    container:RegisterForDrag("LeftButton")
-    container:SetScript("OnDragStart", function(self)
-        if PlayerBuffs.unlocked and not InCombatLockdown() then self:StartMoving() end
-    end)
-    container:SetScript("OnDragStop", function(self)
-        self:StopMovingOrSizing()
-        local point, _, relPoint, x, y = self:GetPoint()
-        PlayerBuffs.db.debuffPosition = {point, relPoint, x, y}
-    end)
-
-    self.debuffContainer = container
-end
-
--- Self-drawn icon pools (fallback renderer, only used without AuraContainer).
-function PlayerBuffs:CreateIconPools()
-    for i = 1, 40 do self:CreateBuffIcon(self.buffContainer, i, "buff") end
-    for i = 1, 20 do self:CreateBuffIcon(self.debuffContainer, i, "debuff") end
-end
-
--- Container settings derived from the profile (shared by setup + live update).
-function PlayerBuffs:GetContainerSettings(kind)
-    local db = self.db
-    if kind == "buff" then
-        return {
-            size = db.buffSize or 32, perRow = db.buffsPerRow or 12,
-            growth = db.buffGrowth, showDuration = db.showBuffDurations ~= false,
-        }
-    end
+-- ---- settings ---------------------------------------------------------------------------------
+function PB:Metrics(kind)
+    local def = KINDS[kind]
     return {
-        size = db.debuffSize or 36, perRow = db.debuffsPerRow or 8,
-        growth = db.debuffGrowth, showDuration = db.showDebuffDurations ~= false,
+        size = self:GetSetting(def.size) or def.sizeDefault,
+        perRow = self:GetSetting(def.perRow) or def.perRowDefault,
+        growth = self:GetSetting(def.growth),
+        showDuration = self:GetSetting(def.durations) ~= false,
     }
 end
 
--- Build Blizzard AuraContainers inside the movable holders. Returns true when
--- both exist; otherwise nothing is left half-built and the caller falls back.
-function PlayerBuffs:SetupAuraContainers()
+-- Kept under its old name: shared by the container setup and the live update.
+function PB:GetContainerSettings(kind)
+    return self:Metrics(kind)
+end
+
+function PB:ContainerSize(kind)
+    local m, def = self:Metrics(kind), KINDS[kind]
+    return m.perRow * (m.size + SPACING), m.size * def.rows
+end
+
+-- ---- holders ----------------------------------------------------------------------------------------
+function PB:ContainerOf(kind)
+    return kind == "buff" and self.buffContainer or self.debuffContainer
+end
+
+function PB:PlaceContainer(kind)
+    local container, def = self:ContainerOf(kind), KINDS[kind]
+    if not container then return end
+    local pos = self:GetSetting(def.posKey)
+    container:ClearAllPoints()
+    if type(pos) == "table" and pos[1] then
+        container:SetPoint(pos[1], UIParent, pos[2], pos[3], pos[4])
+    elseif kind == "buff" then
+        container:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", -180, -5)
+    else
+        container:SetPoint("TOPRIGHT", self.buffContainer, "BOTTOMRIGHT", 0, -10)
+    end
+end
+
+function PB:BuildContainer(kind)
+    if self:ContainerOf(kind) then return self:ContainerOf(kind) end
+    local def = KINDS[kind]
+    local container = CreateFrame("Frame", def.name, UIParent)
+    container:SetSize(self:ContainerSize(kind))
+
+    -- movable only while unlocked (otherwise it would eat buff clicks / tooltips)
+    container:SetMovable(true)
+    container:EnableMouse(false)
+    container:RegisterForDrag("LeftButton")
+    container:SetScript("OnDragStart", function(frame)
+        if PB.unlocked and not InCombatLockdown() then frame:StartMoving() end
+    end)
+    container:SetScript("OnDragStop", function(frame)
+        frame:StopMovingOrSizing()
+        local point, _, relPoint, x, y = frame:GetPoint()
+        PB:SetSetting(def.posKey, { point, relPoint, x, y })
+    end)
+
+    if kind == "buff" then self.buffContainer = container else self.debuffContainer = container end
+    self:PlaceContainer(kind)
+    return container
+end
+
+-- ---- Blizzard AuraContainer renderer ---------------------------------------------------------------
+-- Build both containers; when only one succeeds nothing is left half-built.
+function PB:SetupAuraContainers()
     local AC = JugoUI.AuraContainer
     if not (AC and AC.IsAvailable()) then return false end
 
-    local b = self:GetContainerSettings("buff")
-    local buffAC = AC.Create(self.buffContainer, {
-        unit = "player", key = "buffs", filter = "HELPFUL",
-        size = b.size, perRow = b.perRow, growth = b.growth, max = 40, spacing = 4,
-        showDuration = b.showDuration, cancelOnRightClick = true,
-    })
-    if not buffAC then return false end
+    local function create(kind, extra)
+        local def, m = KINDS[kind], self:Metrics(kind)
+        local cfg = {
+            unit = "player", key = def.group.key, filter = def.group.filter,
+            size = m.size, perRow = m.perRow, growth = m.growth, max = MAX[kind], spacing = SPACING,
+            showDuration = m.showDuration,
+        }
+        for k, v in pairs(extra) do cfg[k] = v end
+        return AC.Create(self:ContainerOf(kind), cfg)
+    end
 
-    local d = self:GetContainerSettings("debuff")
-    local debuffAC = AC.Create(self.debuffContainer, {
-        unit = "player", key = "debuffs", filter = "HARMFUL",
-        size = d.size, perRow = d.perRow, growth = d.growth, max = 20, spacing = 4,
-        showDuration = d.showDuration, dispelBorder = true,
-    })
+    local buffAC = create("buff", { cancelOnRightClick = true })
+    if not buffAC then return false end
+    local debuffAC = create("debuff", { dispelBorder = true })
     if not debuffAC then
         buffAC:SetEnabled(false)
         buffAC:Hide()
         return false
     end
-
     self.buffAC, self.debuffAC = buffAC, debuffAC
-    self.useContainer = true
     return true
 end
 
--- Back to the default top-right spot (a frame dragged off-screen is otherwise
--- unreachable, since the containers only accept mouse input while unlocked).
-function PlayerBuffs:ResetPosition()
-    if self.db then
-        self.db.buffPosition = nil
-        self.db.debuffPosition = nil
-    end
-    if self.buffContainer then
-        self.buffContainer:ClearAllPoints()
-        self.buffContainer:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", -180, -5)
-    end
-    if self.debuffContainer and self.buffContainer then
-        self.debuffContainer:ClearAllPoints()
-        self.debuffContainer:SetPoint("TOPRIGHT", self.buffContainer, "BOTTOMRIGHT", 0, -10)
-    end
-    self:UpdateBuffs()
-    self:UpdateDebuffs()
-    print((JugoUI.T or function(s) return s end)("|cff00ff00JugoUI:|r Buff-Position zurückgesetzt."))
-end
-
--- The aura icons are mouse-enabled Buttons parented to the container and they
--- cover it completely, so while unlocked they swallow every click and the
--- container's OnDragStart never fires (= "the buffs are locked, I can't drag
--- them"). Turn their mouse off while moving, back on when locked.
-function PlayerBuffs:SetIconsMouseEnabled(on)
-    for _, list in ipairs({ self.buffIcons, self.debuffIcons }) do
-        if list then
-            for _, icon in pairs(list) do
-                if icon then icon:EnableMouse(on) end
-            end
-        end
+function PB:SetContainersActive(on)
+    for _, ac in ipairs({ self.buffAC, self.debuffAC }) do
+        ac:SetEnabled(on)
+        ac:SetShown(on)
     end
 end
 
--- Unlock / lock the buff + debuff containers (own frames -> they lock perfectly).
-function PlayerBuffs:Unlock()
-    self.unlocked = true
-    self:SetIconsMouseEnabled(false)
-    for _, c in ipairs({ self.buffContainer, self.debuffContainer }) do
-        if c then
-            c:EnableMouse(true)
-            if not c.unlockOverlay then
-                -- Child frames (the icons) always draw above the parent's own
-                -- textures, so the highlight lives on its own high-level frame
-                -- -- otherwise it would be hidden behind the auras.
-                local ov = CreateFrame("Frame", nil, c)
-                ov:SetAllPoints()
-                ov:SetFrameLevel(c:GetFrameLevel() + 50)
-                -- The overlay itself takes the drag and forwards it to the
-                -- holder: Blizzard's AuraContainer buttons sit above the holder
-                -- and would swallow the click otherwise. Hidden when locked, so
-                -- it never blocks tooltips or right-click cancelling.
-                ov:EnableMouse(true)
-                ov:RegisterForDrag("LeftButton")
-                ov:SetScript("OnDragStart", function()
-                    local h = c:GetScript("OnDragStart"); if h then h(c) end
-                end)
-                ov:SetScript("OnDragStop", function()
-                    local h = c:GetScript("OnDragStop"); if h then h(c) end
-                end)
-                local t = ov:CreateTexture(nil, "OVERLAY")
-                t:SetAllPoints()
-                t:SetColorTexture(0.2, 0.6, 1, 0.25)
-                local l = ov:CreateFontString(nil, "OVERLAY")
-                l:SetFont("Fonts\\FRIZQT__.TTF", 11, "OUTLINE")
-                l:SetPoint("CENTER")
-                l:SetText(c == self.buffContainer and "BUFFS" or "DEBUFFS")
-                c.unlockOverlay = ov
-                c.unlockLabel = l
-            end
-            c.unlockOverlay:Show()
-            c.unlockLabel:Show()
-        end
-    end
-    print((JugoUI.T or function(s) return s end)("|cff00ff00JugoUI:|r Buff-/Debuff-Frames entsperrt - ziehen zum Verschieben."))
-end
-
-function PlayerBuffs:Lock()
-    self.unlocked = false
-    self:SetIconsMouseEnabled(true)
-    for _, c in ipairs({ self.buffContainer, self.debuffContainer }) do
-        if c then
-            c:EnableMouse(false)
-            if c.unlockOverlay then c.unlockOverlay:Hide() end
-            if c.unlockLabel then c.unlockLabel:Hide() end
-        end
-    end
-    print((JugoUI.T or function(s) return s end)("|cff00ff00JugoUI:|r Buff-/Debuff-Frames gesperrt."))
-end
-
--- Create a single buff/debuff icon
-function PlayerBuffs:CreateBuffIcon(parent, index, iconType)
-    local tr, tg, tb = GetThemeColor()
-    local size = iconType == "buff" and self.db.buffSize or self.db.debuffSize
+-- ---- self-drawn fallback renderer (no AuraContainer: Classic) ---------------------------------------------
+function PB:CreateIcon(kind)
+    local def, m = KINDS[kind], self:Metrics(kind)
+    local parent, pool = self:ContainerOf(kind), kind == "buff" and self.buffIcons or self.debuffIcons
+    local size = m.size
 
     local icon = CreateFrame("Button", nil, parent, "BackdropTemplate")
     icon:SetSize(size, size)
-    icon:SetBackdrop({
-        bgFile = "Interface\\Buttons\\WHITE8X8",
-        edgeFile = "Interface\\Buttons\\WHITE8X8",
-        edgeSize = 1,
-    })
+    icon:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1 })
     icon:SetBackdropColor(0, 0, 0, 0.9)
-
-    if iconType == "buff" then
-        icon:SetBackdropBorderColor(JugoUI.Util.IconBorderColor())
+    if kind == "buff" then
+        icon:SetBackdropBorderColor(Util.IconBorderColor())
     else
-        icon:SetBackdropBorderColor(0.8, 0.2, 0.2, 1)  -- debuffs stay red (semantic)
+        icon:SetBackdropBorderColor(0.8, 0.2, 0.2, 1)    -- debuffs stay red (semantic)
     end
 
-    -- Icon texture
-    local texture = icon:CreateTexture(nil, "ARTWORK")
-    texture:SetPoint("TOPLEFT", 2, -2)
-    texture:SetPoint("BOTTOMRIGHT", -2, 2)
-    texture:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-    icon.texture = texture
+    icon.texture = icon:CreateTexture(nil, "ARTWORK")
+    icon.texture:SetPoint("TOPLEFT", 2, -2)
+    icon.texture:SetPoint("BOTTOMRIGHT", -2, 2)
+    icon.texture:SetTexCoord(0.08, 0.92, 0.08, 0.92)
 
-    -- Duration text
-    local duration = icon:CreateFontString(nil, "OVERLAY")
-    duration:SetFont(FONT, size > 30 and 10 or 8, "OUTLINE")
-    duration:SetPoint("BOTTOM", 0, 1)
-    duration:SetTextColor(1, 1, 1)
-    icon.duration = duration
-
-    -- Stack count
-    local stacks = icon:CreateFontString(nil, "OVERLAY")
-    stacks:SetFont(FONT, size > 30 and 11 or 9, "OUTLINE")
-    stacks:SetPoint("TOPRIGHT", -1, -1)
-    stacks:SetTextColor(1, 1, 1)
-    icon.stacks = stacks
-
-    -- Cooldown overlay
+    -- native countdown numbers come from the duration OBJECT, so they work even
+    -- when the aura's expirationTime is secret
     local cooldown = CreateFrame("Cooldown", nil, icon, "CooldownFrameTemplate")
-    cooldown:SetAllPoints(texture)
+    cooldown:SetAllPoints(icon.texture)
     cooldown:SetDrawEdge(false)
-    -- Native countdown numbers: these come from the duration OBJECT and therefore
-    -- work even when the aura's expirationTime is SECRET (12.0.7 in instances/raids,
-    -- which is why most buff timers were blank). The old custom text relied on a
-    -- plain expirationTime and stayed empty. Respect the show-durations setting.
-    local showDur
-    if iconType == "buff" then showDur = self.db.showBuffDurations ~= false
-    else showDur = self.db.showDebuffDurations ~= false end
-    cooldown:SetHideCountdownNumbers(not showDur)
     cooldown:SetReverse(true)
-    if JugoUI.Util.StyleCooldownText then JugoUI.Util.StyleCooldownText(cooldown, size) end
+    cooldown:SetHideCountdownNumbers(not m.showDuration)
+    if Util.StyleCooldownText then Util.StyleCooldownText(cooldown, size) end
     icon.cooldown = cooldown
 
-    -- Stack count must sit ABOVE the cooldown swipe; the duration text is now the
-    -- native countdown, so the custom duration FontString stays hidden.
-    local textHolder = CreateFrame("Frame", nil, icon)
-    textHolder:SetAllPoints()
-    textHolder:SetFrameLevel(cooldown:GetFrameLevel() + 5)
-    stacks:SetParent(textHolder)
-    duration:Hide()
+    -- the stack count has to sit above the cooldown swipe
+    local holder = CreateFrame("Frame", nil, icon)
+    holder:SetAllPoints()
+    holder:SetFrameLevel(cooldown:GetFrameLevel() + 5)
+    icon.stacks = holder:CreateFontString(nil, "OVERLAY")
+    icon.stacks:SetFont(FONT, size > 30 and 11 or 9, "OUTLINE")
+    icon.stacks:SetPoint("TOPRIGHT", -1, -1)
+    icon.stacks:SetTextColor(1, 1, 1)
 
-    -- Tooltip
-    icon:EnableMouse(true)
-    icon:SetScript("OnEnter", function(self)
-        if self.auraIndex then
-            GameTooltip:SetOwner(self, "ANCHOR_BOTTOMLEFT")
-            if iconType == "buff" then
-                GameTooltip:SetUnitBuff("player", self.auraIndex)
-            else
-                GameTooltip:SetUnitDebuff("player", self.auraIndex)
-            end
-            GameTooltip:Show()
+    icon:EnableMouse(not self.unlocked)
+    icon:SetScript("OnEnter", function(self2)
+        if not self2.auraIndex then return end
+        GameTooltip:SetOwner(self2, "ANCHOR_BOTTOMLEFT")
+        local debuff = kind == "debuff"
+        if debuff and GameTooltip.SetUnitDebuff then
+            GameTooltip:SetUnitDebuff("player", self2.auraIndex)
+        elseif not debuff and GameTooltip.SetUnitBuff then
+            GameTooltip:SetUnitBuff("player", self2.auraIndex)
+        elseif GameTooltip.SetUnitAura then
+            GameTooltip:SetUnitAura("player", self2.auraIndex, debuff and "HARMFUL" or "HELPFUL")
         end
+        GameTooltip:Show()
     end)
     icon:SetScript("OnLeave", function() GameTooltip:Hide() end)
 
-    -- Right click to cancel (buffs only)
-    if iconType == "buff" then
+    if kind == "buff" then
         icon:RegisterForClicks("RightButtonUp")
-        icon:SetScript("OnClick", function(self, button)
-            if button == "RightButton" and self.auraIndex and not InCombatLockdown() then
-                CancelUnitBuff("player", self.auraIndex)
+        icon:SetScript("OnClick", function(self2, button)
+            if button == "RightButton" and self2.auraIndex and not InCombatLockdown() and CancelUnitBuff then
+                CancelUnitBuff("player", self2.auraIndex)
             end
         end)
     end
 
     icon:Hide()
-
-    if iconType == "buff" then
-        self.buffIcons[index] = icon
-    else
-        self.debuffIcons[index] = icon
-    end
+    pool[#pool + 1] = icon
+    return icon
 end
 
--- Register events
-function PlayerBuffs:RegisterEvents()
-    local f = CreateFrame("Frame")
-    f:RegisterEvent("UNIT_AURA")
-    f:RegisterEvent("PLAYER_ENTERING_WORLD")
-
-    f:SetScript("OnEvent", function(_, event, unit)
-        if unit == "player" or event == "PLAYER_ENTERING_WORLD" then
-            self:UpdateBuffs()
-            self:UpdateDebuffs()
-        end
-    end)
-
-    self.eventFrame = f
-
-    -- (No duration ticker anymore: the native cooldown countdown numbers update
-    -- themselves -- the old 0.1s OnUpdate only called a no-op since v1.0.102.)
+function PB:AcquireIcon(kind, index)
+    local pool = kind == "buff" and self.buffIcons or self.debuffIcons
+    return pool[index] or self:CreateIcon(kind)
 end
 
--- Update buffs display
-function PlayerBuffs:UpdateBuffs()
-    if self.useContainer then return end  -- AuraContainer updates itself
-    -- Hide all first
-    for _, icon in pairs(self.buffIcons) do
-        icon:Hide()
-    end
+function PB:UpdateIcons(kind)
+    if self.renderer ~= "icons" then return end
+    local def, m = KINDS[kind], self:Metrics(kind)
+    local pool, parent = kind == "buff" and self.buffIcons or self.debuffIcons, self:ContainerOf(kind)
+    for _, icon in ipairs(pool) do icon:Hide() end
 
-    local buffIndex = 0
-    local perRow = self.db.buffsPerRow
-    local size = self.db.buffSize
-    local spacing = 4
-    local growLeft = self.db.buffGrowth == "LEFT"
-
+    local get = kind == "buff" and C_UnitAuras.GetBuffDataByIndex or C_UnitAuras.GetDebuffDataByIndex
+    if not get then return end
+    local growLeft = m.growth == "LEFT"
+    local shown = 0
     for i = 1, 40 do
-        local auraData = C_UnitAuras.GetBuffDataByIndex("player", i)
-        if not auraData then break end
+        local data = get("player", i)
+        if not data then break end
+        shown = shown + 1
+        if shown > MAX[kind] then break end
+        local icon = self:AcquireIcon(kind, shown)
+        icon.texture:SetTexture(data.icon)
+        icon.auraIndex = i
 
-        buffIndex = buffIndex + 1
-        local icon = self.buffIcons[buffIndex]
-        if icon then
-            icon.texture:SetTexture(auraData.icon)
-            icon.auraIndex = i
-            icon.expirationTime = JugoUI.Util.Plain(auraData.expirationTime)
-            icon.duration_val = JugoUI.Util.Plain(auraData.duration)
-
-            -- Position
-            local row = math.floor((buffIndex - 1) / perRow)
-            local col = (buffIndex - 1) % perRow
-
-            icon:ClearAllPoints()
-            if growLeft then
-                icon:SetPoint("TOPRIGHT", self.buffContainer, "TOPRIGHT", -(col * (size + spacing)), -(row * (size + spacing)))
-            else
-                icon:SetPoint("TOPLEFT", self.buffContainer, "TOPLEFT", col * (size + spacing), -(row * (size + spacing)))
-            end
-
-            -- Stacks
-            local apps = JugoUI.Util.Plain(auraData.applications)
-            icon.stacks:SetText((apps and apps > 1) and apps or "")
-
-            -- Cooldown via the secret-safe duration object: shows the native
-            -- countdown even when expirationTime is secret (instances/raids).
-            -- Classic has no GetAuraDuration -> fall back to plain SetCooldown
-            -- (values are never secret there), otherwise timers vanish entirely.
-            if not JugoUI.Util.SetAuraCooldown(icon.cooldown, "player", auraData.auraInstanceID) then
-                local dur = JugoUI.Util.Plain(auraData.duration)
-                local exp = JugoUI.Util.Plain(auraData.expirationTime)
-                if dur and dur > 0 and exp then
-                    icon.cooldown:SetCooldown(exp - dur, dur)
-                    icon.cooldown:Show()
-                end
-            end
-
-            icon:Show()
+        local row = math.floor((shown - 1) / m.perRow)
+        local col = (shown - 1) % m.perRow
+        icon:ClearAllPoints()
+        if growLeft then
+            icon:SetPoint("TOPRIGHT", parent, "TOPRIGHT", -(col * (m.size + SPACING)), -(row * (m.size + SPACING)))
+        else
+            icon:SetPoint("TOPLEFT", parent, "TOPLEFT", col * (m.size + SPACING), -(row * (m.size + SPACING)))
         end
-    end
-end
 
--- Update debuffs display
-function PlayerBuffs:UpdateDebuffs()
-    if self.useContainer then return end  -- AuraContainer updates itself
-    local tr, tg, tb = GetThemeColor()
-
-    -- Hide all first
-    for _, icon in pairs(self.debuffIcons) do
-        icon:Hide()
-    end
-
-    local debuffIndex = 0
-    local perRow = self.db.debuffsPerRow
-    local size = self.db.debuffSize
-    local spacing = 4
-    local growLeft = self.db.debuffGrowth == "LEFT"
-
-    for i = 1, 40 do
-        local auraData = C_UnitAuras.GetDebuffDataByIndex("player", i)
-        if not auraData then break end
-
-        debuffIndex = debuffIndex + 1
-        local icon = self.debuffIcons[debuffIndex]
-        if icon then
-            icon.texture:SetTexture(auraData.icon)
-            icon.auraIndex = i
-            icon.expirationTime = JugoUI.Util.Plain(auraData.expirationTime)
-            icon.duration_val = JugoUI.Util.Plain(auraData.duration)
-
-            -- Position
-            local row = math.floor((debuffIndex - 1) / perRow)
-            local col = (debuffIndex - 1) % perRow
-
-            icon:ClearAllPoints()
-            if growLeft then
-                icon:SetPoint("TOPRIGHT", self.debuffContainer, "TOPRIGHT", -(col * (size + spacing)), -(row * (size + spacing)))
-            else
-                icon:SetPoint("TOPLEFT", self.debuffContainer, "TOPLEFT", col * (size + spacing), -(row * (size + spacing)))
-            end
-
-            -- Color by debuff type
-            local dn = JugoUI.Util.Plain(auraData.dispelName)
-            if dn and DebuffTypeColor and DebuffTypeColor[dn] then
-                local color = DebuffTypeColor[dn]
+        if kind == "debuff" then
+            local dn = Util.Plain(data.dispelName)
+            local color = dn and _G.DebuffTypeColor and _G.DebuffTypeColor[dn]
+            if color then
                 icon:SetBackdropBorderColor(color.r, color.g, color.b, 1)
             else
                 icon:SetBackdropBorderColor(0.8, 0.2, 0.2, 1)
             end
-
-            -- Stacks
-            local apps = JugoUI.Util.Plain(auraData.applications)
-            icon.stacks:SetText((apps and apps > 1) and apps or "")
-
-            -- Cooldown via the secret-safe duration object: shows the native
-            -- countdown even when expirationTime is secret (instances/raids).
-            -- Classic has no GetAuraDuration -> fall back to plain SetCooldown
-            -- (values are never secret there), otherwise timers vanish entirely.
-            if not JugoUI.Util.SetAuraCooldown(icon.cooldown, "player", auraData.auraInstanceID) then
-                local dur = JugoUI.Util.Plain(auraData.duration)
-                local exp = JugoUI.Util.Plain(auraData.expirationTime)
-                if dur and dur > 0 and exp then
-                    icon.cooldown:SetCooldown(exp - dur, dur)
-                    icon.cooldown:Show()
-                end
-            end
-
-            icon:Show()
         end
+
+        local apps = Util.Plain(data.applications)
+        icon.stacks:SetText((apps and apps > 1) and apps or "")
+
+        -- Classic has no GetAuraDuration: plain SetCooldown there (never secret)
+        if not Util.SetAuraCooldown(icon.cooldown, "player", data.auraInstanceID) then
+            local dur, exp = Util.Plain(data.duration), Util.Plain(data.expirationTime)
+            if dur and dur > 0 and exp then
+                icon.cooldown:SetCooldown(exp - dur, dur)
+                icon.cooldown:Show()
+            end
+        end
+        icon:Show()
     end
 end
 
--- Update durations
-function PlayerBuffs:UpdateDurations()
-    -- No-op: durations are now shown by the native cooldown countdown numbers
-    -- (set via Util.SetAuraCooldown), which self-update and are secret-safe.
-    do return end
-    if not self.db.showBuffDurations then return end
+function PB:UpdateBuffs() self:UpdateIcons("buff") end
+function PB:UpdateDebuffs() self:UpdateIcons("debuff") end
 
-    local function UpdateIcons(icons, showDuration)
-        for _, icon in pairs(icons) do
-            if icon:IsShown() and icon.expirationTime then
-                local remaining = icon.expirationTime - GetTime()
-                if remaining > 0 then
-                    icon.duration:SetText(FormatTime(remaining))
-
-                    -- Color by time remaining
-                    if remaining <= 5 then
-                        icon.duration:SetTextColor(1, 0.2, 0.2)
-                    elseif remaining <= 30 then
-                        icon.duration:SetTextColor(1, 0.8, 0)
-                    else
-                        icon.duration:SetTextColor(1, 1, 1)
-                    end
-                else
-                    icon.duration:SetText("")
-                end
-            elseif icon:IsShown() then
-                icon.duration:SetText("")  -- No duration (permanent buff)
-            end
-        end
-    end
-
-    UpdateIcons(self.buffIcons, self.db.showBuffDurations)
-    if self.db.showDebuffDurations then
-        UpdateIcons(self.debuffIcons, true)
-    end
-end
-
--- Apply settings
-function PlayerBuffs:ApplySettings()
-    if not self.db then return end
-    if not self.enabled then return end
-
-    local db = self.db
-
-    -- Holders follow the icon metrics (drag area == what is drawn).
-    if self.buffContainer then
-        self.buffContainer:SetSize((db.buffsPerRow or 12) * ((db.buffSize or 32) + 4), (db.buffSize or 32) * 3)
-    end
-    if self.debuffContainer then
-        self.debuffContainer:SetSize((db.debuffsPerRow or 8) * ((db.debuffSize or 36) + 4), (db.debuffSize or 36) * 2)
-    end
-
-    if self.useContainer then
-        local AC = JugoUI.AuraContainer
-        AC.Update(self.buffAC, self:GetContainerSettings("buff"))
-        AC.Update(self.debuffAC, self:GetContainerSettings("debuff"))
-        return
-    end
-
-    -- Icon size / duration text are baked in at creation time, so the sliders
-    -- did nothing until the next reload -- re-apply them to the existing pools.
-    local function applyPool(list, size, showDur)
-        if not list then return end
-        for _, icon in pairs(list) do
-            if icon then
-                icon:SetSize(size, size)
-                if icon.stacks then icon.stacks:SetFont(FONT, size > 30 and 11 or 9, "OUTLINE") end
-                if icon.cooldown then
-                    icon.cooldown:SetHideCountdownNumbers(not showDur)
-                    if JugoUI.Util.StyleCooldownText then
-                        JugoUI.Util.StyleCooldownText(icon.cooldown, size)
-                    end
-                end
-            end
-        end
-    end
-
-    applyPool(self.buffIcons, db.buffSize or 32, db.showBuffDurations ~= false)
-    applyPool(self.debuffIcons, db.debuffSize or 36, db.showDebuffDurations ~= false)
-
-    -- Update buff icons border color (flat = black, else themed)
-    for _, icon in pairs(self.buffIcons) do
-        icon:SetBackdropBorderColor(JugoUI.Util.IconBorderColor())
-    end
-
-    -- Keep the movable containers in sync with the new icon metrics, otherwise
-    -- the drag area no longer matches what is drawn.
-    if self.buffContainer then
-        self.buffContainer:SetSize((db.buffsPerRow or 12) * ((db.buffSize or 32) + 4), (db.buffSize or 32) * 3)
-    end
-    if self.debuffContainer then
-        self.debuffContainer:SetSize((db.debuffsPerRow or 8) * ((db.debuffSize or 36) + 4), (db.debuffSize or 36) * 2)
-    end
-
-    -- Refresh display
+function PB:Refresh()
     self:UpdateBuffs()
     self:UpdateDebuffs()
 end
 
--- Register module
-local function RegisterModule()
-    if JugoUI.Core and JugoUI.Core.RegisterModule then
-        JugoUI.Core:RegisterModule("PlayerBuffs", PlayerBuffs)
+-- UNIT_AURA bursts are folded into one update on the next frame.
+function PB:QueueUpdate()
+    if self.updateQueued then return end
+    self.updateQueued = true
+    C_Timer.After(0, function()
+        self.updateQueued = false
+        if self.active and self.renderer == "icons" then self:Refresh() end
+    end)
+end
+
+function PB:StartIcons()
+    if not self.auraFrame then
+        local f = CreateFrame("Frame")
+        f:SetScript("OnEvent", function() PB:QueueUpdate() end)
+        self.auraFrame = f
+    end
+    pcall(self.auraFrame.RegisterUnitEvent, self.auraFrame, "UNIT_AURA", "player")
+    self.auraFrame:RegisterEvent("PLAYER_ENTERING_WORLD")
+    -- populate now, and once more when the auras have become queryable
+    self:Refresh()
+    C_Timer.After(0.5, function()
+        if self.active and self.renderer == "icons" then self:Refresh() end
+    end)
+end
+
+function PB:StopIcons()
+    if self.auraFrame then self.auraFrame:UnregisterAllEvents() end
+    for _, pool in ipairs({ self.buffIcons, self.debuffIcons }) do
+        for _, icon in ipairs(pool) do icon:Hide() end
     end
 end
 
--- Initialize on PLAYER_LOGIN
-local initFrame = CreateFrame("Frame")
-initFrame:RegisterEvent("PLAYER_LOGIN")
-initFrame:SetScript("OnEvent", function()
-    C_Timer.After(1.5, function()
-        RegisterModule()
-        PlayerBuffs:Initialize()
+-- ---- layout ------------------------------------------------------------------------------------------
+-- Re-read sizes / per-row / growth / duration text.
+function PB:ApplyLayout()
+    for _, kind in ipairs(KIND_ORDER) do
+        local container = self:ContainerOf(kind)
+        if container then container:SetSize(self:ContainerSize(kind)) end
+    end
+
+    if self.renderer == "container" then
+        local AC = JugoUI.AuraContainer
+        AC.Update(self.buffAC, self:Metrics("buff"))
+        AC.Update(self.debuffAC, self:Metrics("debuff"))
+        return
+    end
+
+    -- sizes and duration text are baked in at creation: re-apply to the pools
+    for _, kind in ipairs(KIND_ORDER) do
+        local m = self:Metrics(kind)
+        for _, icon in ipairs(kind == "buff" and self.buffIcons or self.debuffIcons) do
+            icon:SetSize(m.size, m.size)
+            icon.stacks:SetFont(FONT, m.size > 30 and 11 or 9, "OUTLINE")
+            icon.cooldown:SetHideCountdownNumbers(not m.showDuration)
+            if Util.StyleCooldownText then Util.StyleCooldownText(icon.cooldown, m.size) end
+            if kind == "buff" then icon:SetBackdropBorderColor(Util.IconBorderColor()) end
+        end
+    end
+    self:Refresh()
+end
+
+-- ---- unlock / lock / reset ------------------------------------------------------------------------------------
+-- The aura icons are mouse-enabled and cover the holder completely, so while
+-- unlocked they would swallow every click: turn their mouse off while moving.
+function PB:SetIconsMouseEnabled(on)
+    for _, pool in ipairs({ self.buffIcons, self.debuffIcons }) do
+        for _, icon in ipairs(pool) do icon:EnableMouse(on) end
+    end
+end
+
+function PB:BuildOverlay(kind)
+    local c = self:ContainerOf(kind)
+    if c.unlockOverlay then return end
+    -- Child frames (the icons) always draw above the parent's own textures, so
+    -- the highlight lives on its own high-level frame. The overlay takes the drag
+    -- itself and forwards it to the holder: Blizzard's AuraContainer buttons sit
+    -- above the holder and would swallow the click otherwise. Hidden when locked.
+    local ov = CreateFrame("Frame", nil, c)
+    ov:SetAllPoints()
+    ov:SetFrameLevel(c:GetFrameLevel() + 50)
+    ov:EnableMouse(true)
+    ov:RegisterForDrag("LeftButton")
+    ov:SetScript("OnDragStart", function()
+        local h = c:GetScript("OnDragStart")
+        if h then h(c) end
     end)
-end)
+    ov:SetScript("OnDragStop", function()
+        local h = c:GetScript("OnDragStop")
+        if h then h(c) end
+    end)
+    local t = ov:CreateTexture(nil, "OVERLAY")
+    t:SetAllPoints()
+    t:SetColorTexture(0.2, 0.6, 1, 0.25)
+    local l = ov:CreateFontString(nil, "OVERLAY")
+    l:SetFont(FONT, 11, "OUTLINE")
+    l:SetPoint("CENTER")
+    l:SetText(KINDS[kind].label)
+    c.unlockOverlay = ov
+end
+
+function PB:Unlock()
+    if not self.active then return end
+    self.unlocked = true
+    self:SetIconsMouseEnabled(false)
+    for _, kind in ipairs(KIND_ORDER) do
+        self:BuildOverlay(kind)
+        local c = self:ContainerOf(kind)
+        c:EnableMouse(true)
+        c.unlockOverlay:Show()
+    end
+    Util.Print("Buff-/Debuff-Frames entsperrt - ziehen zum Verschieben.")
+end
+
+function PB:Lock(silent)
+    self.unlocked = false
+    self:SetIconsMouseEnabled(true)
+    for _, kind in ipairs(KIND_ORDER) do
+        local c = self:ContainerOf(kind)
+        if c then
+            c:EnableMouse(false)
+            if c.unlockOverlay then c.unlockOverlay:Hide() end
+        end
+    end
+    if silent ~= true then Util.Print("Buff-/Debuff-Frames gesperrt.") end
+end
+
+-- Back to the default top-right spot (a frame dragged off-screen is otherwise
+-- unreachable: the holders only take the mouse while unlocked). The default is
+-- stored explicitly, so it is also what you get after the next login.
+function PB:ResetPosition()
+    local _, buffHeight = self:ContainerSize("buff")
+    self:SetSetting("buffPosition", { "TOPRIGHT", "TOPRIGHT", -180, -5 })
+    self:SetSetting("debuffPosition", { "TOPRIGHT", "TOPRIGHT", -180, -5 - buffHeight - 10 })
+    self:PlaceContainer("buff")
+    self:PlaceContainer("debuff")
+    if self.renderer == "icons" then self:Refresh() end
+    Util.Print("Buff-Position zurückgesetzt.")
+end
+
+-- ---- lifecycle ----------------------------------------------------------------------------------------------------------
+function PB:OnInitialize()
+    -- Off from the start but "no buffs at the top right at all": hide Blizzard's.
+    local B = Buffs()
+    if B then B:Evaluate() end
+end
+
+function PB:OnEnable()
+    self.active = true
+    self:BuildContainer("buff"):Show()
+    self:BuildContainer("debuff"):Show()
+
+    if not self.renderer then
+        self.renderer = self:SetupAuraContainers() and "container" or "icons"
+    end
+    if self.renderer == "container" then
+        self:SetContainersActive(true)
+        self:ApplyLayout()
+    else
+        self:ApplyLayout()
+        self:StartIcons()
+    end
+
+    local B = Buffs()
+    if B then B:Evaluate() end
+end
+
+function PB:OnDisable()
+    self.active = false
+    if self.unlocked then self:Lock(true) end
+    if self.renderer == "container" then
+        self:SetContainersActive(false)
+    else
+        self:StopIcons()
+    end
+    for _, kind in ipairs(KIND_ORDER) do
+        local c = self:ContainerOf(kind)
+        if c then c:Hide() end
+    end
+    local B = Buffs()
+    if B then B:Evaluate() end
+end
+
+-- Profile change / login: re-read positions and metrics.
+function PB:OnUpdate()
+    for _, kind in ipairs(KIND_ORDER) do self:PlaceContainer(kind) end
+    self:ApplyLayout()
+    local B = Buffs()
+    if B then B:Evaluate() end
+end
+
+-- Called by the config widgets.
+function PB:ApplySettings()
+    local wasActive = self.active
+    self:Sync()
+    -- a fresh enable has just applied everything; a running module re-reads
+    if wasActive and self.active then self:ApplyLayout() end
+    -- "hide Blizzard's buffs when off" may have changed
+    local B = Buffs()
+    if B then B:Evaluate() end
+end
