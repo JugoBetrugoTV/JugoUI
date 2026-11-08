@@ -21,8 +21,8 @@ CastBar.defaults = {
     enabled = true,
     showSpark = true, castGlow = true, latencyZone = true, interruptFlash = true,
     castTicks = true,
-    playerWidth = 280, playerHeight = 26, playerIcon = true, playerTimer = true,
-    targetWidth = 250, targetHeight = 22, targetIcon = true, targetTimer = true,
+    playerWidth = 320, playerHeight = 32, playerIcon = true, playerTimer = true,
+    targetWidth = 200, targetHeight = 22, targetIcon = true, targetTimer = true,
     focusWidth = 200, focusHeight = 20, focusIcon = true, focusTimer = true,
 }
 

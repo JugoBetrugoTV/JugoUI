@@ -21,8 +21,8 @@ JugoUI.Chat = Chat
 
 Chat.defaults = {
     enabled        = true,
-    fontSize       = 13,
-    bgAlpha        = 0.9,
+    fontSize       = 12,
+    bgAlpha        = 0.85,
     messageSpacing = 4,
     classColors    = true,
     timestamps     = true,

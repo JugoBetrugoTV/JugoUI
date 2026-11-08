@@ -15,16 +15,16 @@ JugoUI.Minimap = MinimapMod
 MinimapMod.defaults = {
     enabled = true,
     size = 180,
-    scale = 1.0,
+    scale = 1.05,
     hideBorder = false,
     showClock = true,
     showZone = true,
     showCoords = true,
-    showRealTime = false,
-    hideTracking = true,
+    showRealTime = true,
+    hideTracking = false,
     hideMail = false,
-    hideCalendar = true,
-    hideGarrison = true,
+    hideCalendar = false,
+    hideGarrison = false,
 }
 
 local FONT = "Fonts\\FRIZQT__.TTF"

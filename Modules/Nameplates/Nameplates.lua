@@ -23,7 +23,7 @@ NP.plates = {}            -- Blizzard plate -> our frame
 
 NP.defaults = {
     enabled = true,
-    width = 120, height = 12, castbarHeight = 8, targetScale = 1.15, fontSize = 8,
+    width = 80, height = 4, castbarHeight = 8, targetScale = 1.15, fontSize = 7,
     showName = true, showHealth = true, showCastBar = true, showCastIcon = true, showCC = true,
     targetEmphasis = true, targetArrows = true, executeGlow = true, executePct = 20,
     dimNonTargets = true, focusHighlight = true, castAlert = true,
@@ -32,7 +32,7 @@ NP.defaults = {
     showEnemies = true, showFriendly = true, showNeutral = true,
     showInPvP = true, showInPvE = true, showInDungeon = true, showInRaid = true,
     showAlliance = true, showHorde = true,
-    showDots = true, ownDotsOnly = true, ccOnly = false, dotSize = 20, maxDots = 5,
+    showDots = true, ownDotsOnly = true, ccOnly = false, dotSize = 18, maxDots = 6,
     questIcons = true, clampTop = false, maxDistance = 60,
     arenaNumbers = true, healerIcon = true,
 }

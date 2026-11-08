@@ -227,8 +227,8 @@ PvP.defaults = {
     enabled = true,
     -- low health warning
     lowHealthAlert = true,
-    lowHealthThreshold = 30,
-    lowHealthChannel = "none",      -- none / say / yell / party / raid
+    lowHealthThreshold = 20,
+    lowHealthChannel = "say",      -- none / say / yell / party / raid
     lowHealthTrackFriends = false,
     lowHealthTrackEnemies = true,
     lowHealthTrackSelf = false,
@@ -236,7 +236,7 @@ PvP.defaults = {
     smartTabEnabled = true,
     -- announcements (need the combat log: classic clients only)
     interruptAnnounce = true,
-    interruptChannel = "none",
+    interruptChannel = "say",
     killAnnounce = true,
 }
 

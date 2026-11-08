@@ -31,9 +31,16 @@ local migrations = {}
 --     module sections (their default is a table), so unrelated flags such as
 --     `_accentGreenV1 = true` stay untouched.
 migrations[2] = function(profile)
-    local defaults = JugoUI.Defaults and JugoUI.Defaults.profile or {}
+    -- a section is one of JugoUI.Defaults' tables or the profile section of a module
+    local sections = {}
+    for key, value in pairs(JugoUI.Defaults and JugoUI.Defaults.profile or {}) do
+        if type(value) == "table" then sections[key] = true end
+    end
+    for name, module in pairs(JugoUI.Core and JugoUI.Core.modules or {}) do
+        sections[module.dbKey or name:lower()] = true
+    end
     for key, value in pairs(profile) do
-        if type(value) == "boolean" and type(defaults[key]) == "table" then
+        if type(value) == "boolean" and sections[key] then
             profile[key] = { enabled = value }
         end
     end
@@ -151,9 +158,10 @@ end
 -- ---------------------------------------------------------------------------
 
 function Database:ResetSection(section)
+    -- the section goes back to JugoUI.Defaults; without an entry there the saved values
+    -- are dropped, which leaves the module's own defaults
     local defaults = JugoUI.Defaults and JugoUI.Defaults.profile[section]
-    if defaults == nil then return false end
-    JugoUI.db.profile[section] = JugoUI.Util.DeepCopy(defaults)
+    JugoUI.db.profile[section] = defaults and JugoUI.Util.DeepCopy(defaults) or nil
     JugoUI.Util.Print("Section '" .. section .. "' reset to defaults.")
     return true
 end

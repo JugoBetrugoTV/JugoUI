@@ -7,6 +7,10 @@ local ADDON_NAME, JugoUI = ...
 local Config = JugoUI.Config
 
 Config.CHANGELOG = {
+    {"|cffffcc00v1.2.14|r - Defaults", true},
+    {"  |cffffa500~|r Standardwerte aufgeraeumt: tote und doppelte Eintraege entfernt, jeder Wert steht an genau einer Stelle", false},
+    {"  |cffff5555*|r Einstellungs-Regler zeigten teils andere Standardwerte als das Modul benutzt", false},
+    {"", false},
     {"|cffffcc00v1.2.13|r - Locales", true},
     {"  |cffffa500~|r Uebersetzung neu: ein System fuer deutsche und englische Texte, weitere Sprachen per Register()", false},
     {"  |cffff5555*|r Viele Meldungen, Tooltips und Panels waren nur auf Deutsch oder nur auf Englisch; jetzt beide", false},

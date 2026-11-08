@@ -17,11 +17,11 @@ Config:RegisterPanel("pvp", function(P)
 
     P:Header("Niedrig-Leben-Warnung")
     P:Toggle("Warnung aktivieren", "pvp", "lowHealthAlert", true, "Visuelle + optionale Chat-Warnung bei niedrigem HP", ApplyPvP)
-    P:Slider("Lebens-Schwelle %", "pvp", "lowHealthThreshold", 10, 50, 5, 30, ApplyPvP)
+    P:Slider("Lebens-Schwelle %", "pvp", "lowHealthThreshold", 10, 50, 5, 20, ApplyPvP)
     P:Toggle("Gegner verfolgen", "pvp", "lowHealthTrackEnemies", true, "Warnen, wenn gegnerische Spieler niedrig sind", ApplyPvP)
     P:Toggle("Verbündete verfolgen", "pvp", "lowHealthTrackFriends", false, "Warnen, wenn verbündete Spieler niedrig sind", ApplyPvP)
     P:Toggle("Selbst verfolgen", "pvp", "lowHealthTrackSelf", false, "Warnen, wenn du niedrig bist", ApplyPvP)
-    P:Dropdown("Chat-Kanal", "pvp", "lowHealthChannel", {"none", "say", "yell", "party", "raid"}, "none", ApplyPvP)
+    P:Dropdown("Chat-Kanal", "pvp", "lowHealthChannel", {"none", "say", "yell", "party", "raid"}, "say", ApplyPvP)
 
     -- Interrupt / kill announcements need the combat log, which retail 12.x closes to addons.
     if not JugoUI.IS_MAINLINE then

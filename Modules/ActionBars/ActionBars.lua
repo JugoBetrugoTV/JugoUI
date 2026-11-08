@@ -21,9 +21,9 @@ JugoUI.ActionBars = AB
 
 AB.defaults = {
     enabled = true,
-    buttonSize = 36, stanceSize = 30, petSize = 30,
-    showHotkeys = true, showMacroNames = false, showGryphons = false,
-    fadeOutOfCombat = false, fadeAlpha = 30,
+    buttonSize = 44, stanceSize = 30, petSize = 30,
+    showHotkeys = true, showMacroNames = true, showGryphons = true,
+    fadeOutOfCombat = false, fadeAlpha = 100,
     hideFlash = false,
 }
 

@@ -5,6 +5,59 @@ Jede Version trägt einen Namen: `vX.Y.Z "Name"`.
 
 ---
 
+## v1.2.14 "Defaults" (2026-11-08)
+
+Neubau Phase 15: die Standardwerte. Gespeicherte Einstellungen aendern sich nicht;
+fuer jeden Wert, den ein Modul liest, bleibt der wirksame Wert gleich (vorher /
+nachher verglichen, fuer ein bestehendes und ein neues Profil: einzige Ausnahme
+`skins.theme`, siehe Removed).
+
+### Changed
+- **Ein Wert, eine Stelle**: ein Modul nennt seine Standardwerte in `module.defaults`
+  (der Core liest sie, wenn das Profil keinen Wert hat). `JugoUI.Defaults` wiederholt sie
+  nicht mehr. Wo beide verschieden waren, galt bisher still der Wert aus `JugoUI.Defaults`
+  (er ueberdeckte das Modul); diese 25 Werte stehen jetzt im Modul (Action Bars,
+  Castbar, Chat, Minimap, Nameplates, PvP, QoL, Tooltip, Unit Frames), das Verhalten
+  bleibt. Beispiele: Nameplates 80 x 4, Castbar Player 320 x 32.
+- `JugoUI.Defaults` liegt in `Core/Defaults.lua` (vorher mitten in `Constants.lua`),
+  `Core/DefaultProfile.lua` ist lesbar formatiert und sortiert (vorher eine einzige Zeile).
+  Die Startprofil-Vorlage nennt nur noch Werte, die von den Standardwerten abweichen.
+- Die Regler und Haken im Einstellungsfenster zeigen dieselben Standardwerte wie die
+  Module (24 wichen ab, u. a. Nameplate-Groesse, Castbar-Breiten, Chat-Schrift, Minimap).
+- `Database:Migrate` (nackte Wahrheitswerte -> Abschnitte) kennt auch die Abschnitte
+  der Module; `Database:ResetSection` setzt einen Abschnitt ohne Eintrag in den
+  Standardwerten auf die Moduldefaults zurueck.
+
+### Fixed
+- Abschnitt `afkMode` in den Standardwerten hiess anders als der des Moduls (`afkmode`)
+  und wirkte nie.
+- Regler "Player-/Target-/Focus-Breite und -Hoehe" zeigten einen festen Standardwert
+  statt der tatsaechlichen Frame-Groesse.
+
+### Removed
+- **Tote Eintraege** (kein Code liest sie): rund 130 Schluessel in den Standardwerten
+  und rund 105 in der Vorlage, darunter die 39 `media.mute*`, fast alle `chat.*`-Optionen
+  einer frueheren Version, `fct.*`, `skins.*` (Theme-Optionen ohne Funktion),
+  `pve.pullTimer / bossAlerts / interruptTracker / combatResTracker`, die `nameplates.*`
+  der alten Plates und die Abschnitte `map`, `character`, `infobar`, `blizzardui`,
+  `kicktracker`, `cctracker`, `eventtracker`, `raidcontrol`, `autopvp`, `partyraid`.
+  Gespeicherte Werte in bestehenden Profilen bleiben unberuehrt.
+- `skins.theme` (dreimal r/g/b) aus der Vorlage: die Themenfarbe liegt in `theme`.
+
+### Hinweise
+- **Die Startprofil-Vorlage ist nur mit echtem AceDB wirksam.** Sie wird eingespielt, wenn
+  `next(profile) == nil` ist. Das mitgelieferte `Libs/AceDB-3.0` (Minor 28) kopiert die
+  Standardwerte sofort ins Profil, dort ist die Bedingung nie wahr; mit dem AceDB eines
+  anderen Addons (hoehere Minor-Version, `LibStub` nimmt die hoechste) funktioniert sie.
+  Je nach installierten Addons bekommen neue Charaktere die Vorlage also oder nicht.
+  Das ist unveraendert, aber nicht gewollt ungewiss; siehe Rueckfrage.
+- Die gespeicherten Positionen einiger Frames stecken weiter in den Standardwerten
+  (`unitframes`, `playerBuffs`, `castbar`, `xpbar`): sie gelten fuer jedes Profil ohne
+  eigene Position. Das zu aendern wuerde bestehende Layouts verschieben.
+- Neuer Test (10 Pruefungen): kein unbenutzter Schluessel, keine Wiederholung von
+  Moduldefaults, Fenster- und Moduldefaults gleich, Vorlage ohne Redundanz. Alle 14
+  Suites gruen; nicht im Spiel getestet.
+
 ## v1.2.13 "Locales" (2026-11-08)
 
 Neubau Phase 14: Uebersetzungen von Grund auf neu. Vorher gab es zwei Systeme

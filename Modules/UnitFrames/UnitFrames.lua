@@ -29,7 +29,7 @@ UF.defaults = {
     mouseoverHighlight = true, circularPortrait = false, accentStripe = true,
     showTargetToT = true, showFocusToT = false, showBoss = true,
     aggroWarning = true, threatBar = true, purgeHighlight = true,
-    showPlayerBuffs = false, showPlayerDebuffs = true,
+    showPlayerBuffs = true, showPlayerDebuffs = true,
     showTargetBuffs = true, showTargetDebuffs = true,
     showFocusBuffs = true, showFocusDebuffs = true,
     ownDebuffsOnly = false, clipAurasToBounds = true, auraFilterMode = "off",

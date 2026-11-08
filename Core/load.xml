@@ -1,6 +1,7 @@
 <Ui xmlns="http://www.blizzard.com/wow/ui/">
     <!-- Load order is important -->
     <Script file="Constants.lua"/>
+    <Script file="Defaults.lua"/>
     <Script file="Compat.lua"/>
     <Script file="Utilities.lua"/>
     <Script file="AuraContainer.lua"/>
