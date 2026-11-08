@@ -7,7 +7,7 @@ local Config = JugoUI.Config
 Config:RegisterPanel("general", function(P)
     P:Header("Sprache")
     P:Desc("Sprache der Oberfläche (Reload zum Übernehmen)")
-    P:Dropdown("Sprache", "general", "language", { "auto", "de", "en" }, "auto", function()
+    P:Dropdown("Sprache", "general", "language", JugoUI.Locale.Choices(), "auto", function()
         -- the language is applied while the UI is built: ask for a reload
         StaticPopupDialogs["JUGOUI_RELOAD_LANG"] = StaticPopupDialogs["JUGOUI_RELOAD_LANG"] or {
             text = "JugoUI: Sprache geändert. Jetzt neu laden? / Language changed. Reload now?",

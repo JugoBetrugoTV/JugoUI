@@ -1,14 +1,6 @@
 <Ui xmlns="http://www.blizzard.com/wow/ui/">
-    <!-- English must load first as default/fallback -->
+    <!-- Core first: it creates JugoUI.Locale and JugoUI.T; the string tables register themselves -->
+    <Script file="Core.lua"/>
     <Script file="enUS.lua"/>
-
-    <!-- Other languages override English strings -->
     <Script file="deDE.lua"/>
-    <Script file="frFR.lua"/>
-    <Script file="itIT.lua"/>
-    <Script file="ruRU.lua"/>
-    <Script file="esES.lua"/>
-
-    <!-- Runtime German->English translation (the actually-wired path) -->
-    <Script file="Translate.lua"/>
 </Ui>

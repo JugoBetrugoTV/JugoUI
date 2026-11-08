@@ -107,7 +107,7 @@ SEG.friends = {
         if BNGetNumFriends then local _, n = BNGetNumFriends(); bn = n or 0 end
         return string.format("%d|cff888888 Fr.|r", online + bn)
     end,
-    tip = function() GameTooltip:AddLine("Freunde online") end,
+    tip = function() GameTooltip:AddLine(JugoUI.T("Freunde online")) end,
     onClick = function() ToggleFriendsFrame() end,
 }
 SEG.guild = {
@@ -115,9 +115,9 @@ SEG.guild = {
     text = function()
         if not IsInGuild() then return "|cff888888-|r" end
         local _, online = GetNumGuildMembers()
-        return string.format("%d|cff888888 Gilde|r", online or 0)
+        return string.format(JugoUI.T("%d|cff888888 Gilde|r"), online or 0)
     end,
-    tip = function() GameTooltip:AddLine("Gilde online") end,
+    tip = function() GameTooltip:AddLine(JugoUI.T("Gilde online")) end,
     onClick = function() if ToggleGuildFrame then ToggleGuildFrame() end end,
 }
 SEG.time = {
@@ -228,7 +228,7 @@ function DataBar:BuildSegments()
             seg:SetScript("OnEnter", function(frame)
                 GameTooltip:SetOwner(frame, "ANCHOR_BOTTOM")
                 if def.tip then def.tip(frame) end
-                GameTooltip:AddLine("|cff666666Shift+Ziehen zum Verschieben|r")
+                GameTooltip:AddLine(JugoUI.T("|cff666666Shift+Ziehen zum Verschieben|r"))
                 GameTooltip:Show()
                 frame.txt:SetTextColor(1, 1, 1)
             end)

@@ -72,13 +72,13 @@ function BuffReminder:ScanMissing()
     -- raid buff
     local raidBuff = CLASS_BUFFS[class]
     if raidBuff and KnowsSpell(raidBuff.spellID) and not PlayerHasBuff(raidBuff.spellID) then
-        list[#list + 1] = { icon = SpellIcon(raidBuff.spellID), tip = raidBuff.name .. " fehlt!" }
+        list[#list + 1] = { icon = SpellIcon(raidBuff.spellID), tip = JugoUI.T(raidBuff.name) .. JugoUI.T(" fehlt!") }
     end
 
     -- self shield
     local shield = CLASS_SELF_BUFFS[class]
     if shield and not PlayerHasAny(shield.spellIDs) then
-        list[#list + 1] = { icon = SpellIcon(shield.iconSpellID), tip = shield.name .. " fehlt!" }
+        list[#list + 1] = { icon = SpellIcon(shield.iconSpellID), tip = JugoUI.T(shield.name) .. JugoUI.T(" fehlt!") }
     end
 
     -- weapon enchants
@@ -86,15 +86,15 @@ function BuffReminder:ScanMissing()
     if weapon then
         if class == "ROGUE" then
             local missing = {}
-            if not PlayerHasAny(ROGUE_POISONS.lethal) then missing[#missing + 1] = "Tödlich" end
-            if not PlayerHasAny(ROGUE_POISONS.nonLethal) then missing[#missing + 1] = "Nicht-tödlich" end
+            if not PlayerHasAny(ROGUE_POISONS.lethal) then missing[#missing + 1] = JugoUI.T("Tödlich") end
+            if not PlayerHasAny(ROGUE_POISONS.nonLethal) then missing[#missing + 1] = JugoUI.T("Nicht-tödlich") end
             if #missing > 0 then
-                list[#list + 1] = { icon = SpellIcon(weapon.iconSpellID), tip = "Gifte fehlen: " .. table.concat(missing, " / ") }
+                list[#list + 1] = { icon = SpellIcon(weapon.iconSpellID), tip = JugoUI.T("Gifte fehlen: ") .. table.concat(missing, " / ") }
             end
         else
             local hasMainHand = GetWeaponEnchantInfo()
             if GetInventoryItemID("player", INVSLOT_MAINHAND or 16) and not hasMainHand then
-                list[#list + 1] = { icon = SpellIcon(weapon.iconSpellID), tip = weapon.name .. " (Waffenhand) fehlt!" }
+                list[#list + 1] = { icon = SpellIcon(weapon.iconSpellID), tip = JugoUI.T(weapon.name) .. JugoUI.T(" (Waffenhand) fehlt!") }
             end
         end
     end
@@ -171,7 +171,7 @@ function BuffReminder:AcquireIcon(i)
         if s.tipText then
             GameTooltip:SetOwner(s, "ANCHOR_TOP")
             GameTooltip:SetText(s.tipText)
-            GameTooltip:AddLine("|cff666666Shift+Ziehen|r")
+            GameTooltip:AddLine(JugoUI.T("|cff666666Shift+Ziehen|r"))
             GameTooltip:Show()
         end
     end)

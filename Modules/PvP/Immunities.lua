@@ -145,7 +145,7 @@ end
 
 -- Anchored to the unit frames: there is nothing to move.
 function Immunities:Unlock()
-    print("|cff00cc66JugoUI:|r Immunity-Tracker ist am Target-/Focus-Frame fixiert (nicht verschiebbar).")
+    print(JugoUI.T("|cff00cc66JugoUI:|r Immunity-Tracker ist am Target-/Focus-Frame fixiert (nicht verschiebbar)."))
 end
 
 function Immunities:Lock()

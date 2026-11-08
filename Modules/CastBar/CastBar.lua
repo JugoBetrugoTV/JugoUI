@@ -761,7 +761,7 @@ function CastBar:Unlock()
         frame:Show()
         if not frame.mode then
             frame.bar:SetValue(0.5)
-            frame.spellName:SetText("Drag to move")
+            frame.spellName:SetText(JugoUI.T("Drag to move"))
         end
     end
     Util.Print("Castbars entsperrt - ziehen zum Verschieben.")

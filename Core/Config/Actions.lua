@@ -37,7 +37,7 @@ local function Names(list)
     for _, name in ipairs(list) do
         if not seen[name] then
             seen[name] = true
-            out[#out + 1] = name
+            out[#out + 1] = T(name)
         end
     end
     return table.concat(out, ", ")
@@ -53,7 +53,7 @@ function Config:UnlockAll()
         end
     end
     if #done > 0 then
-        Print("Entsperrt: " .. Names(done))
+        Print(JugoUI.TF("Entsperrt: %s", Names(done)))
         Print("Elemente ziehen zum Verschieben! (Cooldown-Tracker: Shift+Ziehen, Chat: am Header ziehen)")
     else
         Print("Keine Elemente zum Entsperren.")
@@ -71,7 +71,7 @@ function Config:LockAll()
         end
     end
     if #done > 0 then
-        Print("Gesperrt: " .. Names(done))
+        Print(JugoUI.TF("Gesperrt: %s", Names(done)))
         Print("Positionen gespeichert!")
     end
     return done
@@ -169,7 +169,7 @@ function Config:SavePreset(role)
 
     profile.rolePresets = profile.rolePresets or {}
     profile.rolePresets[role] = saved
-    Print("|cff00ff00" .. preset.name .. "|r preset saved!")
+    Print(JugoUI.TF("|cff00ff00%s|r-Preset gespeichert!", preset.name))
     return true
 end
 
@@ -184,7 +184,7 @@ function Config:LoadPreset(role)
     if not (preset and profile) then return false end
     local saved = profile.rolePresets and profile.rolePresets[role]
     if not saved then
-        Print("|cffff6600" .. preset.name .. "|r-Preset ist leer. Speichere zuerst dein Layout!")
+        Print(JugoUI.TF("|cffff6600%s|r-Preset ist leer. Speichere zuerst dein Layout!", preset.name))
         return false
     end
 
@@ -196,7 +196,7 @@ function Config:LoadPreset(role)
 
     -- switch modules on / off and let every enabled module re-read its settings
     if JugoUI.Core and JugoUI.Core.UpdateAllModules then JugoUI.Core:UpdateAllModules() end
-    Print("|cff00ff00" .. preset.name .. "|r-Preset geladen!")
+    Print(JugoUI.TF("|cff00ff00%s|r-Preset geladen!", preset.name))
     return true
 end
 

@@ -161,6 +161,6 @@ end
 
 -- Anchored to the unit frames: there is nothing to move.
 function Trinkets:Unlock()
-    print("|cff00cc66JugoUI:|r Trinket-Tracker ist am Target-/Focus-Frame fixiert (nicht verschiebbar).")
+    print(JugoUI.T("|cff00cc66JugoUI:|r Trinket-Tracker ist am Target-/Focus-Frame fixiert (nicht verschiebbar)."))
 end
 function Trinkets:Lock() end

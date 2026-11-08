@@ -215,7 +215,7 @@ function Buffs:BuildMover(kind)
     local label = mover:CreateFontString(nil, "OVERLAY")
     label:SetFont(FONT, 12, "OUTLINE")
     label:SetPoint("CENTER")
-    label:SetText(def.label)
+    label:SetText(JugoUI.T(def.label))
     label:SetTextColor(1, 1, 1)
     label:Hide()
     mover.label = label

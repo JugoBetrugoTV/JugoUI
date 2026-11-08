@@ -136,7 +136,7 @@ function LoC:Unlock()
     local f = self:Build()
     f:EnableMouse(true)
     f.icon:SetTexture(132315)       -- a stun icon as placeholder
-    f.nameText:SetText("Kontrollverlust")
+    f.nameText:SetText(JugoUI.T("Kontrollverlust"))
     f.cdText:SetText("5")
     self.expiry = nil
     f:Show()

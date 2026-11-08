@@ -229,9 +229,9 @@ function PvE:BuildMPlus()
     timer:SetScript("OnEnter", function(s)
         if not s._limit then return end
         GameTooltip:SetOwner(s, "ANCHOR_BOTTOM")
-        GameTooltip:AddLine("Zielzeiten", 1, 0.82, 0)
-        GameTooltip:AddDoubleLine("+2 (im Zeitlimit)", FmtTime(s._limit), 0.8, 0.8, 0.8, 0.9, 0.9, 0.2)
-        GameTooltip:AddDoubleLine("+3 (Bestzeit)", FmtTime(s._limit * 0.8), 0.8, 0.8, 0.8, 0.2, 0.9, 0.3)
+        GameTooltip:AddLine(JugoUI.T("Zielzeiten"), 1, 0.82, 0)
+        GameTooltip:AddDoubleLine(JugoUI.T("+2 (im Zeitlimit)"), FmtTime(s._limit), 0.8, 0.8, 0.8, 0.9, 0.9, 0.2)
+        GameTooltip:AddDoubleLine(JugoUI.T("+3 (Bestzeit)"), FmtTime(s._limit * 0.8), 0.8, 0.8, 0.8, 0.2, 0.9, 0.3)
         GameTooltip:Show()
     end)
     timer:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -271,7 +271,7 @@ function PvE:BuildMPlus()
 
     f.hint = NewFS(f, 9, "")
     f.hint:SetPoint("BOTTOMRIGHT", -10, 9)
-    f.hint:SetText("|cff555555Shift+Ziehen|r")
+    f.hint:SetText(JugoUI.T("|cff555555Shift+Ziehen|r"))
 
     self.mplusFrame = f
     return f
@@ -339,7 +339,7 @@ function PvE:UpdateMPlus()
         pace, pr, pg, pb = "+2 Pace", 0.95, 0.8, 0.25
     else
         f.timerBar:SetStatusBarColor(0.85, 0.2, 0.2)
-        pace, pr, pg, pb = "über Zeit", 0.95, 0.35, 0.35
+        pace, pr, pg, pb = JugoUI.T("über Zeit"), 0.95, 0.35, 0.35
     end
     f.timerText:SetText(("%s / %s"):format(FmtTime(timeLimit - elapsed), FmtTime(timeLimit)))
     f.paceText:SetText(pace)
@@ -375,7 +375,7 @@ function PvE:UpdateMPlus()
         pct = math.min(100, pct)
         f.forcesBar:SetValue(done and 100 or pct)
         if done then
-            f.forcesText:SetText("Trash: 100%")
+            f.forcesText:SetText(JugoUI.T("Trash: 100%"))
         elseif mobCur and mobMax and mobMax > 1 then
             f.forcesText:SetText(("Trash: %.0f%%  (%d/%d)"):format(pct, mobCur, mobMax))
         else
@@ -388,7 +388,7 @@ function PvE:UpdateMPlus()
 
     if bossTotal > 0 then
         local color = (bossDone >= bossTotal) and "|cff40ff40" or "|cffe8eaf0"
-        f.bossText:SetText(("Bosse: %s%d/%d|r"):format(color, bossDone, bossTotal))
+        f.bossText:SetText((JugoUI.T("Bosse: %s%d/%d|r")):format(color, bossDone, bossTotal))
     else
         f.bossText:SetText("")
     end
@@ -396,9 +396,9 @@ function PvE:UpdateMPlus()
     local count, timeLost = 0, 0
     if C_ChallengeMode.GetDeathCount then count, timeLost = C_ChallengeMode.GetDeathCount() end
     if count and count > 0 then
-        f.deaths:SetText(("Tode: %d  (+%ds)"):format(count, timeLost or 0))
+        f.deaths:SetText((JugoUI.T("Tode: %d  (+%ds)")):format(count, timeLost or 0))
     else
-        f.deaths:SetText("Tode: 0")
+        f.deaths:SetText(JugoUI.T("Tode: 0"))
     end
     f:Show()
 end
@@ -407,7 +407,7 @@ end
 function PvE:TestMPlus()
     local f = self:BuildMPlus()
     f._testMode = true
-    f.title:SetText("|cffffcc00+18|r Test-Dungeon")
+    f.title:SetText(JugoUI.T("|cffffcc00+18|r Test-Dungeon"))
     for i = 1, 4 do
         local slot = f.affixes[i]
         if i <= 3 then
@@ -425,10 +425,10 @@ function PvE:TestMPlus()
     f.forcesBar:Show()
     f.forcesBar:SetValue(73)
     f.forcesText:SetText("Trash: 73%  (245/336)")
-    f.bossText:SetText("Bosse: |cffe8eaf02/4|r")
+    f.bossText:SetText(JugoUI.T("Bosse: |cffe8eaf02/4|r"))
     f.paceText:SetText("+3 Pace")
     f.paceText:SetTextColor(0.3, 0.9, 0.4)
-    f.deaths:SetText("Tode: 2  (+10s)")
+    f.deaths:SetText(JugoUI.T("Tode: 2  (+10s)"))
     f:Show()
 
     f.testToken = (f.testToken or 0) + 1
@@ -547,17 +547,17 @@ function PvE:BuildRaidTools()
     end
     local function CanLead() return UnitIsGroupLeader("player") or UnitIsGroupAssistant("player") end
 
-    ActionButton("Bereit-Prüfung", 10, -30, 112, function()
-        if CanLead() then DoReadyCheck() else Util.Print("Nur Anführer/Assist.") end
+    ActionButton(JugoUI.T("Bereit-Prüfung"), 10, -30, 112, function()
+        if CanLead() then DoReadyCheck() else Util.Print(JugoUI.T("Nur Anführer/Assist.")) end
     end)
-    ActionButton("Rollen-Abfrage", 128, -30, 112, function()
-        if CanLead() then InitiateRolePoll() else Util.Print("Nur Anführer/Assist.") end
+    ActionButton(JugoUI.T("Rollen-Abfrage"), 128, -30, 112, function()
+        if CanLead() then InitiateRolePoll() else Util.Print(JugoUI.T("Nur Anführer/Assist.")) end
     end)
-    ActionButton("In Schlachtzug umwandeln", 10, -56, 230, function()
+    ActionButton(JugoUI.T("In Schlachtzug umwandeln"), 10, -56, 230, function()
         if UnitIsGroupLeader("player") and not InCombatLockdown() then
             if C_PartyInfo and C_PartyInfo.ConvertToRaid then C_PartyInfo.ConvertToRaid() end
         else
-            Util.Print("Nur Anführer (außerhalb des Kampfes).")
+            Util.Print(JugoUI.T("Nur Anführer (außerhalb des Kampfes)."))
         end
     end)
 
@@ -567,7 +567,7 @@ function PvE:BuildRaidTools()
     }
     local label = NewFS(f, 10, "")
     label:SetPoint("TOPLEFT", 10, -84)
-    label:SetText("|cffb3b3bcWelt-Marker|r")
+    label:SetText(JugoUI.T("|cffb3b3bcWelt-Marker|r"))
     for i = 1, 8 do
         local b = CreateFrame("Button", nil, f, "SecureActionButtonTemplate,BackdropTemplate")
         b:SetSize(22, 22)
@@ -593,7 +593,7 @@ function PvE:BuildRaidTools()
 
     f.hint = NewFS(f, 9, "")
     f.hint:SetPoint("BOTTOMRIGHT", -10, 6)
-    f.hint:SetText("|cff666666Shift+Ziehen|r")
+    f.hint:SetText(JugoUI.T("|cff666666Shift+Ziehen|r"))
 
     self.raidFrame = f
     return f
@@ -618,7 +618,7 @@ function PvE:BuildVault()
     self:MakeMovable(f, "vault")
     self:RestorePosition(f, "vault", "CENTER", 0, 0)
     f:EnableMouse(true)
-    f.title = PanelTitle(f, "Große Truhe – Wochenbelohnung")
+    f.title = PanelTitle(f, JugoUI.T("Große Truhe – Wochenbelohnung"))
 
     f.close = CreateFrame("Button", nil, f, "UIPanelCloseButton")
     f.close:SetPoint("TOPRIGHT", 2, 2)
@@ -634,8 +634,8 @@ local function VaultTypes()
     local E = Enum and Enum.WeeklyRewardChestThresholdType
     if not E then return {} end
     return {
-        { E.Raid, "Schlachtzug" }, { E.Activities, "Mythisch+" },
-        { E.World, "Welt" }, { E.RankedPvP, "PvP" },
+        { E.Raid, JugoUI.T("Schlachtzug") }, { E.Activities, JugoUI.T("Mythisch+") },
+        { E.World, JugoUI.T("Welt") }, { E.RankedPvP, "PvP" },
     }
 end
 
@@ -685,7 +685,7 @@ function PvE:UpdateVault()
         f.lines[1] = line
         line:ClearAllPoints()
         line:SetPoint("TOPLEFT", 12, -40)
-        line:SetText("|cff999999Diese Woche noch keine Fortschritte.|r")
+        line:SetText(JugoUI.T("|cff999999Diese Woche noch keine Fortschritte.|r"))
         line:Show()
     end
     f:SetHeight(34 + math.max(1, shown) * 22 + 16)
@@ -699,7 +699,7 @@ function PvE:ToggleVault()
         self:UpdateVault()
         f:Show()
     else
-        Util.Print("Vault-Daten nicht verfügbar.")
+        Util.Print(JugoUI.T("Vault-Daten nicht verfügbar."))
     end
 end
 
@@ -765,14 +765,14 @@ function PvE:UpdateBattleRez()
         f.rezIcon:Show()
         if current > 0 then
             f.rezText:SetTextColor(0.5, 0.95, 0.5)
-            f.rezText:SetText(("Battle-Rez: %d"):format(current))
+            f.rezText:SetText((JugoUI.T("Battle-Rez: %d")):format(current))
         else
             local start, duration = Util.Plain(charges.cooldownStartTime), Util.Plain(charges.cooldownDuration)
             f.rezText:SetTextColor(0.9, 0.4, 0.4)
             if start and duration then
-                f.rezText:SetText(("Rez in %s"):format(FmtTime(start + duration - GetTime())))
+                f.rezText:SetText((JugoUI.T("Rez in %s")):format(FmtTime(start + duration - GetTime())))
             else
-                f.rezText:SetText("Rez lädt")
+                f.rezText:SetText(JugoUI.T("Rez lädt"))
             end
         end
     else
@@ -795,13 +795,13 @@ function PvE:UpdateBattleRez()
         local expiry = Util.Plain(lust.expirationTime)
         local left = expiry and (expiry - GetTime()) or 0
         f.lustText:SetTextColor(0.4, 0.8, 1)
-        f.lustText:SetText(left > 0 and ("Lust aktiv (%ds)"):format(math.ceil(left)) or "Lust aktiv")
+        f.lustText:SetText(left > 0 and (JugoUI.T("Lust aktiv (%ds)")):format(math.ceil(left)) or JugoUI.T("Lust aktiv"))
     elseif sated then
         f.lustText:SetTextColor(0.9, 0.4, 0.4)
-        f.lustText:SetText("Lust verbraucht")
+        f.lustText:SetText(JugoUI.T("Lust verbraucht"))
     else
         f.lustText:SetTextColor(0.7, 0.72, 0.78)
-        f.lustText:SetText("Lust bereit")
+        f.lustText:SetText(JugoUI.T("Lust bereit"))
     end
     f:Show()
 end

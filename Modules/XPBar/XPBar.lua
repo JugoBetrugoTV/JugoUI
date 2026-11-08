@@ -85,7 +85,7 @@ local function RepProgress(data)
             current = major.renownReputationEarned or 0,
             max = major.renownLevelThreshold or 1,
             color = COLORS.renown,
-            text = ("%s - Renown %d (%d / %d)"):format(name, major.renownLevel,
+            text = (JugoUI.T("%s - Renown %d (%d / %d)")):format(name, major.renownLevel,
                 major.renownReputationEarned or 0, major.renownLevelThreshold or 1),
         }
     end
@@ -277,7 +277,7 @@ function XPBar:UpdateXPBar()
 
     if self:GetSetting("showText") then
         local restedText = rested > 0
-            and (" |cff0066ff(+%s rested)|r"):format(FormatNumber(rested)) or ""
+            and (JugoUI.T(" |cff0066ff(+%s rested)|r")):format(FormatNumber(rested)) or ""
         self.xpBar.text:SetText(("XP: %s / %s (%.1f%%)%s"):format(
             FormatNumber(current), FormatNumber(max), current / max * 100, restedText))
         self.xpBar.text:Show()
@@ -294,7 +294,7 @@ function XPBar:UpdateRepBar()
         bar:SetValue(0)
         bar:SetStatusBarColor(unpack(COLORS.unknown))
         if self:GetSetting("showText") then
-            bar.text:SetText("No faction watched")
+            bar.text:SetText(JugoUI.T("No faction watched"))
             bar.text:Show()
         else
             bar.text:Hide()
@@ -339,22 +339,22 @@ function XPBar:ShowTooltip()
     tip:AddLine(" ")
 
     local level, maxLevel = UnitLevel("player"), MaxLevel()
-    tip:AddDoubleLine("Level:", level .. " / " .. maxLevel, 1, 1, 1, 1, 1, 1)
+    tip:AddDoubleLine(JugoUI.T("Level:"), level .. " / " .. maxLevel, 1, 1, 1, 1, 1, 1)
 
     if level < maxLevel then
         local current, max = UnitXP("player"), UnitXPMax("player")
         local rested = GetXPExhaustion() or 0
         if max and max > 0 then
-            tip:AddDoubleLine("Experience:", ("%s / %s (%.1f%%)"):format(
+            tip:AddDoubleLine(JugoUI.T("Experience:"), ("%s / %s (%.1f%%)"):format(
                 FormatNumber(current), FormatNumber(max), current / max * 100), 1, 1, 1, 0.58, 0, 0.55)
-            tip:AddDoubleLine("Remaining:", FormatNumber(max - current), 1, 1, 1, 1, 1, 1)
+            tip:AddDoubleLine(JugoUI.T("Remaining:"), FormatNumber(max - current), 1, 1, 1, 1, 1, 1)
             if rested > 0 then
-                tip:AddDoubleLine("Rested XP:", ("%s (%.1f%%)"):format(
+                tip:AddDoubleLine(JugoUI.T("Rested XP:"), ("%s (%.1f%%)"):format(
                     FormatNumber(rested), rested / max * 100), 1, 1, 1, 0, 0.39, 0.88)
             end
         end
     else
-        tip:AddLine("Maximum level reached!", 0, 1, 0)
+        tip:AddLine(JugoUI.T("Maximum level reached!"), 0, 1, 0)
     end
 
     tip:AddLine(" ")
@@ -362,19 +362,19 @@ function XPBar:ShowTooltip()
     if data then
         local rep = RepProgress(data)
         local c = rep.color
-        tip:AddDoubleLine("Faction:", rep.name, 1, 1, 1, c[1], c[2], c[3])
+        tip:AddDoubleLine(JugoUI.T("Faction:"), rep.name, 1, 1, 1, c[1], c[2], c[3])
         if rep.standing then
-            tip:AddDoubleLine("Standing:", STANDING_NAMES[rep.standing] or "Unknown", 1, 1, 1, c[1], c[2], c[3])
+            tip:AddDoubleLine(JugoUI.T("Standing:"), STANDING_NAMES[rep.standing] or "Unknown", 1, 1, 1, c[1], c[2], c[3])
         end
-        tip:AddDoubleLine("Progress:", ("%d / %d"):format(rep.current, rep.max), 1, 1, 1, 1, 1, 1)
+        tip:AddDoubleLine(JugoUI.T("Progress:"), ("%d / %d"):format(rep.current, rep.max), 1, 1, 1, 1, 1, 1)
     else
-        tip:AddLine("No faction watched", 0.7, 0.7, 0.7)
+        tip:AddLine(JugoUI.T("No faction watched"), 0.7, 0.7, 0.7)
     end
 
     tip:AddLine(" ")
-    tip:AddLine("Shift+Drag to move", 0.7, 0.7, 0.7)
-    tip:AddLine("Shift+Scroll to scale", 0.7, 0.7, 0.7)
-    tip:AddLine("Ctrl+Scroll to resize width", 0.7, 0.7, 0.7)
+    tip:AddLine(JugoUI.T("Shift+Drag to move"), 0.7, 0.7, 0.7)
+    tip:AddLine(JugoUI.T("Shift+Scroll to scale"), 0.7, 0.7, 0.7)
+    tip:AddLine(JugoUI.T("Ctrl+Scroll to resize width"), 0.7, 0.7, 0.7)
     tip:Show()
 end
 

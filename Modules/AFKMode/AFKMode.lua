@@ -112,7 +112,7 @@ function AFKMode:Build()
 
     local hint = Text(s, FONT, 11, "")
     hint:SetPoint("BOTTOM", bottom, "BOTTOM", 0, 16)
-    hint:SetText("Bewegen oder /afk beendet den AFK-Modus")
+    hint:SetText(JugoUI.T("Bewegen oder /afk beendet den AFK-Modus"))
     hint:SetTextColor(0.45, 0.47, 0.52)
 
     -- Clock / timer once a second, model rotation every frame. The screen is
@@ -126,7 +126,7 @@ function AFKMode:Build()
         frame.clock:SetText(date("%H:%M"))
         frame.dateText:SetText(date("%A, %d. %B %Y"))
         local afkFor = GetTime() - (AFKMode.afkStart or GetTime())
-        frame.timerText:SetText(("AFK seit %d:%02d"):format(math.floor(afkFor / 60), math.floor(afkFor % 60)))
+        frame.timerText:SetText((JugoUI.T("AFK seit %d:%02d")):format(math.floor(afkFor / 60), math.floor(afkFor % 60)))
     end)
 
     return s

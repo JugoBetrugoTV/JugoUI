@@ -139,7 +139,7 @@ function UF:BuildMover(frame, unit, isDebuff)
     local label = mover:CreateFontString(nil, "OVERLAY")
     label:SetFont(FONT, 10, "OUTLINE")
     label:SetPoint("CENTER")
-    label:SetText(unit:upper() .. " " .. (isDebuff and "DEBUFFS" or "BUFFS") .. "\n(Resize: Bottom-Right)")
+    label:SetText(unit:upper() .. " " .. (isDebuff and "DEBUFFS" or "BUFFS") .. "\n" .. JugoUI.T("(Resize: Bottom-Right)"))
     label:Hide()
     mover.label = label
 

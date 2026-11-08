@@ -160,7 +160,7 @@ end
 
 function Database:ResetProfile()
     JugoUI.db:ResetProfile()   -- fires OnProfileReset -> OnProfileChanged
-    JugoUI.Util.Print(JugoUI.L["Settings reset to defaults."])
+    JugoUI.Util.Print("Einstellungen auf Standard zurückgesetzt.")
 end
 
 -- ---------------------------------------------------------------------------

@@ -140,9 +140,9 @@ local function TargetLine(tooltip, unit)
     end
     if Util.Plain(UnitIsUnit(targetUnit, "player")) then
         color = "|cffff0000"
-        name = name .. " |cffff0000<YOU>|r"
+        name = name .. JugoUI.T(" |cffff0000<YOU>|r")
     end
-    tooltip:AddLine(("Target: %s%s|r"):format(color, name))
+    tooltip:AddLine((JugoUI.T("Target: %s%s|r")):format(color, name))
 end
 
 local function UnitBorderColor(unit)
@@ -182,7 +182,7 @@ function Tooltip:AddSelfInfo(tooltip)
     if self:GetSetting("showIlvl") then
         local _, equipped = GetAverageItemLevel()
         if equipped and equipped > 0 then
-            tooltip:AddLine(("Item Level: |cff00ff00%d|r"):format(math.floor(equipped)))
+            tooltip:AddLine((JugoUI.T("Item Level: |cff00ff00%d|r")):format(math.floor(equipped)))
         end
     end
 
@@ -190,7 +190,7 @@ function Tooltip:AddSelfInfo(tooltip)
         local index = GetSpecialization and GetSpecialization()
         if index then
             local _, name = GetSpecializationInfo(index)
-            if name then tooltip:AddLine(("Spec: |cff00ff00%s|r"):format(name)) end
+            if name then tooltip:AddLine((JugoUI.T("Spec: |cff00ff00%s|r")):format(name)) end
         end
     end
 
@@ -199,7 +199,7 @@ function Tooltip:AddSelfInfo(tooltip)
         if score > 0 then
             local color = C_ChallengeMode.GetDungeonScoreRarityColor
                 and C_ChallengeMode.GetDungeonScoreRarityColor(score)
-            tooltip:AddLine(("M+ Rating: %s%d|r"):format(color and HexColor(color) or "|cff00ff00", score))
+            tooltip:AddLine((JugoUI.T("M+ Rating: %s%d|r")):format(color and HexColor(color) or "|cff00ff00", score))
         end
     end
 
@@ -286,7 +286,7 @@ function Tooltip:OnItemTooltip(tooltip)
     local level = C_Item and C_Item.GetDetailedItemLevelInfo and C_Item.GetDetailedItemLevelInfo(link)
     level = level or select(4, GetItemInfo(link))
     if level and level > 1 and not ItemLevelShown(tooltip) then
-        tooltip:AddLine(("|cff00ff00Item Level:|r %d"):format(level), 1, 1, 1)
+        tooltip:AddLine((JugoUI.T("|cff00ff00Item Level:|r %d")):format(level), 1, 1, 1)
     end
 end
 

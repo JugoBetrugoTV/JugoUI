@@ -435,7 +435,7 @@ local ICONS = {
       onClick = function()
           local on = GetCVar and GetCVar("Sound_EnableAllSound") == "1"
           if SetCVar then pcall(SetCVar, "Sound_EnableAllSound", on and "0" or "1") end
-          Util.Print("Sound " .. (on and "aus" or "an"))
+          Util.Print(on and "Sound aus" or "Sound an")
       end },
     { id = "channels", atlas = "voicechat-icon-textchat", tex = "Interface\\GossipFrame\\ChatBubbleGossipIcon",
       tip = "Kanäle",

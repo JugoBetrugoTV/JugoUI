@@ -5,6 +5,51 @@ Jede Version trägt einen Namen: `vX.Y.Z "Name"`.
 
 ---
 
+## v1.2.13 "Locales" (2026-11-08)
+
+Neubau Phase 14: Uebersetzungen von Grund auf neu. Vorher gab es zwei Systeme
+nebeneinander: `JugoUI.T` (Deutsch nach Englisch, 880 Eintraege) und die alten
+`JugoUI.L`-Tabellen fuer fuenf Sprachen, die ausser einer einzigen Meldung nirgends
+gelesen wurden. Jetzt gibt es eines.
+
+### Changed
+- **Ein System** (`Locales/Core.lua`): `JugoUI.T(text)` liefert die Uebersetzung fuer
+  die aktive Sprache oder den Text selbst; `JugoUI.TF(format, ...)` uebersetzt erst
+  und formatiert dann (die Grundlage fuer Meldungen mit Namen und Zahlen). Eine
+  Sprache ist eine Tabelle: `Locales/enUS.lua` (deutscher Text -> Englisch) und
+  `Locales/deDE.lua` (englischer Text -> Deutsch, fuer die wenigen englisch
+  geschriebenen Tooltips). Eine weitere Sprache ist ein Aufruf
+  `JugoUI.Locale.Register("fr", { ... })`; sie erscheint dann in der Sprachauswahl
+  und wird vom passenden Spielclient benutzt (ohne Tabelle: Englisch).
+- Die Sprachauswahl im Panel "Allgemein" bietet alle registrierten Sprachen an.
+- Die Config-Meldungen ("Entsperrt: ...", Preset-Meldungen) sind Formattexte und
+  uebersetzbar (vorher aus Teilen zusammengesetzt und deshalb deutsch).
+
+### Fixed
+- **Fehlende Uebersetzungen**: gut 120 Texte des Einstellungsfensters (Suche,
+  Export / Import, Karten, Raid-Frames, ...) und rund 90 Texte aus Modulen
+  (Entsperr- / Sperr-Meldungen, Chat-Leiste, Datenleiste, PvE-Dashboard, Buff-Reminder,
+  AFK-Anzeige ...) waren auf Englisch nur deutsch.
+- **Umgekehrt**: der Tooltip der EP-/Ruf-Leiste, die Zusatzzeilen im Spieler-Tooltip,
+  der Minimap-Tooltip und die Mover-Beschriftungen waren nur englisch; mit dem
+  deutschen Interface erscheinen sie jetzt deutsch.
+- "Grosse Truhe" (Great Vault) wurde mit "Large Bag" uebersetzt.
+- 148 Eintraege fuer laengst entfernte Funktionen (Info-Leiste u. a.) und vier
+  doppelte Schluessel sind aus der Tabelle entfernt.
+
+### Removed
+- Die ungenutzten Tabellen `frFR`, `esES`, `itIT`, `ruRU` und die alten `JugoUI.L`-
+  Schluessel (60 englische Kurztexte pro Sprache, nirgends angezeigt). Sie liegen in
+  der Git-Historie, falls jemand sie als Grundlage fuer eine echte Uebersetzung will.
+
+### Hinweise
+- Die Texte des Setup-Assistenten und die Hilfe der Slash-Befehle (`/jugobuffs ...`,
+  `/jugo ...`) sind weiterhin englisch.
+- Ein neuer Test (31 Pruefungen) stellt sicher, dass kein Tabelleneintrag veraltet ist,
+  Formatplatzhalter und Farbcodes in der Uebersetzung erhalten bleiben und jeder
+  deutsche Text des Einstellungsfensters eine englische Version hat. Alle 13 Suites
+  gruen; nicht im Spiel getestet.
+
 ## v1.2.12 "Config" (2026-11-08)
 
 Neubau Phase 13: das Einstellungsfenster von Grund auf neu. Gespeicherte

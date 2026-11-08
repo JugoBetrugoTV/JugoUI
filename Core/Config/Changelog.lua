@@ -7,6 +7,11 @@ local ADDON_NAME, JugoUI = ...
 local Config = JugoUI.Config
 
 Config.CHANGELOG = {
+    {"|cffffcc00v1.2.13|r - Locales", true},
+    {"  |cffffa500~|r Uebersetzung neu: ein System fuer deutsche und englische Texte, weitere Sprachen per Register()", false},
+    {"  |cffff5555*|r Viele Meldungen, Tooltips und Panels waren nur auf Deutsch oder nur auf Englisch; jetzt beide", false},
+    {"  |cffff5555*|r \"Grosse Truhe\" hiess im Englischen \"Large Bag\" (jetzt Great Vault)", false},
+    {"", false},
     {"|cffffcc00v1.2.12|r - Config", true},
     {"  |cffffa500~|r Einstellungsfenster neu gebaut: Panels entstehen erst beim Oeffnen, die Suche findet einzelne Einstellungen", false},
     {"  |cffffa500~|r Modul-Schalter (Karten, Haken \"Aktivieren\") wirken sofort; nur aeltere Module brauchen /reload", false},
