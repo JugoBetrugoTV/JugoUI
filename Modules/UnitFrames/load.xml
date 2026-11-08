@@ -1,4 +1,6 @@
 <Ui xmlns="http://www.blizzard.com/wow/ui/">
     <Script file="UnitFrames.lua"/>
+    <Script file="UnitFrameAuras.lua"/>
+    <Script file="UnitFrameResources.lua"/>
     <Script file="BigDebuffs.lua"/>
 </Ui>

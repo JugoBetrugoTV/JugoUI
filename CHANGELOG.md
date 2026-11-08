@@ -5,6 +5,73 @@ Jede Version trägt einen Namen: `vX.Y.Z "Name"`.
 
 ---
 
+## v1.2.7 "UnitFrames" (2026-11-08)
+
+Neubau Phase 8: UnitFrames und BigDebuffs von Grund auf neu. Gespeicherte
+Einstellungen bleiben kompatibel (`unitframes` mit `positions`, `frameSize`,
+`auraPositions`, `auraSizes`, `castbarPositions` / `-Width` / `-Height`,
+`bigdebuffs`); die Frame-Felder, auf die andere Module zugreifen
+(`frames[unit]`, `textOverlay`, `portraitFrame`, `healthBar`, `accentStripe`,
+`portraitRing` ...), und `ApplySettings`, `ResizeFrame`, `UpdateAllFrames`,
+`UnlockFrames` / `LockFrames`, `UnlockAuras` / `LockAuras` / `ResetAuraPositions`,
+`UnlockCastbars` / `LockCastbars`, `SetToTEnabled`, `SetBossEnabled`,
+`UpdateRoleIcon`, `UpdateThreat` sind unveraendert. Aufgeteilt in vier Dateien:
+`UnitFrames.lua` (Frames, Updates), `UnitFrameAuras.lua` (Auras, Cast-Leisten),
+`UnitFrameResources.lua` (Klassenressourcen) und `BigDebuffs.lua`.
+
+### Changed
+- **Beide laufen ueber den Core** (`CreateModule(name, true)`): Ein- und
+  Ausschalten im Spiel, kein eigener Login-Timer mehr. Die Frames werden einmal
+  gebaut (ausserhalb des Kampfes -- ein Reload mitten im Kampf baut sie danach
+  auf) und danach nur noch gezeigt / versteckt. Alles Geschuetzte (Groesse,
+  Unit-Watch, Blizzard-Frames) laeuft ueber `Util.AfterCombat`.
+- **Blizzards Frames werden umkehrbar versteckt** (Player, Target, Focus, Pet,
+  ToT, Boss-Container): unter einem versteckten Parent statt
+  `UnregisterAllEvents` + Alpha 0. Vorher blieben sie unsichtbar, aber
+  anklickbar, und liessen sich nicht zurueckholen.
+- **Ein Layout-Pfad**: Erstellen und Live-Resize benutzen dieselbe `Layout`-
+  Funktion (vorher zwei Kopien, die auseinanderliefen).
+- **Events pro Einheit**: jeder Frame hoert nur auf `RegisterUnitEvent` seiner
+  eigenen Einheit (statt auf alle Einheiten mit Verteiler); neu dabei: Namen,
+  Level, Klassifikation und Fraktion aktualisieren sich von selbst. Die
+  ToT-Frames, fuer die es keine verlaesslichen Events gibt, werden alle 0,25 s
+  abgefragt, solange sie sichtbar sind.
+- **Auras**: die Icon-Pools wachsen bei Bedarf (vorher fest auf die Maximalzahl
+  zum Zeitpunkt des Erstellens: geaenderte Maximalwerte brauchten einen Reload);
+  das Abschneiden ueber den Mover-Rand wird beim Zeichnen berechnet statt mit
+  `GetRect`; Tooltips ueber `SetUnitAura`.
+- **Cast-Leisten unter Target / Focus** gibt es nur, solange das CastBar-Modul
+  aus ist, und folgen dessen Schalter sofort (vorher entschied UnitFrames das
+  einmal beim Start: noetig war ein Reload). Die eigene Player-Cast-Leiste von
+  UnitFrames ist entfallen -- ohne CastBar-Modul zeigt Blizzard sie wieder.
+  Geheime Unterbrechbarkeit (Arena / M+) steuert den Schild ueber
+  `SetAlphaFromBoolean`.
+- **Verschieben**: Frames lassen sich nur noch im entsperrten Zustand ziehen
+  (vorher immer, ein versehentlicher Zug beim Anklicken verschob sie). "Entsperren"
+  zeigt auch leere Boss- / ToT-Frames zum Platzieren.
+- **BigDebuffs** hoert pro Einheit auf `UNIT_AURA`, baut die Overlays erst, wenn
+  die Frames da sind, und die Doppelungs-Pruefung mit Loss of Control liest den
+  echten Modulstatus.
+
+### Fixed
+- Beim Ausschalten blieb Blizzards Unit-Frame-Satz verschwunden (Events
+  abgemeldet): jetzt kommt er zurueck.
+- Boss-Frames aus: Blizzards Boss-Container wird wieder angezeigt (vorher blieb
+  er unsichtbar).
+- `GetSpecialization` / Klassenressourcen fuehrten auf Classic-Clients zu Fehlern;
+  jetzt abgesichert.
+- Der Aura-Hover-Tooltip nutzte nur `SetUnitBuff` / `SetUnitDebuff` (in 12.x
+  entfernt).
+
+### Removed
+- Die Cooldown-Tracker (Volks- und PvP-Trinket-Symbol) samt Rassenliste: die
+  Erzeugung war schon lange auskommentiert (Dopplung zum Trinket-Tracker in den
+  PvP-Modulen); ebenso `UpdateAuraDurations` / `StartAuraTimer` (No-ops) und die
+  Player-Cast-Leiste von UnitFrames.
+
+### Hinweise
+- Die Hinweistexte im Config ("Reload") bleiben bis zum Config-Neubau stehen.
+
 ## v1.2.6 "ActionBars" (2026-11-08)
 
 Neubau Phase 7: ActionBars (Blizzard-Buttons umstylen) und CustomBars (die
