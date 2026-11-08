@@ -1,24 +1,31 @@
 -- JugoUI Enemy Cooldown Tracker
 -- Tracks enemy interrupt / CC / defensive / burst cooldowns and shows them in
--- TWO independently togglable displays:
+-- TWO independently switchable displays:
 --   * a movable on-screen window (grouped icons), and
 --   * small icon strips on the enemy nameplates.
 --
--- IMPORTANT (Midnight 12.0): enemy cast spellIDs are ALWAYS secret values in
--- restricted content (arena / rated) and cannot be matched there. Reliable
--- ARENA enemy-CD tracking would need a full spec-inference engine.
--- This tracker matches the cast spellID directly, so it
--- works wherever the spellID is readable (world PvP, most battlegrounds, open
--- world) and degrades gracefully (shows nothing) where the ID is secret.
+-- Midnight (12.0): enemy cast spellIDs are ALWAYS secret in restricted content
+-- (arena / rated) and cannot be matched there; since 12.0.7 Blizzard also closed
+-- offensive enemy-cooldown tracking on retail altogether (JugoUI.PVP_OFFENSIVE_BLOCKED).
+-- The module therefore stays inert on retail and works on the classic clients,
+-- wherever the cast spellID is readable.
 
 local ADDON_NAME, JugoUI = ...
 local Util = JugoUI.Util
+local Kit = JugoUI.PvPKit
 
-local EnemyCD = {}
+local EnemyCD = JugoUI.Core:CreateModule("EnemyCooldowns", true)
 JugoUI.EnemyCooldowns = EnemyCD
+EnemyCD.dbKey = "enemycd"
 
--- spellID -> base cooldown (seconds). Talents can change some of these; these are
--- the common base values. Icon is pulled live from C_Spell.GetSpellTexture.
+EnemyCD.defaults = {
+    enabled = true,
+    windowEnabled = true,    -- separate on-screen window
+    nameplateEnabled = true, -- icons on enemy nameplates
+    size = 30,
+}
+
+-- spellID -> base cooldown (seconds). Talents can change some of these.
 local COOLDOWNS = {
     -- Interrupts
     [47528]=15,[183752]=15,[106839]=15,[78675]=60,[351338]=40,[147362]=24,[187707]=15,
@@ -38,74 +45,80 @@ local COOLDOWNS = {
     [266779]=120,[152279]=120,[375087]=120,[359073]=120,
 }
 
-local MAX_ARENA = 3
-local defaults = {
-    windowEnabled = true,    -- separate on-screen window
-    nameplateEnabled = true, -- icons on enemy nameplates
-    size = 30,
-    locked = true,
-}
+local QUESTION_ICON = 134400
+local PLATE_ICON = 18
 
 -- guid -> { [spellID] = { expiry, start, duration, icon } }
-EnemyCD.active = {}
+EnemyCD.cooldowns = {}
 
-local function GetThemeColor() return JugoUI.Util.GetThemeColor() end
-
-function EnemyCD:GetSetting(key)
-    if JugoUI.db and JugoUI.db.profile and JugoUI.db.profile.enemycd then
-        local v = JugoUI.db.profile.enemycd[key]
-        if v ~= nil then return v end
-    end
-    return defaults[key]
-end
-
-function EnemyCD:SetSetting(key, value)
-    if JugoUI.db and JugoUI.db.profile then
-        JugoUI.db.profile.enemycd = JugoUI.db.profile.enemycd or {}
-        JugoUI.db.profile.enemycd[key] = value
-    end
-end
-
--- ---- Recording a cast ------------------------------------------------------
-
+-- ---- recording ---------------------------------------------------------------------------------------------------------
 function EnemyCD:RecordCast(unit, spellID)
-    spellID = Util.Plain(spellID)             -- secret in arena -> bail
+    spellID = Util.Plain(spellID)             -- secret in arena -> nothing to match
     if not spellID then return end
-    local cd = COOLDOWNS[spellID]
-    if not cd or cd <= 0 then return end
-    if not UnitExists(unit) or not UnitCanAttack("player", unit) or not UnitIsPlayer(unit) then
-        return
-    end
-    local guid = UnitGUID(unit)
+    local cooldown = COOLDOWNS[spellID]
+    if not cooldown or cooldown <= 0 then return end
+    if not UnitExists(unit) or not UnitCanAttack("player", unit) or not UnitIsPlayer(unit) then return end
+    local guid = Util.Plain(UnitGUID(unit))
     if not guid then return end
 
-    self.active[guid] = self.active[guid] or {}
     local now = GetTime()
     local icon = C_Spell and C_Spell.GetSpellTexture and C_Spell.GetSpellTexture(spellID)
-    self.active[guid][spellID] = { start = now, duration = cd, expiry = now + cd, icon = icon }
+    self.cooldowns[guid] = self.cooldowns[guid] or {}
+    self.cooldowns[guid][spellID] = { start = now, duration = cooldown, expiry = now + cooldown, icon = icon }
+
+    self:EnsureTicker()
     self:RefreshWindow()
+    self:UpdateNameplates()
 end
 
 -- Drop expired entries. Returns true if anything changed.
 function EnemyCD:Prune()
     local now, changed = GetTime(), false
-    for guid, spells in pairs(self.active) do
+    for guid, spells in pairs(self.cooldowns) do
         for sid, info in pairs(spells) do
-            if now >= info.expiry then spells[sid] = nil; changed = true end
+            if now >= info.expiry then spells[sid] = nil changed = true end
         end
-        if not next(spells) then self.active[guid] = nil end
+        if not next(spells) then self.cooldowns[guid] = nil end
     end
     return changed
 end
 
--- ---- Separate window display ----------------------------------------------
+-- One shared ticker, alive only while something is on cooldown.
+function EnemyCD:EnsureTicker()
+    if self.ticker then return end
+    self.ticker = C_Timer.NewTicker(0.25, function()
+        local changed = EnemyCD:Prune()
+        if changed then
+            EnemyCD:RefreshWindow()
+            EnemyCD:UpdateNameplates()
+        end
+        if not next(EnemyCD.cooldowns) then EnemyCD:StopTicker() end
+    end)
+end
 
+function EnemyCD:StopTicker()
+    if self.ticker then
+        self.ticker:Cancel()
+        self.ticker = nil
+    end
+end
+
+-- Cooldowns of everything, soonest to expire first (a stable order for the icons).
+local function Sorted(spells)
+    local list = {}
+    for _, info in pairs(spells) do list[#list + 1] = info end
+    table.sort(list, function(a, b) return a.expiry < b.expiry end)
+    return list
+end
+
+-- ---- separate window ---------------------------------------------------------------------------------------------------
 function EnemyCD:CreateWindow()
     if self.window then return self.window end
     local size = self:GetSetting("size")
     local win = CreateFrame("Frame", "JugoUI_EnemyCDWindow", UIParent)
     win:SetSize(size * 6 + 20, size + 8)
-    local pos = JugoUI.db and JugoUI.db.profile and JugoUI.db.profile.enemycd and JugoUI.db.profile.enemycd.position
+
+    local pos = self.db and self.db.profile.enemycd and self.db.profile.enemycd.position
     if pos and pos.point then
         win:SetPoint(pos.point, UIParent, pos.point, pos.x or 0, pos.y or 0)
     else
@@ -128,122 +141,101 @@ end
 function EnemyCD:AcquireWindowIcon(i)
     local win = self.window
     if win.icons[i] then return win.icons[i] end
-    local size = self:GetSetting("size")
-    local btn = CreateFrame("Frame", nil, win, "BackdropTemplate")
-    btn:SetSize(size, size)
-    btn:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 2 })
-    btn:SetBackdropColor(0.03, 0.03, 0.05, 0.9)
-    btn:SetBackdropBorderColor(0.85, 0.2, 0.2, 1)
-    local icon = btn:CreateTexture(nil, "ARTWORK")
-    icon:SetPoint("TOPLEFT", 2, -2); icon:SetPoint("BOTTOMRIGHT", -2, 2)
-    icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-    btn.icon = icon
-    local cd = CreateFrame("Cooldown", nil, btn, "CooldownFrameTemplate")
-    cd:SetAllPoints(icon); cd:SetDrawEdge(false)
-    if cd.SetHideCountdownNumbers then cd:SetHideCountdownNumbers(false) end
-    Util.StyleCooldownText(cd, size)
-    btn.cd = cd
-    btn:Hide()
+    local btn = Kit.CreateIconSlot(win, nil, self:GetSetting("size"), { 0.85, 0.2, 0.2, 1 }, 2)
     win.icons[i] = btn
     return btn
 end
 
+function EnemyCD:PlaceWindowIcon(i, size)
+    local btn = self:AcquireWindowIcon(i)
+    Kit.SetIconSlotSize(btn, size)
+    btn:ClearAllPoints()
+    btn:SetPoint("LEFT", self.window, "LEFT", (i - 1) * (size + 2), 0)
+    return btn
+end
+
 function EnemyCD:RefreshWindow()
-    if not self.window then return end
-    if self.unlocked then return end
-    if self:GetSetting("windowEnabled") == false then
+    if not self.window or self.unlocked then return end
+    if not self.active or self:GetSetting("windowEnabled") == false then
         for _, b in ipairs(self.window.icons) do b:Hide() end
         return
     end
 
     local size = self:GetSetting("size")
-    local i = 0
-    for _, spells in pairs(self.active) do
-        for _, info in pairs(spells) do
-            i = i + 1
-            local btn = self:AcquireWindowIcon(i)
-            btn:SetSize(size, size)
-            btn:ClearAllPoints()
-            btn:SetPoint("LEFT", self.window, "LEFT", (i - 1) * (size + 2), 0)
-            btn.icon:SetTexture(info.icon or 134400)
-            btn.cd:SetCooldown(info.start, info.duration)
-            btn:Show()
-        end
+    local all = {}
+    for _, spells in pairs(self.cooldowns) do
+        for _, info in pairs(spells) do all[#all + 1] = info end
     end
-    for j = i + 1, #self.window.icons do self.window.icons[j]:Hide() end
+    table.sort(all, function(a, b) return a.expiry < b.expiry end)
+
+    for i, info in ipairs(all) do
+        local btn = self:PlaceWindowIcon(i, size)
+        btn.icon:SetTexture(info.icon or QUESTION_ICON)
+        btn.cd:SetCooldown(info.start, info.duration)
+        btn:Show()
+    end
+    for j = #all + 1, #self.window.icons do self.window.icons[j]:Hide() end
 end
 
--- ---- Nameplate display -----------------------------------------------------
+-- ---- nameplate strips -------------------------------------------------------------------------------------------------
+function EnemyCD:HideStrips()
+    for _, strip in pairs(self.strips) do strip:Hide() end
+end
 
 function EnemyCD:UpdateNameplates()
-    if self:GetSetting("nameplateEnabled") == false then
-        if self._plates then
-            for _, strip in pairs(self._plates) do strip:Hide() end
-        end
+    if not self.active or self:GetSetting("nameplateEnabled") == false
+       or not (C_NamePlate and C_NamePlate.GetNamePlates) then
+        self:HideStrips()
         return
     end
-    if not C_NamePlate or not C_NamePlate.GetNamePlates then return end
-    self._plates = self._plates or {}
 
     local seen = {}
     for _, plate in ipairs(C_NamePlate.GetNamePlates()) do
         local unit = plate.namePlateUnitToken
-        local guid = unit and UnitGUID(unit)
-        local spells = guid and self.active[guid]
+        local guid = unit and Util.Plain(UnitGUID(unit))
+        local spells = guid and self.cooldowns[guid]
         if spells and next(spells) then
             seen[plate] = true
-            local strip = self._plates[plate]
+            local strip = self.strips[plate]
             if not strip then
                 strip = CreateFrame("Frame", nil, plate)
+                strip:SetSize(1, PLATE_ICON)
                 strip:SetPoint("BOTTOM", plate, "TOP", 0, 4)
                 strip.icons = {}
-                self._plates[plate] = strip
+                self.strips[plate] = strip
             end
             strip:Show()
-            local sz, i = 18, 0
-            for _, info in pairs(spells) do
-                i = i + 1
+
+            local list = Sorted(spells)
+            for i, info in ipairs(list) do
                 local ic = strip.icons[i]
                 if not ic then
-                    ic = CreateFrame("Frame", nil, strip)
-                    ic:SetSize(sz, sz)
-                    ic:SetPoint("LEFT", strip, "LEFT", (i - 1) * (sz + 2), 0)
-                    local t = ic:CreateTexture(nil, "ARTWORK")
-                    t:SetAllPoints(); t:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-                    ic.tex = t
-                    local c = CreateFrame("Cooldown", nil, ic, "CooldownFrameTemplate")
-                    c:SetAllPoints(); c:SetDrawEdge(false)
-                    if c.SetHideCountdownNumbers then c:SetHideCountdownNumbers(false) end
-                    Util.StyleCooldownText(c, sz)
-                    ic.cd = c
+                    ic = Kit.CreateIconSlot(strip, nil, PLATE_ICON, nil, 0)
+                    ic:SetPoint("LEFT", strip, "LEFT", (i - 1) * (PLATE_ICON + 2), 0)
                     strip.icons[i] = ic
                 end
-                ic.tex:SetTexture(info.icon or 134400)
+                ic.icon:SetTexture(info.icon or QUESTION_ICON)
                 ic.cd:SetCooldown(info.start, info.duration)
                 ic:Show()
             end
-            strip:SetWidth(math.max(1, i * 20))
-            for j = i + 1, #strip.icons do strip.icons[j]:Hide() end
+            strip:SetWidth(math.max(1, #list * (PLATE_ICON + 2)))
+            for j = #list + 1, #strip.icons do strip.icons[j]:Hide() end
         end
     end
-    for plate, strip in pairs(self._plates) do
+    for plate, strip in pairs(self.strips) do
         if not seen[plate] then strip:Hide() end
     end
 end
 
--- ---- Lock / unlock ---------------------------------------------------------
-
+-- ---- lock / unlock ---------------------------------------------------------------------------------------------------
 function EnemyCD:Unlock()
-    if self.blocked then return end
+    if self.blocked or not self.active then return end
     self.unlocked = true
     self:CreateWindow()
     self.window:EnableMouse(true)
     local size = self:GetSetting("size")
     for i = 1, 4 do
-        local btn = self:AcquireWindowIcon(i)
-        btn:SetSize(size, size)
-        btn:ClearAllPoints()
-        btn:SetPoint("LEFT", self.window, "LEFT", (i - 1) * (size + 2), 0)
+        local btn = self:PlaceWindowIcon(i, size)
         btn.icon:SetTexture(135358)
         btn.cd:Clear()
         btn:Show()
@@ -258,55 +250,67 @@ function EnemyCD:Lock()
     print(JugoUI.T("|cff00ff00JugoUI:|r Enemy-CD-Fenster gesperrt."))
 end
 
-function EnemyCD:ApplySettings()
-    if self.window then
-        local size = self:GetSetting("size")
-        for _, b in ipairs(self.window.icons) do b:SetSize(size, size) end
-    end
-    self:RefreshWindow()
+-- ---- events -----------------------------------------------------------------------------------------------------------------
+function EnemyCD:OnSpellcast(_, unit, _, spellID)
+    self:RecordCast(unit, spellID)
 end
 
-function EnemyCD:Initialize()
-    if self.initialized then return end
-    -- Blizzard hat das Tracken gegnerischer Offensiv-Cooldowns auf Retail 12.0.7
-    -- gesperrt -> Modul dort komplett aus (kein Fenster, keine Nameplate-Icons,
-    -- keine Events). Classic/MoP/TBC laufen normal weiter.
+function EnemyCD:OnWorld()
+    wipe(self.cooldowns)
+    self:StopTicker()
+    self:RefreshWindow()
+    self:UpdateNameplates()
+end
+
+-- a plate that came or went: strips follow the plates
+function EnemyCD:OnPlate()
+    if next(self.cooldowns) then self:UpdateNameplates() end
+end
+
+-- ---- lifecycle ----------------------------------------------------------------------------------------------------------
+EnemyCD.strips = {}
+
+function EnemyCD:OnEnable()
+    self.enabled = true
+    -- Closed on retail 12.0.7+: no window, no strips, no events.
     if JugoUI.PVP_OFFENSIVE_BLOCKED then
-        self.initialized = true
         self.blocked = true
+        self.active = false
         return
     end
-    if not JugoUI.db or not JugoUI.db.profile then
-        C_Timer.After(0.5, function() self:Initialize() end)
-        return
-    end
-    self.initialized = true
+    self.blocked = false
+    self.active = true
     self:CreateWindow()
 
-    local f = CreateFrame("Frame")
-    f:RegisterEvent("UNIT_SPELLCAST_SUCCEEDED")
-    f:RegisterEvent("PLAYER_ENTERING_WORLD")
-    f:SetScript("OnEvent", function(_, event, unit, _, spellID)
-        if event == "UNIT_SPELLCAST_SUCCEEDED" then
-            EnemyCD:RecordCast(unit, spellID)
-        else
-            wipe(EnemyCD.active)
-            EnemyCD:RefreshWindow()
-        end
-    end)
-    self.eventFrame = f
-
-    -- Single shared ticker prunes expired CDs and refreshes both displays.
-    C_Timer.NewTicker(0.25, function()
-        local changed = EnemyCD:Prune()
-        if changed then EnemyCD:RefreshWindow() end
-        -- Skip the nameplate sweep entirely while no cooldown is tracked
-        if changed or next(EnemyCD.active) then EnemyCD:UpdateNameplates() end
-    end)
+    self:RegisterEvent("UNIT_SPELLCAST_SUCCEEDED", "OnSpellcast")
+    self:RegisterEvent("PLAYER_ENTERING_WORLD", "OnWorld")
+    self:RegisterEvent("NAME_PLATE_UNIT_ADDED", "OnPlate")
+    self:RegisterEvent("NAME_PLATE_UNIT_REMOVED", "OnPlate")
 end
 
-local initFrame = CreateFrame("Frame")
-initFrame:RegisterEvent("PLAYER_LOGIN")
-initFrame:SetScript("OnEvent", function()
-    C_Timer.After(1, function() EnemyCD:Initialize() end)
-end)
+function EnemyCD:OnDisable()
+    self.enabled = false
+    self.active = false
+    self.unlocked = false
+    self:StopTicker()
+    wipe(self.cooldowns)
+    if self.window then
+        self.window:EnableMouse(false)
+        for _, b in ipairs(self.window.icons) do b:Hide() end
+    end
+    self:HideStrips()
+end
+
+function EnemyCD:ApplySettings()
+    if not self:Sync() or not self.active then return end
+    if self.window then
+        local size = self:GetSetting("size")
+        for _, b in ipairs(self.window.icons) do Kit.SetIconSlotSize(b, size) end
+    end
+    self:RefreshWindow()
+    self:UpdateNameplates()
+end
+
+function EnemyCD:OnUpdate()
+    self:ApplySettings()
+end

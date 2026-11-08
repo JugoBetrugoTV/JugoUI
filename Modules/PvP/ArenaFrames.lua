@@ -1,94 +1,31 @@
 -- JugoUI Arena Enemy Frames
--- arena1-3 with spec icon, class-colored health, trinket cooldown and the
--- NATIVE Midnight DR tray (SpellDiminishStatusTrayTemplate + SetUnit) directly
--- on each frame. Secret-safe: health via SetBarValue (secrets allowed on
--- untainted bars), trinket via C_PvP DurationObjects, spec via
+-- arena1-3 with spec icon, class-coloured health, trinket / racial / dispel
+-- cooldowns, a mini castbar and Blizzard's NATIVE Midnight DR tray on each frame.
+-- Secret-safe: health through SetBarValue (secrets are accepted by untainted
+-- bars), trinket through C_PvP duration objects, spec through
 -- GetArenaOpponentSpec (works in the prep room too).
--- Click targeting via SecureUnitButtonTemplate (left = target, right = focus).
+-- Click targeting through SecureUnitButtonTemplate (left = target, right = focus).
+--
+-- The frames are secure: everything that touches them (attributes, unit watch,
+-- size, position) happens out of combat; a request made in combat waits for its
+-- end (Util.AfterCombat). One state decides what they do:
+--     active (module on)  x  unlocked (test mode)  x  prep (spec known, unit not yet)
 
 local ADDON_NAME, JugoUI = ...
 local Util = JugoUI.Util
+local Kit = JugoUI.PvPKit
 
-local ArenaFrames = {}
-JugoUI.ArenaFrames = ArenaFrames
+local AF = JugoUI.Core:CreateModule("ArenaFrames", true)
+JugoUI.ArenaFrames = AF
 
-local MAX = 3
+local MAX = Kit.MAX_ARENA
+local WHITE = "Interface\\Buttons\\WHITE8X8"
+local FONT = "Fonts\\FRIZQT__.TTF"
 local GENERIC_TRINKET_ICON = 133453
 local QUESTION_ICON = 134400
+local CAST_HEIGHT = 14
 
--- Racial cooldowns.
--- shared = cooldown the racial puts on the PvP trinket (and vice versa).
-local RACIAL_SPELLS = {
-    -- Alliance
-    [59752]  = {duration = 180, shared = 90},  -- Human - Will to Survive
-    [20594]  = {duration = 120, shared = 30},  -- Dwarf - Stoneform
-    [265221] = {duration = 120, shared = 30},  -- Dark Iron Dwarf - Fireblood
-    [58984]  = {duration = 120},               -- Night Elf - Shadowmeld
-    [20589]  = {duration =  60},               -- Gnome - Escape Artist
-    [59542]  = {duration = 180},               -- Draenei - Gift of the Naaru
-    [68992]  = {duration = 120},               -- Worgen - Darkflight
-    [107079] = {duration = 120},               -- Pandaren - Quaking Palm
-    [255647] = {duration = 150},               -- Lightforged - Light's Judgment
-    [256948] = {duration = 180},               -- Void Elf - Spatial Rift
-    [287712] = {duration = 160},               -- Kul Tiran - Haymaker
-    [312924] = {duration = 180},               -- Mechagnome - H.O.L.O.
-    [312411] = {duration =  90},               -- Vulpera - Bag of Tricks
-    [436344] = {duration = 120},               -- Earthen - Azerite Surge
-    -- Horde
-    [33697]  = {duration = 120},               -- Orc - Blood Fury
-    [20549]  = {duration =  90},               -- Tauren - War Stomp
-    [26297]  = {duration = 180},               -- Troll - Berserking
-    [274738] = {duration = 120},               -- Mag'har - Ancestral Call
-    [291944] = {duration = 160},               -- Zandalari - Regeneratin'
-    [202719] = {duration =  90},               -- Blood Elf - Arcane Torrent
-    [69070]  = {duration =  90},               -- Goblin - Rocket Jump
-    [7744]   = {duration = 120, shared = 30},  -- Undead - Will of the Forsaken
-    [260364] = {duration = 180},               -- Nightborne - Arcane Pulse
-    [368970] = {duration =  90},               -- Dracthyr - Tail Swipe
-}
-
--- Race (englischer Token aus UnitRace, select 2) -> racial spellID, for the icon
-local RACE_TO_SPELL = {
-    Human = 59752, Dwarf = 20594, DarkIronDwarf = 265221, NightElf = 58984,
-    Gnome = 20589, Draenei = 59542, Worgen = 68992, Pandaren = 107079,
-    LightforgedDraenei = 255647, VoidElf = 256948, KulTiran = 287712,
-    Mechagnome = 312924, Vulpera = 312411, EarthenDwarf = 436344,
-    Orc = 33697, Tauren = 20549, Troll = 26297, MagharOrc = 274738,
-    ZandalariTroll = 291944, BloodElf = 202719, Goblin = 69070,
-    Scourge = 7744, Undead = 7744, Nightborne = 260364, Dracthyr = 368970,
-}
-
--- PvP trinket spells (for the shared-cooldown link to racials)
-local TRINKET_SPELLS = { [336126] = true, [195710] = true, [336135] = true }
-
--- Defensive dispels + cooldowns (offensive purges have no CD and are skipped)
-local DISPEL_CDS = {
-    [527]    = 8,  -- Priest - Purify
-    [32375]  = 45, -- Priest - Mass Dispel
-    [2782]   = 8,  -- Druid - Remove Corruption
-    [88423]  = 8,  -- Druid - Nature's Cure (Resto)
-    [213644] = 8,  -- Paladin - Cleanse Toxins
-    [4987]   = 8,  -- Paladin - Cleanse (Holy/Prot)
-    [115450] = 8,  -- Monk - Detox
-    [51886]  = 8,  -- Shaman - Cleanse Spirit
-    [77130]  = 8,  -- Shaman - Purify Spirit (Resto)
-    [475]    = 8,  -- Mage - Remove Curse
-    [360823] = 8,  -- Evoker - Naturalize
-    [374251] = 45, -- Evoker - Cauterizing Flame
-}
-
--- Expected dispel per class (healer variant when the spec is a healer)
-local CLASS_DISPEL = {
-    PRIEST  = { default = 527 },
-    DRUID   = { default = 2782, healer = 88423 },
-    PALADIN = { default = 213644, healer = 4987 },
-    MONK    = { default = 115450, healer = 115450 },
-    SHAMAN  = { default = 51886, healer = 77130 },
-    MAGE    = { default = 475 },
-    EVOKER  = { default = 360823, healer = 360823 },
-}
-
-local defaults = {
+AF.defaults = {
     enabled = true,
     width = 200,
     height = 46,
@@ -105,89 +42,155 @@ local defaults = {
     hideBlizzard = true,
 }
 
-ArenaFrames.frames = {}
-ArenaFrames.unlocked = false
+-- Racial cooldowns; shared = the cooldown the racial puts on the PvP trinket (and back).
+local RACIAL_SPELLS = {
+    -- Alliance
+    [59752]  = { duration = 180, shared = 90 },  -- Human - Will to Survive
+    [20594]  = { duration = 120, shared = 30 },  -- Dwarf - Stoneform
+    [265221] = { duration = 120, shared = 30 },  -- Dark Iron Dwarf - Fireblood
+    [58984]  = { duration = 120 },               -- Night Elf - Shadowmeld
+    [20589]  = { duration =  60 },               -- Gnome - Escape Artist
+    [59542]  = { duration = 180 },               -- Draenei - Gift of the Naaru
+    [68992]  = { duration = 120 },               -- Worgen - Darkflight
+    [107079] = { duration = 120 },               -- Pandaren - Quaking Palm
+    [255647] = { duration = 150 },               -- Lightforged - Light's Judgment
+    [256948] = { duration = 180 },               -- Void Elf - Spatial Rift
+    [287712] = { duration = 160 },               -- Kul Tiran - Haymaker
+    [312924] = { duration = 180 },               -- Mechagnome - H.O.L.O.
+    [312411] = { duration =  90 },               -- Vulpera - Bag of Tricks
+    [436344] = { duration = 120 },               -- Earthen - Azerite Surge
+    -- Horde
+    [33697]  = { duration = 120 },               -- Orc - Blood Fury
+    [20549]  = { duration =  90 },               -- Tauren - War Stomp
+    [26297]  = { duration = 180 },               -- Troll - Berserking
+    [274738] = { duration = 120 },               -- Mag'har - Ancestral Call
+    [291944] = { duration = 160 },               -- Zandalari - Regeneratin'
+    [202719] = { duration =  90 },               -- Blood Elf - Arcane Torrent
+    [69070]  = { duration =  90 },               -- Goblin - Rocket Jump
+    [7744]   = { duration = 120, shared = 30 },  -- Undead - Will of the Forsaken
+    [260364] = { duration = 180 },               -- Nightborne - Arcane Pulse
+    [368970] = { duration =  90 },               -- Dracthyr - Tail Swipe
+}
 
-function ArenaFrames:GetSetting(key)
-    if JugoUI.db and JugoUI.db.profile and JugoUI.db.profile.arenaframes then
-        local v = JugoUI.db.profile.arenaframes[key]
-        if v ~= nil then return v end
-    end
-    return defaults[key]
+-- Race token (UnitRace, second return) -> racial spellID, for the icon
+local RACE_TO_SPELL = {
+    Human = 59752, Dwarf = 20594, DarkIronDwarf = 265221, NightElf = 58984,
+    Gnome = 20589, Draenei = 59542, Worgen = 68992, Pandaren = 107079,
+    LightforgedDraenei = 255647, VoidElf = 256948, KulTiran = 287712,
+    Mechagnome = 312924, Vulpera = 312411, EarthenDwarf = 436344,
+    Orc = 33697, Tauren = 20549, Troll = 26297, MagharOrc = 274738,
+    ZandalariTroll = 291944, BloodElf = 202719, Goblin = 69070,
+    Scourge = 7744, Undead = 7744, Nightborne = 260364, Dracthyr = 368970,
+}
+
+-- PvP trinket spells (for the shared-cooldown link to the racials)
+local TRINKET_SPELLS = { [336126] = true, [195710] = true, [336135] = true }
+
+-- Defensive dispels + cooldowns (offensive purges have no cooldown and are skipped)
+local DISPEL_CDS = {
+    [527] = 8, [32375] = 45,        -- Priest: Purify, Mass Dispel
+    [2782] = 8, [88423] = 8,        -- Druid: Remove Corruption, Nature's Cure
+    [213644] = 8, [4987] = 8,       -- Paladin: Cleanse Toxins, Cleanse
+    [115450] = 8,                   -- Monk: Detox
+    [51886] = 8, [77130] = 8,       -- Shaman: Cleanse Spirit, Purify Spirit
+    [475] = 8,                      -- Mage: Remove Curse
+    [360823] = 8, [374251] = 45,    -- Evoker: Naturalize, Cauterizing Flame
+}
+
+-- Expected dispel per class (the healer variant when the spec is a healer)
+local CLASS_DISPEL = {
+    PRIEST  = { default = 527 },
+    DRUID   = { default = 2782, healer = 88423 },
+    PALADIN = { default = 213644, healer = 4987 },
+    MONK    = { default = 115450, healer = 115450 },
+    SHAMAN  = { default = 51886, healer = 77130 },
+    MAGE    = { default = 475 },
+    EVOKER  = { default = 360823, healer = 360823 },
+}
+
+-- unit events -> what to refresh
+local UNIT_EVENTS = {
+    UNIT_HEALTH = "health", UNIT_MAXHEALTH = "health",
+    UNIT_POWER_UPDATE = "power", UNIT_MAXPOWER = "power", UNIT_DISPLAYPOWER = "power",
+    UNIT_ABSORB_AMOUNT_CHANGED = "absorb",
+    UNIT_TARGET = "tot",
+    UNIT_SPELLCAST_START = "cast", UNIT_SPELLCAST_STOP = "cast", UNIT_SPELLCAST_FAILED = "cast",
+    UNIT_SPELLCAST_INTERRUPTED = "cast", UNIT_SPELLCAST_DELAYED = "cast",
+    UNIT_SPELLCAST_CHANNEL_START = "cast", UNIT_SPELLCAST_CHANNEL_STOP = "cast",
+    UNIT_SPELLCAST_CHANNEL_UPDATE = "cast",
+    UNIT_SPELLCAST_INTERRUPTIBLE = "cast", UNIT_SPELLCAST_NOT_INTERRUPTIBLE = "cast",
+    UNIT_SPELLCAST_SUCCEEDED = "succeeded",
+}
+
+AF.frames = {}
+AF.unlocked = false
+AF.built = false
+AF.trayState = setmetatable({}, { __mode = "k" })   -- tray -> where Blizzard had it
+
+-- ============================================================================
+-- Blizzard's arena frame
+-- ============================================================================
+local function BlizzardFrames()
+    return { _G.CompactArenaFrame, _G.CompactArenaFrameTitle }
 end
 
-function ArenaFrames:SetSetting(key, value)
-    if JugoUI.db and JugoUI.db.profile then
-        JugoUI.db.profile.arenaframes = JugoUI.db.profile.arenaframes or {}
-        JugoUI.db.profile.arenaframes[key] = value
-    end
+function AF:ApplyBlizzard()
+    Util.AfterCombat("ArenaFrames.blizzard", function()
+        local hide = AF.active and AF:GetSetting("hideBlizzard") ~= false
+        for _, frame in ipairs(BlizzardFrames()) do
+            if hide then Util.HideBlizzardFrame(frame) else Util.RestoreBlizzardFrame(frame) end
+        end
+    end)
 end
 
--- ---- Blizzard frame hiding (reparent out of combat, guarded) ----------------
-local hiddenParent = CreateFrame("Frame")
-hiddenParent:Hide()
-
-function ArenaFrames:HideBlizzard()
-    if self:GetSetting("hideBlizzard") == false then return end
-    if InCombatLockdown() then return end
-    if CompactArenaFrame then
-        pcall(CompactArenaFrame.SetParent, CompactArenaFrame, hiddenParent)
-    end
-    if CompactArenaFrameTitle then
-        pcall(CompactArenaFrameTitle.SetParent, CompactArenaFrameTitle, hiddenParent)
-    end
-end
-
--- ---- Native DR tray ----------------------------------------------------------
-local function EnsureDRTrayUI()
-    if _G.SpellDiminishStatusTrayMixin then return true end
-    if InCombatLockdown and InCombatLockdown() then return false end
-    -- Blizzard_SpellDiminishUI only exists on retail (12.0). Loading it on
-    -- Classic/MoP throws a "Wrong game type" popup -> only try on mainline.
-    if JugoUI.IS_MAINLINE and UIParentLoadAddOn then
-        pcall(UIParentLoadAddOn, "Blizzard_SpellDiminishUI")
-    end
-    return _G.SpellDiminishStatusTrayMixin ~= nil
-end
-
--- A locally created SpellDiminishStatusTrayTemplate gets NO live DR data --
--- only Blizzard's own trays on the (hidden) CompactArenaFrame members are fed
--- by the secret-safe DR system. So, in a real arena, we
--- STEAL Blizzard's tray and reparent it onto our frame. The member frame keeps
--- receiving its unit events while hidden, so the tray stays live.
-local function GetBlizzardArenaTray(i)
+-- ============================================================================
+-- Native DR tray
+-- A tray built by hand gets NO live DR data: only the trays on Blizzard's own
+-- CompactArenaFrame members are fed. In a real arena we therefore move Blizzard's
+-- tray onto our frame (the member keeps receiving its unit events while hidden)
+-- and give it back, exactly as it was, when the frames go away.
+-- ============================================================================
+local function BlizzardTray(i)
     local caf = _G.CompactArenaFrame
     if not caf and _G.CompactArenaFrame_Generate then
-        -- Force Blizzard to build the arena frame if it doesn't exist yet
-        pcall(_G.CompactArenaFrame_Generate)
+        pcall(_G.CompactArenaFrame_Generate)         -- Blizzard builds it lazily
         caf = _G.CompactArenaFrame
     end
-    if not caf or not caf.memberUnitFrames then return nil end
-    local member = caf.memberUnitFrames[i]
+    local member = caf and caf.memberUnitFrames and caf.memberUnitFrames[i]
     return member and member.SpellDiminishStatusTray
 end
 
-function ArenaFrames:AttachDRTray(frame, unit)
-    if self:GetSetting("showDR") == false then return nil end
-    EnsureDRTrayUI()
-
-    -- The native PvP enemy DR tracker must be switched on, or the trays exist
-    -- but never receive data
-    if C_CVar and C_CVar.SetCVar and not InCombatLockdown() then
-        pcall(C_CVar.SetCVar, "spellDiminishPVPEnemiesEnabled", "1")
+local function SnapshotTray(tray)
+    local state = { parent = tray:GetParent(), points = {} }
+    if tray.GetFrameStrata then state.strata = tray:GetFrameStrata() end
+    if tray.GetFrameLevel then state.level = tray:GetFrameLevel() end
+    for n = 1, (tray.GetNumPoints and tray:GetNumPoints() or 0) do
+        state.points[n] = { tray:GetPoint(n) }
     end
+    return state
+end
 
-    local i = frame.id
-    local tray = GetBlizzardArenaTray(i)
-    if not tray then return nil end
+function AF:AttachDRTray(f)
+    if not self.active or self:GetSetting("showDR") == false then
+        self:ReleaseTray(f)
+        return
+    end
+    if not Kit.InArena() then return end
+    Kit.EnsureDRTrayUI()
 
-    if frame.drTray ~= tray then
-        frame.drTray = tray
-        pcall(tray.SetParent, tray, frame)
+    local tray = BlizzardTray(f.id)
+    if not tray then return end
+    if InCombatLockdown() and tray.IsProtected and tray:IsProtected() then return end
+
+    if f.drTray ~= tray then
+        self:ReleaseTray(f)
+        self.trayState[tray] = self.trayState[tray] or SnapshotTray(tray)
+        f.drTray = tray
+        pcall(tray.SetParent, tray, f)
         tray:ClearAllPoints()
-        tray:SetPoint("TOPLEFT", frame.castbar or frame, "BOTTOMLEFT", 0, -3)
+        tray:SetPoint("TOPLEFT", f.castbar or f, "BOTTOMLEFT", 0, -3)
         tray:SetFrameStrata("HIGH")
-        tray:SetFrameLevel((frame:GetFrameLevel() or 10) + 20)
+        tray:SetFrameLevel((f:GetFrameLevel() or 10) + 20)
         if tray.RefreshTrayLayout then pcall(tray.RefreshTrayLayout, tray) end
     end
     if tray.UpdateShownState then
@@ -195,161 +198,93 @@ function ArenaFrames:AttachDRTray(frame, unit)
     else
         pcall(tray.Show, tray)
     end
-    return tray
 end
 
--- ---- Mini castbar under each frame (kick what must be kicked) -----------------
-function ArenaFrames:AttachCastbar(f, unit)
-    if f.castbar then return f.castbar end
-    local castH = 14
+function AF:ReleaseTray(f)
+    local tray = f.drTray
+    if not tray then return end
+    if InCombatLockdown() and tray.IsProtected and tray:IsProtected() then return end   -- retried by the next update
+    f.drTray = nil
+    local state = self.trayState[tray]
+    self.trayState[tray] = nil
+    if not state then return end
+    pcall(tray.SetParent, tray, state.parent)
+    tray:ClearAllPoints()
+    for _, point in ipairs(state.points) do
+        pcall(tray.SetPoint, tray, unpack(point))
+    end
+    if state.strata then pcall(tray.SetFrameStrata, tray, state.strata) end
+    if state.level then pcall(tray.SetFrameLevel, tray, state.level) end
+    if tray.UpdateShownState then pcall(tray.UpdateShownState, tray) end
+end
 
-    local cb = CreateFrame("Frame", nil, f, "BackdropTemplate")
-    cb:SetPoint("TOPLEFT", f, "BOTTOMLEFT", 0, -2)
-    cb:SetPoint("TOPRIGHT", f, "BOTTOMRIGHT", 0, -2)
-    cb:SetHeight(castH)
-    cb:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1 })
-    cb:SetBackdropColor(0.04, 0.045, 0.055, 0.97)
-    cb:SetBackdropBorderColor(0, 0, 0, 0.9)
-
-    local icon = cb:CreateTexture(nil, "ARTWORK")
-    icon:SetPoint("TOPLEFT", 1, -1)
-    icon:SetPoint("BOTTOMLEFT", 1, 1)
-    icon:SetWidth(castH - 2)
-    icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-    cb.icon = icon
-
-    local bar = CreateFrame("StatusBar", nil, cb)
-    bar:SetPoint("TOPLEFT", icon, "TOPRIGHT", 1, 0)
-    bar:SetPoint("BOTTOMRIGHT", -1, 1)
-    bar:SetStatusBarTexture(JugoUI.Media.textures.hqHealthBar or "Interface\\Buttons\\WHITE8X8")
-    bar:SetStatusBarColor(1, 0.62, 0.05)
-    bar:SetMinMaxValues(0, 1)
-    bar:SetValue(0)
-    cb.bar = bar
-
-    local barBg = bar:CreateTexture(nil, "BACKGROUND")
-    barBg:SetAllPoints()
-    barBg:SetTexture("Interface\\Buttons\\WHITE8X8")
-    barBg:SetVertexColor(0.08, 0.08, 0.10, 1)
-
-    local spell = bar:CreateFontString(nil, "OVERLAY")
-    spell:SetFont("Fonts\\FRIZQT__.TTF", 9, "OUTLINE")
-    spell:SetPoint("LEFT", 3, 0)
-    spell:SetJustifyH("LEFT")
-    spell:SetWordWrap(false)
-    spell:SetPoint("RIGHT", -3, 0)
-    spell:SetTextColor(1, 1, 1)
-    cb.spellText = spell
-
-    -- Plain (non-secret) cast times tick via OnUpdate; secret ones run on
-    -- SetTimerDuration and skip this entirely.
-    cb:SetScript("OnUpdate", function(self)
-        if not self.casting and not self.channeling then return end
-        if not self.startTime or not self.duration then return end
-        local now = GetTime()
-        if self.casting then
-            local p = (now - self.startTime) / self.duration
-            if p >= 1 then self.casting = false; self:Hide() else self.bar:SetValue(p) end
-        else
-            local p = (self.endTime - now) / self.duration
-            if p <= 0 then self.channeling = false; self:Hide() else self.bar:SetValue(p) end
+-- Blizzard builds the member frames (and their trays) lazily: keep trying while
+-- we are in the arena, stop the moment we leave.
+function AF:EnsureTrayTicker()
+    if self.trayTicker then return end
+    self.trayTicker = C_Timer.NewTicker(2, function()
+        if not AF.active or not Kit.InArena() then
+            AF:StopTrayTicker()
+            return
         end
+        for i = 1, MAX do
+            local f = AF.frames[i]
+            if f then AF:AttachDRTray(f) end
+        end
+        AF:ApplyBlizzard()
     end)
-
-    cb:Hide()
-    f.castbar = cb
-    return cb
 end
 
-function ArenaFrames:UpdateCast(i)
-    local f = self.frames[i]
-    if not f or not f.castbar then return end
-    local cb = f.castbar
-    if self:GetSetting("showCastbar") == false then cb:Hide() return end
-    local unit = f.unit
-
-    local name, _, texture, startTime, endTime, _, _, notInterruptible = UnitCastingInfo(unit)
-    local channeling = false
-    if not name then
-        name, _, texture, startTime, endTime, _, notInterruptible = UnitChannelInfo(unit)
-        channeling = true
+function AF:StopTrayTicker()
+    if self.trayTicker then
+        self.trayTicker:Cancel()
+        self.trayTicker = nil
     end
-    if not name then
-        cb.casting, cb.channeling = false, false
-        cb:Hide()
-        return
-    end
-
-    cb.icon:SetTexture(texture)
-    cb.spellText:SetText(name)
-
-    if Util.IsSecret(startTime) or Util.IsSecret(endTime) then
-        cb.startTime, cb.endTime, cb.duration = nil, nil, nil
-        local dur = channeling and (UnitChannelDuration and UnitChannelDuration(unit))
-                              or (UnitCastingDuration and UnitCastingDuration(unit))
-        if dur and cb.bar.SetTimerDuration then
-            pcall(cb.bar.SetTimerDuration, cb.bar, dur, 1, channeling and 1 or 0)
-        end
-    else
-        cb.startTime = startTime / 1000
-        cb.endTime = endTime / 1000
-        cb.duration = cb.endTime - cb.startTime
-    end
-    cb.casting = not channeling
-    cb.channeling = channeling
-
-    local locked = (not Util.IsSecret(notInterruptible)) and notInterruptible
-    if locked then
-        cb.bar:SetStatusBarColor(0.45, 0.45, 0.50)
-    elseif channeling then
-        cb.bar:SetStatusBarColor(0.1, 0.75, 1)
-    else
-        cb.bar:SetStatusBarColor(1, 0.62, 0.05)
-    end
-    cb:Show()
 end
 
--- ---- Frame creation -----------------------------------------------------------
-function ArenaFrames:GetContainer()
+function AF:SyncDR()
+    Kit.RequestDR("ArenaFrames", self.active and self:GetSetting("showDR") ~= false)
+end
+
+-- ============================================================================
+-- Container + frames
+-- ============================================================================
+function AF:GetContainer()
     if self.container then return self.container end
 
     local c = CreateFrame("Frame", "JugoUI_ArenaFrames", UIParent)
-    local w = self:GetSetting("width")
-    c:SetSize(w, 3 * (self:GetSetting("height") + self:GetSetting("spacing")))
+    c:SetSize(self:GetSetting("width"), MAX * (self:GetSetting("height") + self:GetSetting("spacing")))
     c:SetFrameStrata("MEDIUM")
     c:SetMovable(true)
     c:SetClampedToScreen(true)
 
-    local pos = JugoUI.db and JugoUI.db.profile.arenaframes and JugoUI.db.profile.arenaframes.position
+    local pos = self.db and self.db.profile.arenaframes and self.db.profile.arenaframes.position
     if pos then
         c:SetPoint(pos[1], UIParent, pos[2], pos[3], pos[4])
     else
         c:SetPoint("RIGHT", UIParent, "RIGHT", -120, 80)
     end
 
-    -- Drag overlay (unlock mode)
+    -- drag overlay (test mode)
     local overlay = CreateFrame("Frame", nil, c, "BackdropTemplate")
     overlay:SetAllPoints()
     overlay:SetFrameLevel(c:GetFrameLevel() + 50)
-    overlay:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1 })
+    overlay:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
     overlay:SetBackdropColor(0, 0.5, 0.25, 0.30)
     overlay:SetBackdropBorderColor(0, 0.9, 0.5, 0.9)
-    local ot = overlay:CreateFontString(nil, "OVERLAY")
-    ot:SetFont("Fonts\\FRIZQT__.TTF", 11, "OUTLINE")
-    ot:SetPoint("CENTER")
-    ot:SetText("Arena Frames\n(ziehen zum Verschieben)")
+    local label = overlay:CreateFontString(nil, "OVERLAY")
+    label:SetFont(FONT, 11, "OUTLINE")
+    label:SetPoint("CENTER")
+    label:SetText("Arena Frames\n(ziehen zum Verschieben)")
     overlay:EnableMouse(true)
     overlay:RegisterForDrag("LeftButton")
     overlay:SetScript("OnDragStart", function()
-        if ArenaFrames.unlocked and not InCombatLockdown() then c:StartMoving() end
+        if AF.unlocked and not InCombatLockdown() then c:StartMoving() end
     end)
     overlay:SetScript("OnDragStop", function()
         c:StopMovingOrSizing()
         local point, _, relPoint, x, y = c:GetPoint()
-        if JugoUI.db and JugoUI.db.profile then
-            JugoUI.db.profile.arenaframes = JugoUI.db.profile.arenaframes or {}
-            JugoUI.db.profile.arenaframes.position = { point, relPoint, x, y }
-        end
+        AF:SetSetting("position", { point, relPoint, x, y })
     end)
     overlay:Hide()
     c.overlay = overlay
@@ -358,34 +293,93 @@ function ArenaFrames:GetContainer()
     return c
 end
 
-function ArenaFrames:CreateArenaFrame(i)
-    if self.frames[i] then return self.frames[i] end
+-- A cooldown icon (trinket / racial / dispel)
+local function MakeIcon(parent, size, border)
+    local slot = Kit.CreateIconSlot(parent, nil, size, border)
+    slot:Show()
+    return slot
+end
 
+function AF:BuildCastbar(f)
+    local cb = CreateFrame("Frame", nil, f, "BackdropTemplate")
+    cb:SetPoint("TOPLEFT", f, "BOTTOMLEFT", 0, -2)
+    cb:SetPoint("TOPRIGHT", f, "BOTTOMRIGHT", 0, -2)
+    cb:SetHeight(CAST_HEIGHT)
+    cb:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
+    cb:SetBackdropColor(0.04, 0.045, 0.055, 0.97)
+    cb:SetBackdropBorderColor(0, 0, 0, 0.9)
+
+    local icon = cb:CreateTexture(nil, "ARTWORK")
+    icon:SetPoint("TOPLEFT", 1, -1)
+    icon:SetPoint("BOTTOMLEFT", 1, 1)
+    icon:SetWidth(CAST_HEIGHT - 2)
+    icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    cb.icon = icon
+
+    local bar = CreateFrame("StatusBar", nil, cb)
+    bar:SetPoint("TOPLEFT", icon, "TOPRIGHT", 1, 0)
+    bar:SetPoint("BOTTOMRIGHT", -1, 1)
+    bar:SetStatusBarTexture(JugoUI.Media.textures.hqHealthBar or WHITE)
+    bar:SetStatusBarColor(1, 0.62, 0.05)
+    bar:SetMinMaxValues(0, 1)
+    bar:SetValue(0)
+    cb.bar = bar
+
+    local barBg = bar:CreateTexture(nil, "BACKGROUND")
+    barBg:SetAllPoints()
+    barBg:SetTexture(WHITE)
+    barBg:SetVertexColor(0.08, 0.08, 0.10, 1)
+
+    -- grey tint over casts that cannot be kicked; follows the secret boolean
+    local lock = bar:CreateTexture(nil, "OVERLAY", nil, 1)
+    lock:SetAllPoints(bar:GetStatusBarTexture())
+    lock:SetColorTexture(0.45, 0.45, 0.50, 0.85)
+    lock:SetAlpha(0)
+    cb.lock = lock
+
+    local spell = bar:CreateFontString(nil, "OVERLAY")
+    spell:SetFont(FONT, 9, "OUTLINE")
+    spell:SetPoint("LEFT", 3, 0)
+    spell:SetPoint("RIGHT", -3, 0)
+    spell:SetJustifyH("LEFT")
+    spell:SetWordWrap(false)
+    spell:SetTextColor(1, 1, 1)
+    cb.spellText = spell
+
+    -- Clients without cast duration objects (classic): tick plain times by hand.
+    cb:SetScript("OnUpdate", function(self)
+        if not self.manual then return end
+        local now = GetTime()
+        local p
+        if self.channel then p = (self.finish - now) / self.span else p = (now - self.start) / self.span end
+        if (self.channel and p <= 0) or (not self.channel and p >= 1) then
+            self.manual = false
+            self:Hide()
+        else
+            self.bar:SetValue(p)
+        end
+    end)
+
+    cb:Hide()
+    return cb
+end
+
+function AF:BuildFrame(i)
     local c = self:GetContainer()
     local unit = "arena" .. i
-    local w = self:GetSetting("width")
-    local h = self:GetSetting("height")
-    local spacing = self:GetSetting("spacing")
     local tr, tg, tb = Util.GetThemeColor()
 
     -- Secure button: left click targets, right click focuses (works in combat)
     local f = CreateFrame("Button", "JugoUI_ArenaFrame" .. i, c, "SecureUnitButtonTemplate,BackdropTemplate")
-    f:SetSize(w, h)
-    f:SetPoint("TOPLEFT", 0, -(i - 1) * (h + spacing))
     f:SetAttribute("unit", unit)
     f:SetAttribute("type1", "target")
     f:SetAttribute("type2", "focus")
     f:RegisterForClicks("AnyUp")
-    f.unit = unit
-    f.id = i
+    f.unit, f.id = unit, i
 
-    -- Signature look: shadow, glossy panel, black 1px border, accent top line
+    -- signature look: shadow, glossy panel, black 1px border, accent top line
     Util.CreateShadow(f, 4)
-    f:SetBackdrop({
-        bgFile = JugoUI.Media.textures.hqPanelBG or "Interface\\Buttons\\WHITE8X8",
-        edgeFile = "Interface\\Buttons\\WHITE8X8",
-        edgeSize = 1,
-    })
+    f:SetBackdrop({ bgFile = JugoUI.Media.textures.hqPanelBG or WHITE, edgeFile = WHITE, edgeSize = 1 })
     f:SetBackdropColor(0.05, 0.055, 0.065, 0.97)
     f:SetBackdropBorderColor(0, 0, 0, 0.9)
 
@@ -393,35 +387,34 @@ function ArenaFrames:CreateArenaFrame(i)
     accent:SetPoint("TOPLEFT", 1, -1)
     accent:SetPoint("TOPRIGHT", -1, -1)
     accent:SetHeight(2)
-    accent:SetTexture("Interface\\Buttons\\WHITE8X8")
-    JugoUI.Util.SetGradient(accent, "HORIZONTAL", tr, tg, tb, 1, tr, tg, tb, 0.10)
+    accent:SetTexture(WHITE)
+    Util.SetGradient(accent, "HORIZONTAL", tr, tg, tb, 1, tr, tg, tb, 0.10)
     f.accent = accent
 
-    -- Spec icon, left, full height
+    -- spec icon, left, full height
     local specBg = f:CreateTexture(nil, "BORDER")
     specBg:SetPoint("TOPLEFT", 1, -3)
-    specBg:SetSize(h - 4, h - 4)
     specBg:SetColorTexture(0.03, 0.03, 0.05, 1)
+    f.specBg = specBg
 
     local spec = f:CreateTexture(nil, "ARTWORK")
     spec:SetPoint("TOPLEFT", 2, -4)
-    spec:SetSize(h - 6, h - 6)
     spec:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-    spec:SetTexture(134400) -- ? mark until spec known
+    spec:SetTexture(QUESTION_ICON)                 -- until the spec is known
     f.specIcon = spec
 
-    local specDivider = f:CreateTexture(nil, "ARTWORK", nil, 4)
-    specDivider:SetPoint("TOPLEFT", specBg, "TOPRIGHT", 0, 0)
-    specDivider:SetPoint("BOTTOMLEFT", specBg, "BOTTOMRIGHT", 0, 0)
-    specDivider:SetWidth(2)
-    specDivider:SetColorTexture(tr, tg, tb, 0.9)
-    f.specDivider = specDivider
+    local divider = f:CreateTexture(nil, "ARTWORK", nil, 4)
+    divider:SetPoint("TOPLEFT", specBg, "TOPRIGHT", 0, 0)
+    divider:SetPoint("BOTTOMLEFT", specBg, "BOTTOMRIGHT", 0, 0)
+    divider:SetWidth(2)
+    divider:SetColorTexture(tr, tg, tb, 0.9)
+    f.specDivider = divider
 
-    -- Health bar (class colored; secrets go straight into SetValue)
+    -- health bar (class coloured; secrets go straight into SetValue)
     local hp = CreateFrame("StatusBar", nil, f)
     hp:SetPoint("TOPLEFT", specBg, "TOPRIGHT", 3, 0)
     hp:SetPoint("BOTTOMRIGHT", -2, 8)
-    hp:SetStatusBarTexture(JugoUI.Media.textures.hqHealthBar or "Interface\\Buttons\\WHITE8X8")
+    hp:SetStatusBarTexture(JugoUI.Media.textures.hqHealthBar or WHITE)
     hp:SetStatusBarColor(0.7, 0.7, 0.7)
     hp:SetMinMaxValues(0, 1)
     hp:SetValue(0)
@@ -429,17 +422,15 @@ function ArenaFrames:CreateArenaFrame(i)
 
     local hpBg = hp:CreateTexture(nil, "BACKGROUND")
     hpBg:SetAllPoints()
-    hpBg:SetTexture("Interface\\Buttons\\WHITE8X8")
+    hpBg:SetTexture(WHITE)
     hpBg:SetVertexColor(0.08, 0.08, 0.10, 1)
 
     local hpGrad = hp:CreateTexture(nil, "ARTWORK", nil, 1)
     hpGrad:SetAllPoints()
-    hpGrad:SetTexture("Interface\\Buttons\\WHITE8X8")
-    JugoUI.Util.SetGradient(hpGrad, "VERTICAL", 1, 1, 1, 0.10, 0, 0, 0, 0.35)
+    hpGrad:SetTexture(WHITE)
+    Util.SetGradient(hpGrad, "VERTICAL", 1, 1, 1, 0.10, 0, 0, 0, 0.35)
 
-    -- Absorb overlay: translucent shield-fill statusbar over the health bar.
-    -- UnitGetTotalAbsorbs is secret in PvP, but SetValue accepts secrets, so
-    -- the bar length still scales with the real shield amount.
+    -- absorb overlay: the shield amount is secret in PvP, but SetValue takes secrets
     local ab = CreateFrame("StatusBar", nil, f)
     ab:SetAllPoints(hp)
     ab:SetFrameLevel(hp:GetFrameLevel() + 1)
@@ -450,75 +441,66 @@ function ArenaFrames:CreateArenaFrame(i)
     ab:EnableMouse(false)
     f.absorbBar = ab
 
-    -- Power bar (thin, bottom)
+    -- power bar (thin, bottom)
     local pp = CreateFrame("StatusBar", nil, f)
     pp:SetPoint("TOPLEFT", hp, "BOTTOMLEFT", 0, -1)
     pp:SetPoint("BOTTOMRIGHT", -2, 2)
-    pp:SetStatusBarTexture("Interface\\Buttons\\WHITE8X8")
+    pp:SetStatusBarTexture(WHITE)
     pp:SetStatusBarColor(0.25, 0.45, 0.95)
     pp:SetMinMaxValues(0, 1)
     pp:SetValue(0)
     f.pp = pp
-
     local ppBg = pp:CreateTexture(nil, "BACKGROUND")
     ppBg:SetAllPoints()
-    ppBg:SetTexture("Interface\\Buttons\\WHITE8X8")
+    ppBg:SetTexture(WHITE)
     ppBg:SetVertexColor(0.06, 0.06, 0.08, 1)
 
-    -- Name (spec name -- enemy names are hidden/secret in Midnight arenas)
+    -- spec name (enemy names are hidden / secret in Midnight arenas) and health percent
     local name = hp:CreateFontString(nil, "OVERLAY")
-    name:SetFont(Util.NAME_FONT, math.max(9, math.floor(h * 0.26)), "OUTLINE")
     name:SetPoint("LEFT", 5, 0)
     name:SetJustifyH("LEFT")
     name:SetWordWrap(false)
     name:SetTextColor(1, 1, 1)
     f.nameText = name
 
-    -- Health percent (right)
     local hpText = hp:CreateFontString(nil, "OVERLAY")
-    hpText:SetFont("Fonts\\FRIZQT__.TTF", math.max(9, math.floor(h * 0.26)), "OUTLINE")
     hpText:SetPoint("RIGHT", -4, 0)
     hpText:SetTextColor(1, 1, 1)
     f.hpText = hpText
     name:SetPoint("RIGHT", hpText, "LEFT", -4, 0)
 
-    -- Arena number badge hanging off the left edge
+    -- arena number, hanging off the left edge
     local num = f:CreateFontString(nil, "OVERLAY")
-    num:SetFont("Fonts\\FRIZQT__.TTF", 12, "OUTLINE")
+    num:SetFont(FONT, 12, "OUTLINE")
     num:SetPoint("RIGHT", f, "LEFT", -4, 0)
     num:SetText(tostring(i))
     num:SetTextColor(tr, tg, tb)
 
-    -- Target highlight border
-    local targetGlow = f:CreateTexture(nil, "OVERLAY", nil, 6)
-    targetGlow:SetPoint("TOPLEFT", -2, 2)
-    targetGlow:SetPoint("BOTTOMRIGHT", 2, -2)
-    targetGlow:SetTexture(JugoUI.Media.textures.hqGlow or JugoUI.Media.textures.glow or "Interface\\Buttons\\WHITE8X8")
-    targetGlow:SetBlendMode("ADD")
-    targetGlow:SetVertexColor(1, 1, 1, 0)
-    f.targetGlow = targetGlow
+    -- target highlight
+    local glow = f:CreateTexture(nil, "OVERLAY", nil, 6)
+    glow:SetPoint("TOPLEFT", -2, 2)
+    glow:SetPoint("BOTTOMRIGHT", 2, -2)
+    glow:SetTexture(JugoUI.Media.textures.hqGlow or JugoUI.Media.textures.glow or WHITE)
+    glow:SetBlendMode("ADD")
+    glow:SetVertexColor(1, 1, 1, 0)
+    f.targetGlow = glow
 
-    -- Target-of-Target: who is this enemy attacking? Class icon left of the
-    -- frame; red pulsing border when it's YOU, green cross when your healer.
+    -- target of target: whom is this enemy attacking? class icon left of the
+    -- frame; red pulsing border when it is YOU, green cross when it is your healer
     local tot = CreateFrame("Frame", nil, f, "BackdropTemplate")
     tot:SetSize(20, 20)
     tot:SetPoint("RIGHT", f, "LEFT", -16, 0)
-    tot:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 2 })
+    tot:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 2 })
     tot:SetBackdropColor(0.03, 0.03, 0.05, 0.95)
     tot:SetBackdropBorderColor(0, 0, 0, 0.9)
-
-    local totIcon = tot:CreateTexture(nil, "ARTWORK")
-    totIcon:SetPoint("TOPLEFT", 2, -2)
-    totIcon:SetPoint("BOTTOMRIGHT", -2, 2)
-    tot.icon = totIcon
-
-    local totHealer = tot:CreateTexture(nil, "OVERLAY")
-    totHealer:SetSize(10, 10)
-    totHealer:SetPoint("TOPRIGHT", 4, 4)
-    totHealer:SetAtlas("roleicon-tiny-healer")
-    totHealer:Hide()
-    tot.healerMark = totHealer
-
+    tot.icon = tot:CreateTexture(nil, "ARTWORK")
+    tot.icon:SetPoint("TOPLEFT", 2, -2)
+    tot.icon:SetPoint("BOTTOMRIGHT", -2, 2)
+    tot.healerMark = tot:CreateTexture(nil, "OVERLAY")
+    tot.healerMark:SetSize(10, 10)
+    tot.healerMark:SetPoint("TOPRIGHT", 4, 4)
+    tot.healerMark:SetAtlas("roleicon-tiny-healer")
+    tot.healerMark:Hide()
     local totAg = tot:CreateAnimationGroup()
     totAg:SetLooping("BOUNCE")
     local totAnim = totAg:CreateAnimation("Alpha")
@@ -526,160 +508,146 @@ function ArenaFrames:CreateArenaFrame(i)
     totAnim:SetToAlpha(0.45)
     totAnim:SetDuration(0.4)
     tot.pulse = totAg
-
     tot:Hide()
     f.tot = tot
 
-    -- Stealth eye (opponent left visibility)
+    -- stealth label (opponent left visibility)
     local stealth = f:CreateFontString(nil, "OVERLAY")
-    stealth:SetFont("Fonts\\FRIZQT__.TTF", math.max(10, math.floor(h * 0.3)), "OUTLINE")
     stealth:SetPoint("CENTER", hp, "CENTER", 0, 0)
     stealth:SetText("|cffaaaaffStealth|r")
     stealth:Hide()
     f.stealthText = stealth
 
-    -- Trinket, right of the frame
-    local tSize = self:GetSetting("trinketSize")
-    local trinket = CreateFrame("Frame", nil, f, "BackdropTemplate")
-    trinket:SetSize(tSize, tSize)
-    trinket:SetPoint("LEFT", f, "RIGHT", 6, 0)
-    trinket:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1 })
-    trinket:SetBackdropColor(0.03, 0.03, 0.05, 0.95)
-    trinket:SetBackdropBorderColor(tr, tg, tb, 0.9)
+    -- trinket, right of the frame; racial and dispel side by side after it
+    f.trinket = MakeIcon(f, 30, { tr, tg, tb, 0.9 })
+    f.trinket:SetPoint("LEFT", f, "RIGHT", 6, 0)
+    f.trinket.icon:SetTexture(GENERIC_TRINKET_ICON)
 
-    local tIcon = trinket:CreateTexture(nil, "ARTWORK")
-    tIcon:SetPoint("TOPLEFT", 1, -1)
-    tIcon:SetPoint("BOTTOMRIGHT", -1, 1)
-    tIcon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-    tIcon:SetTexture(GENERIC_TRINKET_ICON)
-    trinket.icon = tIcon
+    f.racial = MakeIcon(f, 30, { 0.65, 0.55, 0.25, 0.9 })
+    f.racial:SetPoint("LEFT", f.trinket, "RIGHT", 4, 0)
+    f.racial.icon:SetTexture(QUESTION_ICON)
 
-    local tCd = CreateFrame("Cooldown", nil, trinket, "CooldownFrameTemplate")
-    tCd:SetAllPoints(tIcon)
-    tCd:SetDrawEdge(false)
-    if tCd.SetHideCountdownNumbers then tCd:SetHideCountdownNumbers(false) end
-    Util.StyleCooldownText(tCd, tSize)
-    trinket.cd = tCd
-    f.trinket = trinket
+    f.dispel = MakeIcon(f, 30, { 0.20, 0.75, 0.70, 0.9 })
+    f.dispel:SetPoint("LEFT", f.racial, "RIGHT", 4, 0)
+    f.dispel.icon:SetTexture(QUESTION_ICON)
+    f.dispel:Hide()                      -- shown once the class is known to have a dispel
 
-    -- Racial, right of the trinket (side-by-side)
-    local rSize = math.floor(tSize * 0.85)
-    local racial = CreateFrame("Frame", nil, f, "BackdropTemplate")
-    racial:SetSize(rSize, rSize)
-    racial:SetPoint("LEFT", trinket, "RIGHT", 4, 0)
-    racial:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1 })
-    racial:SetBackdropColor(0.03, 0.03, 0.05, 0.95)
-    racial:SetBackdropBorderColor(0.65, 0.55, 0.25, 0.9)
+    f.castbar = self:BuildCastbar(f)
 
-    local rIcon = racial:CreateTexture(nil, "ARTWORK")
-    rIcon:SetPoint("TOPLEFT", 1, -1)
-    rIcon:SetPoint("BOTTOMRIGHT", -1, 1)
-    rIcon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-    rIcon:SetTexture(QUESTION_ICON)
-    racial.icon = rIcon
+    -- this frame's own unit events
+    f.events = CreateFrame("Frame")
+    f.events:SetScript("OnEvent", function(_, event, _, _, spellID)
+        if not AF.active then return end
+        local kind = UNIT_EVENTS[event]
+        if kind == "health" then
+            AF:UpdateHealth(i)
+            if event == "UNIT_MAXHEALTH" then AF:UpdateAbsorb(i) end
+        elseif kind == "power" then AF:UpdatePower(i)
+        elseif kind == "absorb" then AF:UpdateAbsorb(i)
+        elseif kind == "tot" then AF:UpdateToT(i)
+        elseif kind == "cast" then AF:UpdateCast(i)
+        elseif kind == "succeeded" then
+            local id = Util.Plain(spellID)
+            if id then AF:OnArenaSpellSucceeded(i, id) end
+        end
+    end)
 
-    local rCd = CreateFrame("Cooldown", nil, racial, "CooldownFrameTemplate")
-    rCd:SetAllPoints(rIcon)
-    rCd:SetDrawEdge(false)
-    if rCd.SetHideCountdownNumbers then rCd:SetHideCountdownNumbers(false) end
-    Util.StyleCooldownText(rCd, rSize)
-    racial.cd = rCd
-    f.racial = racial
-
-    -- Dispel CD, right of the racial (teal border) -- enemy healer's dispel
-    local dispel = CreateFrame("Frame", nil, f, "BackdropTemplate")
-    dispel:SetSize(rSize, rSize)
-    dispel:SetPoint("LEFT", racial, "RIGHT", 4, 0)
-    dispel:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1 })
-    dispel:SetBackdropColor(0.03, 0.03, 0.05, 0.95)
-    dispel:SetBackdropBorderColor(0.20, 0.75, 0.70, 0.9)
-
-    local dIcon = dispel:CreateTexture(nil, "ARTWORK")
-    dIcon:SetPoint("TOPLEFT", 1, -1)
-    dIcon:SetPoint("BOTTOMRIGHT", -1, 1)
-    dIcon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-    dIcon:SetTexture(QUESTION_ICON)
-    dispel.icon = dIcon
-
-    local dCd = CreateFrame("Cooldown", nil, dispel, "CooldownFrameTemplate")
-    dCd:SetAllPoints(dIcon)
-    dCd:SetDrawEdge(false)
-    if dCd.SetHideCountdownNumbers then dCd:SetHideCountdownNumbers(false) end
-    Util.StyleCooldownText(dCd, rSize)
-    dispel.cd = dCd
-    dispel:Hide() -- shown once the class is known to have a dispel
-    f.dispel = dispel
-
-    -- Mini castbar first (the DR tray anchors below it)
-    self:AttachCastbar(f, unit)
-
-    -- Native DR tray under the frame
-    if self:GetSetting("showDR") ~= false then
-        self:AttachDRTray(f, unit)
-    end
-
-    -- C-side visibility: RegisterUnitWatch calls SetAttribute internally, which
-    -- is BLOCKED in combat -> only arm it out of combat; if we're in combat now,
-    -- SetWatched re-arms it on the next PLAYER_REGEN_ENABLED.
-    if not InCombatLockdown() then
-        RegisterUnitWatch(f)
-        f.watched = true
-    else
-        f.watched = false
-        f._needsWatch = true
-    end
-
+    self:LayoutFrame(f)
     f:Hide()
-    self.frames[i] = f
     return f
 end
 
--- Toggle between unit-watch (live) and manual control (prep room / test mode)
-function ArenaFrames:SetWatched(f, watched)
-    if InCombatLockdown() then return end
-    if watched and not f.watched then
-        RegisterUnitWatch(f)
-        f.watched = true
-    elseif not watched and f.watched then
-        UnregisterUnitWatch(f)
-        f.watched = false
-    end
+-- The one place that sizes and places a frame and its parts.
+function AF:LayoutFrame(f)
+    local w, h = self:GetSetting("width"), self:GetSetting("height")
+    local spacing, tSize = self:GetSetting("spacing"), self:GetSetting("trinketSize")
+    local rSize = math.floor(tSize * 0.85)
+    local fontSize = math.max(9, math.floor(h * 0.26))
+
+    f:SetSize(w, h)
+    f:ClearAllPoints()
+    f:SetPoint("TOPLEFT", self.container, "TOPLEFT", 0, -(f.id - 1) * (h + spacing))
+    f.specBg:SetSize(h - 4, h - 4)
+    f.specIcon:SetSize(h - 6, h - 6)
+    f.nameText:SetFont(Util.NAME_FONT, fontSize, "OUTLINE")
+    f.hpText:SetFont(FONT, fontSize, "OUTLINE")
+    f.stealthText:SetFont(FONT, math.max(10, math.floor(h * 0.3)), "OUTLINE")
+
+    Kit.SetIconSlotSize(f.trinket, tSize)
+    Kit.SetIconSlotSize(f.racial, rSize)
+    Kit.SetIconSlotSize(f.dispel, rSize)
 end
 
--- ---- Updates -------------------------------------------------------------------
-function ArenaFrames:UpdateSpec(i)
+function AF:LayoutAll()
+    if not self.built then return end
+    self.container:SetSize(self:GetSetting("width"),
+        MAX * (self:GetSetting("height") + self:GetSetting("spacing")))
+    for i = 1, MAX do self:LayoutFrame(self.frames[i]) end
+end
+
+-- ============================================================================
+-- Live state: unit watch / visibility of the secure frames
+-- ============================================================================
+-- Out of combat only. RegisterUnitWatch makes the frame follow its unit.
+function AF:SetWatched(f, watched)
+    if (f.watched or false) == watched then return end
+    if watched then RegisterUnitWatch(f) else UnregisterUnitWatch(f) end
+    f.watched = watched
+end
+
+function AF:ApplyLive()
+    if not self.built then return end
+    for i = 1, MAX do
+        local f = self.frames[i]
+        if self.active then
+            f:SetAlpha(f.stealth and 0.55 or 1)
+            if self.unlocked or f.prep then
+                self:SetWatched(f, false)
+                f:Show()
+            else
+                self:SetWatched(f, true)
+            end
+        else
+            self:SetWatched(f, false)
+            f:Hide()
+            f:SetAlpha(1)
+        end
+    end
+    self.container.overlay:SetShown(self.active and self.unlocked)
+end
+
+function AF:Reconcile()
+    Util.AfterCombat("ArenaFrames.live", function() AF:ApplyLive() end)
+end
+
+-- ============================================================================
+-- updates
+-- ============================================================================
+function AF:UpdateSpec(i)
     local f = self.frames[i]
     if not f then return end
-    local specID = GetArenaOpponentSpec and GetArenaOpponentSpec(i)
-    specID = Util.Plain(specID)
-    if specID and specID > 0 and GetSpecializationInfoByID then
-        local _, specName, _, icon, _, classFile = GetSpecializationInfoByID(specID)
-        if icon then f.specIcon:SetTexture(icon) end
-        if self:GetSetting("showName") ~= false and specName then
-            f.nameText:SetText(specName)
-        end
-        local cc = classFile and RAID_CLASS_COLORS and JugoUI.Util.ClassColorTable(classFile)
-        if cc then
-            f.hp:SetStatusBarColor(cc.r, cc.g, cc.b)
-            JugoUI.Util.SetGradient(f.accent, "HORIZONTAL", cc.r, cc.g, cc.b, 1, cc.r, cc.g, cc.b, 0.10)
-            f.specDivider:SetColorTexture(cc.r, cc.g, cc.b, 0.9)
-        end
-        f.specKnown = true
+    local specID = Util.Plain(GetArenaOpponentSpec and GetArenaOpponentSpec(i))
+    if not (specID and specID > 0 and GetSpecializationInfoByID) then return end
 
-        -- Expected dispel for this class/spec (icon pre-filled, CD on cast)
-        local _, _, _, _, role = GetSpecializationInfoByID(specID)
-        self:UpdateDispelIcon(f, classFile, role)
+    local _, specName, _, icon, role, classFile = GetSpecializationInfoByID(specID)
+    if icon then f.specIcon:SetTexture(icon) end
+    if self:GetSetting("showName") ~= false and specName then f.nameText:SetText(specName) end
+    local cc = classFile and Util.ClassColorTable(classFile)
+    if cc then
+        f.hp:SetStatusBarColor(cc.r, cc.g, cc.b)
+        Util.SetGradient(f.accent, "HORIZONTAL", cc.r, cc.g, cc.b, 1, cc.r, cc.g, cc.b, 0.10)
+        f.specDivider:SetColorTexture(cc.r, cc.g, cc.b, 0.9)
     end
+    self:UpdateDispelIcon(f, classFile, role)       -- expected dispel: icon now, cooldown on cast
 end
 
-function ArenaFrames:UpdateDispelIcon(f, classFile, role)
-    if not f.dispel then return end
+function AF:UpdateDispelIcon(f, classFile, role)
     if self:GetSetting("showDispel") == false then
         f.dispel:Hide()
         return
     end
-    local cf = JugoUI.Util.Plain(classFile)  -- 12.1: secret token cannot index a table
-    local entry = cf and CLASS_DISPEL[cf]
+    local class = Util.Plain(classFile)             -- 12.1: a secret token cannot index a table
+    local entry = class and CLASS_DISPEL[class]
     if not entry then
         f.dispel:Hide()
         return
@@ -693,27 +661,23 @@ function ArenaFrames:UpdateDispelIcon(f, classFile, role)
     f.dispel:Show()
 end
 
-function ArenaFrames:UpdateAbsorb(i)
+function AF:UpdateAbsorb(i)
     local f = self.frames[i]
-    if not f or not f.absorbBar then return end
-    if self:GetSetting("showAbsorbs") == false or not UnitExists(f.unit) then
+    if not f then return end
+    if self:GetSetting("showAbsorbs") == false or not UnitExists(f.unit) or not UnitGetTotalAbsorbs then
         f.absorbBar:SetValue(0)
         return
     end
-    if UnitGetTotalAbsorbs then
-        Util.SetBarValue(f.absorbBar, UnitGetTotalAbsorbs(f.unit), UnitHealthMax(f.unit))
-    end
+    Util.SetBarValue(f.absorbBar, UnitGetTotalAbsorbs(f.unit), UnitHealthMax(f.unit))
 end
 
-function ArenaFrames:UpdateHealth(i)
+function AF:UpdateHealth(i)
     local f = self.frames[i]
-    if not f then return end
+    if not f or not UnitExists(f.unit) then return end
     local unit = f.unit
-    if not UnitExists(unit) then return end
     Util.SetBarValue(f.hp, UnitHealth(unit), UnitHealthMax(unit))
     f.hpText:SetText(Util.HealthPercentText(unit) or "")
-    local dead = Util.Plain(UnitIsDeadOrGhost(unit))
-    if dead then
+    if Util.Plain(UnitIsDeadOrGhost(unit)) then
         f.hp:SetValue(0)
         f.hpText:SetText("TOT")
         f.specIcon:SetDesaturated(true)
@@ -722,7 +686,7 @@ function ArenaFrames:UpdateHealth(i)
     end
 end
 
-function ArenaFrames:UpdatePower(i)
+function AF:UpdatePower(i)
     local f = self.frames[i]
     if not f or not UnitExists(f.unit) then return end
     Util.SetBarValue(f.pp, UnitPower(f.unit), UnitPowerMax(f.unit))
@@ -730,16 +694,16 @@ function ArenaFrames:UpdatePower(i)
     if r then f.pp:SetStatusBarColor(r, g, b) end
 end
 
-function ArenaFrames:UpdateTrinket(i)
+function AF:UpdateTrinket(i)
     local f = self.frames[i]
     if not f then return end
     local trinket = f.trinket
-    if self:GetSetting("showTrinket") == false then
+    if not self.active or self:GetSetting("showTrinket") == false then
         trinket:Hide()
         return
     end
     trinket:Show()
-    -- Reuse the Trinkets module's icon cache (filled by ARENA_CROWD_CONTROL_SPELL_UPDATE)
+    -- the Trinkets module's icon cache is filled by ARENA_CROWD_CONTROL_SPELL_UPDATE
     local cache = JugoUI.Trinkets and JugoUI.Trinkets.arenaIcons
     trinket.icon:SetTexture((cache and cache[i]) or GENERIC_TRINKET_ICON)
     if C_PvP and C_PvP.GetArenaCrowdControlDuration and trinket.cd.SetCooldownFromDurationObject then
@@ -752,19 +716,18 @@ function ArenaFrames:UpdateTrinket(i)
     end
 end
 
--- Racial icon from the unit's race; the cooldown starts when we see the cast.
-function ArenaFrames:UpdateRacial(i)
+-- Racial icon from the unit's race; the cooldown starts when its cast is seen.
+function AF:UpdateRacial(i)
     local f = self.frames[i]
-    if not f or not f.racial then return end
+    if not f then return end
     if self:GetSetting("showRacial") == false then
         f.racial:Hide()
         return
     end
     f.racial:Show()
-    local unit = f.unit
-    if UnitExists(unit) then
-        local raceToken = Util.Plain(select(2, UnitRace(unit)))
-        local spellID = raceToken and RACE_TO_SPELL[raceToken]
+    if UnitExists(f.unit) then
+        local token = Util.Plain(select(2, UnitRace(f.unit)))
+        local spellID = token and RACE_TO_SPELL[token]
         if spellID and spellID ~= f.racial.spellID then
             f.racial.spellID = spellID
             local tex = C_Spell and C_Spell.GetSpellTexture and C_Spell.GetSpellTexture(spellID)
@@ -773,36 +736,33 @@ function ArenaFrames:UpdateRacial(i)
     end
 end
 
--- A successful cast from arenaN: start racial CD / apply shared trinket<->racial CD.
--- spellID is secret in restricted instances -- then we simply can't match (same
--- limitation for every addon).
-function ArenaFrames:OnArenaSpellSucceeded(i, spellID)
+-- A successful cast from arenaN: start the racial / dispel cooldown, link the
+-- shared trinket <-> racial cooldown. In restricted instances the spellID is
+-- secret and nothing matches (the same limit applies to every addon).
+function AF:OnArenaSpellSucceeded(i, spellID)
     local f = self.frames[i]
     if not f then return end
     local now = GetTime()
 
-    local data = RACIAL_SPELLS[spellID]
-    if data and f.racial then
+    local racial = RACIAL_SPELLS[spellID]
+    if racial then
         f.racial.spellID = spellID
         local tex = C_Spell and C_Spell.GetSpellTexture and C_Spell.GetSpellTexture(spellID)
         if tex and not Util.IsSecret(tex) then f.racial.icon:SetTexture(tex) end
-        f.racial.cd:SetCooldown(now, data.duration)
+        f.racial.cd:SetCooldown(now, racial.duration)
         return
     end
 
-    -- Trinket used: racials with a shared CD get locked for their shared time
-    -- (the trinket CD itself comes from the authoritative C_PvP duration object)
-    if TRINKET_SPELLS[spellID] and f.racial and f.racial.spellID then
-        local rData = RACIAL_SPELLS[f.racial.spellID]
-        if rData and rData.shared then
-            f.racial.cd:SetCooldown(now, rData.shared)
-        end
+    -- trinket used: a racial with a shared cooldown is locked for that time (the
+    -- trinket itself comes from the authoritative C_PvP duration object)
+    if TRINKET_SPELLS[spellID] then
+        local own = f.racial.spellID and RACIAL_SPELLS[f.racial.spellID]
+        if own and own.shared then f.racial.cd:SetCooldown(now, own.shared) end
         return
     end
 
-    -- Dispel used: start the dispel cooldown
     local dispelCD = DISPEL_CDS[spellID]
-    if dispelCD and f.dispel and self:GetSetting("showDispel") ~= false then
+    if dispelCD and self:GetSetting("showDispel") ~= false then
         f.dispel.spellID = spellID
         local tex = C_Spell and C_Spell.GetSpellTexture and C_Spell.GetSpellTexture(spellID)
         if tex and not Util.IsSecret(tex) then f.dispel.icon:SetTexture(tex) end
@@ -811,57 +771,104 @@ function ArenaFrames:OnArenaSpellSucceeded(i, spellID)
     end
 end
 
--- Target-of-Target: arenaNtarget tells us who this enemy is attacking.
--- Most unit reads are secret in arena -> everything is Plain-guarded; when the
--- class can't be read we still show the question mark so the slot is visible.
-function ArenaFrames:UpdateToT(i)
+-- arenaNtarget says whom this enemy attacks. Most reads are secret in arena:
+-- everything is Plain-guarded and an unreadable class shows the question mark.
+function AF:UpdateToT(i)
     local f = self.frames[i]
-    if not f or not f.tot then return end
-    if self:GetSetting("showToT") == false then
-        f.tot.pulse:Stop()
-        f.tot:Hide()
-        return
-    end
-    local totUnit = f.unit .. "target"
-    if not UnitExists(f.unit) or not UnitExists(totUnit) then
-        f.tot.pulse:Stop()
-        f.tot:Hide()
+    if not f then return end
+    local tot, totUnit = f.tot, f.unit .. "target"
+    if not self.active or self:GetSetting("showToT") == false
+       or not UnitExists(f.unit) or not UnitExists(totUnit) then
+        tot.pulse:Stop()
+        tot:Hide()
         return
     end
 
-    -- Class icon of the victim
     local classFile = Util.Plain(UnitClassBase and UnitClassBase(totUnit))
         or Util.Plain(select(2, UnitClass(totUnit)))
     local atlas = classFile and GetClassAtlas and GetClassAtlas(classFile)
     if atlas then
-        f.tot.icon:SetAtlas(atlas)
+        tot.icon:SetAtlas(atlas)
     else
-        f.tot.icon:SetTexture(QUESTION_ICON)
-        f.tot.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+        tot.icon:SetTexture(QUESTION_ICON)
+        tot.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
     end
 
-    -- Red alarm border + pulse when YOU are the target
-    local onMe = Util.Plain(UnitIsUnit(totUnit, "player"))
-    if onMe then
-        f.tot:SetBackdropBorderColor(1, 0.15, 0.15, 1)
-        f.tot.pulse:Play()
+    if Util.Plain(UnitIsUnit(totUnit, "player")) then      -- red alarm when it is YOU
+        tot:SetBackdropBorderColor(1, 0.15, 0.15, 1)
+        tot.pulse:Play()
     else
-        f.tot:SetBackdropBorderColor(0, 0, 0, 0.9)
-        f.tot.pulse:Stop()
-        f.tot:SetAlpha(1)
+        tot:SetBackdropBorderColor(0, 0, 0, 0.9)
+        tot.pulse:Stop()
+        tot:SetAlpha(1)
     end
 
-    -- Healer cross when a friendly healer is the target
-    local isFriendlyHealer = Util.Plain(UnitIsFriend("player", totUnit))
+    local healer = Util.Plain(UnitIsFriend("player", totUnit))
         and Util.Plain(UnitGroupRolesAssigned(totUnit)) == "HEALER"
-    f.tot.healerMark:SetShown(isFriendlyHealer and true or false)
-
-    f.tot:Show()
+    tot.healerMark:SetShown(healer and true or false)
+    tot:Show()
 end
 
--- Test-mode DR preview: the native tray only renders in a real arena, so show
--- the 4 PvP DR category icons as placeholders while unlocked.
-function ArenaFrames:ShowTestDR(f, show)
+-- ---- castbar -----------------------------------------------------------------------------------------------------------
+function AF:UpdateCast(i)
+    local f = self.frames[i]
+    if not f then return end
+    local cb = f.castbar
+    if not self.active or self:GetSetting("showCastbar") == false then
+        cb.manual = false
+        cb:Hide()
+        return
+    end
+    local unit = f.unit
+
+    local name, _, texture, startTime, endTime, _, _, notInterruptible = UnitCastingInfo(unit)
+    local channel = false
+    if not name then
+        name, _, texture, startTime, endTime, _, notInterruptible = UnitChannelInfo(unit)
+        channel = true
+    end
+    if not name then
+        cb.manual = false
+        cb:Hide()
+        return
+    end
+
+    cb.icon:SetTexture(texture)
+    cb.spellText:SetText(name)
+
+    -- Enemy times are secret in rated content: the bar then runs on the secure
+    -- timer duration and nothing is computed. Without duration objects the plain
+    -- times drive it from OnUpdate.
+    local duration
+    if channel then duration = UnitChannelDuration and UnitChannelDuration(unit)
+    else duration = UnitCastingDuration and UnitCastingDuration(unit) end
+    cb.channel = channel
+    if duration and cb.bar.SetTimerDuration then
+        cb.manual = false
+        cb.bar:SetTimerDuration(duration, 1, channel and 1 or 0)
+    elseif not Util.IsSecret(startTime) and not Util.IsSecret(endTime) and startTime and endTime then
+        cb.start, cb.finish = startTime / 1000, endTime / 1000
+        cb.span = math.max(0.001, cb.finish - cb.start)
+        cb.manual = true
+    else
+        cb.manual = false
+        cb.bar:SetValue(channel and 1 or 0)
+    end
+
+    -- grey when it cannot be kicked; the flag may be a secret boolean
+    cb.bar:SetStatusBarColor(channel and 0.1 or 1, channel and 0.75 or 0.62, channel and 1 or 0.05)
+    if Util.IsSecret(notInterruptible) then
+        Util.SetAlphaFromBoolean(cb.lock, notInterruptible)
+    else
+        cb.lock:SetAlpha(notInterruptible and 1 or 0)
+    end
+    cb:Show()
+end
+
+-- ---- test mode DR preview ---------------------------------------------------------------------------------------
+-- The native tray only renders in a real arena: show the four PvP DR categories as
+-- placeholders while unlocked.
+function AF:ShowTestDR(f, show)
     if show and not f.testDR then
         local row = CreateFrame("Frame", nil, f)
         row:SetPoint("TOPLEFT", f.castbar or f, "BOTTOMLEFT", 0, -3)
@@ -888,49 +895,46 @@ function ArenaFrames:ShowTestDR(f, show)
     if f.testDR then f.testDR:SetShown(show and self:GetSetting("showDR") ~= false) end
 end
 
-function ArenaFrames:UpdateTargetHighlight()
+function AF:UpdateTargetHighlight()
     for i = 1, MAX do
         local f = self.frames[i]
         if f and f:IsShown() then
-            local isTarget = Util.Plain(UnitIsUnit("target", f.unit))
-            f.targetGlow:SetVertexColor(1, 1, 1, isTarget and 0.55 or 0)
+            f.targetGlow:SetVertexColor(1, 1, 1, Util.Plain(UnitIsUnit("target", f.unit)) and 0.55 or 0)
         end
     end
 end
 
--- Visibility itself is owned by RegisterUnitWatch; we only style (alpha is
--- not a protected operation, so stealth dimming is combat-legal).
-function ArenaFrames:UpdateVisibility(i, state)
+-- Visibility itself belongs to RegisterUnitWatch; this only styles (alpha is not a
+-- protected operation, so stealth dimming is legal in combat).
+function AF:UpdateVisibility(i, state)
     local f = self.frames[i]
     if not f then return end
-    if state == "unseen" then
-        f:SetAlpha(0.55)
-        f.stealthText:Show()
-    else
-        f:SetAlpha(1)
-        f.stealthText:Hide()
-    end
+    f.stealth = (state == "unseen")
+    f:SetAlpha(f.stealth and 0.55 or 1)
+    f.stealthText:SetShown(f.stealth)
 end
 
-function ArenaFrames:UpdateFrame(i)
-    local f = self:CreateArenaFrame(i)
+function AF:UpdateFrame(i)
+    local f = self.frames[i]
+    if not (f and self.active) then return end
     local unit = "arena" .. i
-    local specID = GetArenaOpponentSpec and Util.Plain(GetArenaOpponentSpec(i))
+    local exists = UnitExists(unit)
+    local specID = Util.Plain(GetArenaOpponentSpec and GetArenaOpponentSpec(i))
 
-    -- Prep room: spec is known but the unit doesn't exist yet -> unit watch
-    -- would keep the frame hidden, so take manual control (we're out of combat
-    -- in the prep room by definition).
-    if not UnitExists(unit) and specID and specID > 0 and not InCombatLockdown() then
-        self:SetWatched(f, false)
-        f:Show()
-    elseif UnitExists(unit) then
-        self:SetWatched(f, true)
-    elseif not self.unlocked and not InCombatLockdown() then
-        self:SetWatched(f, true) -- re-arm; watch hides it when no unit
+    -- Prep room: the spec is known, the unit does not exist yet -> unit watch would
+    -- keep the frame hidden, so show it by hand (the prep room is out of combat).
+    if not InCombatLockdown() and not self.unlocked then
+        f.prep = (not exists and specID and specID > 0) and true or false
+        if f.prep then
+            self:SetWatched(f, false)
+            f:Show()
+        else
+            self:SetWatched(f, true)               -- the watch hides it without a unit
+        end
     end
 
     self:UpdateSpec(i)
-    if UnitExists(unit) then
+    if exists then
         self:UpdateHealth(i)
         self:UpdatePower(i)
     end
@@ -938,69 +942,187 @@ function ArenaFrames:UpdateFrame(i)
     self:UpdateRacial(i)
     self:UpdateAbsorb(i)
     self:UpdateToT(i)
-    -- (Re-)steal Blizzard's live DR tray; cheap no-op when already attached
-    self:AttachDRTray(f, unit)
+    self:UpdateCast(i)
+    self:AttachDRTray(f)
 end
 
-function ArenaFrames:UpdateAll()
-    if self:GetSetting("enabled") == false then return end
-    local _, instanceType = IsInInstance()
-    local inArena = instanceType == "arena"
+function AF:UpdateAll()
+    if not (self.active and self.built) then return end
+    local inArena = Kit.InArena()
+
     if inArena or self.unlocked then
         for i = 1, MAX do self:UpdateFrame(i) end
+    else
+        -- outside the arena: no prep-room leftovers
+        for i = 1, MAX do self.frames[i].prep = false end
+        self:Reconcile()
     end
     if inArena then
-        self:HideBlizzard()
+        self:ApplyBlizzard()
         if JugoUI.Trinkets and JugoUI.Trinkets.RequestAll then JugoUI.Trinkets:RequestAll() end
-        -- Blizzard builds the member frames (and their DR trays) lazily; keep
-        -- re-grabbing while in the arena so a late tray still gets attached.
-        if not self._drTicker then
-            self._drTicker = C_Timer.NewTicker(2, function()
-                local _, t = IsInInstance()
-                if t ~= "arena" then
-                    if ArenaFrames._drTicker then ArenaFrames._drTicker:Cancel() end
-                    ArenaFrames._drTicker = nil
-                    return
-                end
-                for j = 1, MAX do
-                    local fr = ArenaFrames.frames[j]
-                    if fr then ArenaFrames:AttachDRTray(fr, fr.unit) end
-                end
-            end)
-        end
+        self:EnsureTrayTicker()
     end
     self:UpdateTargetHighlight()
 end
 
--- ---- Unlock / Lock / Apply ------------------------------------------------------
-function ArenaFrames:Unlock()
-    if self:GetSetting("enabled") == false then
+-- ============================================================================
+-- events
+-- ============================================================================
+function AF:OnOpponent(_, unit, reason)
+    local i = Kit.ArenaIndex(unit)
+    if i then
+        self:UpdateFrame(i)
+        self:UpdateVisibility(i, reason)
+    end
+    self:ApplyBlizzard()
+end
+
+function AF:OnTrinket()
+    if self.trinketSoon then return end
+    self.trinketSoon = true
+    C_Timer.After(0.2, function()
+        self.trinketSoon = nil
+        for i = 1, MAX do AF:UpdateTrinket(i) end
+    end)
+end
+
+function AF:OnWorld()
+    if self.worldSoon then return end
+    self.worldSoon = true
+    C_Timer.After(0.3, function()
+        self.worldSoon = nil
+        AF:UpdateAll()
+    end)
+end
+
+function AF:OnCombatEnd()
+    self:UpdateAll()           -- whatever was skipped in combat
+end
+
+function AF:BindUnitEvents()
+    for i = 1, MAX do
+        local ev = self.frames[i].events
+        ev:UnregisterAllEvents()
+        for event in pairs(UNIT_EVENTS) do
+            pcall(ev.RegisterUnitEvent, ev, event, "arena" .. i)
+        end
+    end
+end
+
+function AF:UnbindUnitEvents()
+    for i = 1, MAX do
+        local f = self.frames[i]
+        if f then f.events:UnregisterAllEvents() end
+    end
+end
+
+-- ============================================================================
+-- lifecycle
+-- ============================================================================
+function AF:Build()
+    Util.AfterCombat("ArenaFrames.build", function()
+        if not AF.active then return end
+        if not AF.built then
+            AF:GetContainer()
+            for i = 1, MAX do AF.frames[i] = AF:BuildFrame(i) end
+            AF.built = true
+        end
+        AF:BindUnitEvents()
+        AF:ApplyLive()
+        AF:UpdateAll()
+    end)
+end
+
+function AF:OnEnable()
+    self.enabled = true
+    self.active = true
+
+    self:RegisterEvent("PLAYER_ENTERING_WORLD", "OnWorld")
+    self:RegisterEvent("ARENA_OPPONENT_UPDATE", "OnOpponent")
+    self:RegisterEvent("PLAYER_TARGET_CHANGED", "UpdateTargetHighlight")
+    self:RegisterEventSafe("ARENA_PREP_OPPONENT_SPECIALIZATIONS", "OnWorld")
+    self:RegisterEventSafe("PVP_MATCH_STATE_CHANGED", "OnWorld")
+    self:RegisterEventSafe("ARENA_COOLDOWNS_UPDATE", "OnTrinket")
+    self:RegisterEventSafe("ARENA_CROWD_CONTROL_SPELL_UPDATE", "OnTrinket")
+
+    self:SyncDR()
+    self:ApplyBlizzard()
+    self:Build()
+end
+
+function AF:OnDisable()
+    self.enabled = false
+    self.active = false
+    self.unlocked = false
+    self:UnbindUnitEvents()
+    self:StopTrayTicker()
+    self:SyncDR()
+    for i = 1, MAX do
+        local f = self.frames[i]
+        if f then
+            f:SetAlpha(0)                          -- gone at once, even in combat
+            self:ReleaseTray(f)
+            self:ShowTestDR(f, false)
+            f.castbar.manual = false
+            f.castbar:Hide()
+            f.tot.pulse:Stop()
+        end
+    end
+    self:ApplyBlizzard()                           -- give Blizzard's frame back
+    self:Reconcile()                               -- unit watch off + hide, after combat if need be
+end
+
+function AF:ApplySettings()
+    if not self:Sync() or not self.active then return end
+    self:SyncDR()
+    self:ApplyBlizzard()
+    if not self.built then return end
+
+    Util.AfterCombat("ArenaFrames.layout", function()
+        if not AF.active then return end
+        AF:LayoutAll()
+        for i = 1, MAX do
+            local f = AF.frames[i]
+            f.trinket:SetShown(AF:GetSetting("showTrinket") ~= false)
+            f.racial:SetShown(AF:GetSetting("showRacial") ~= false)
+            if AF:GetSetting("showDispel") == false then f.dispel:Hide() end
+            if AF:GetSetting("showDR") == false then AF:ReleaseTray(f) end
+        end
+        AF:UpdateAll()
+    end)
+end
+
+function AF:OnUpdate()
+    self:ApplySettings()
+end
+
+-- ============================================================================
+-- test mode / position
+-- ============================================================================
+function AF:Unlock()
+    if not self.active then
         print(JugoUI.T("|cff00cc66JugoUI:|r Arena Frames sind deaktiviert (PvP-Settings)."))
         return
     end
-    if InCombatLockdown() then
+    if InCombatLockdown() or not self.built then
         print(JugoUI.T("|cff00cc66JugoUI:|r Nicht im Kampf möglich."))
         return
     end
     self.unlocked = true
-    local c = self:GetContainer()
     for i = 1, MAX do
-        local f = self:CreateArenaFrame(i)
-        self:SetWatched(f, false)
+        local f = self.frames[i]
         f.nameText:SetText("Arena " .. i)
         f.hp:SetMinMaxValues(0, 1)
         f.hp:SetValue(1 - (i - 1) * 0.25)
         f.pp:SetMinMaxValues(0, 1)
         f.pp:SetValue(0.7)
         f.racial:SetShown(self:GetSetting("showRacial") ~= false)
-        if f.dispel and self:GetSetting("showDispel") ~= false then
-            f.dispel:Show()
-        end
-        if f.absorbBar and self:GetSetting("showAbsorbs") ~= false then
+        f.dispel:SetShown(self:GetSetting("showDispel") ~= false)
+        if self:GetSetting("showAbsorbs") ~= false then
             f.absorbBar:SetMinMaxValues(0, 1)
             f.absorbBar:SetValue(0.30)
         end
-        if f.tot and self:GetSetting("showToT") ~= false then
+        if self:GetSetting("showToT") ~= false then
             local _, myClass = UnitClass("player")
             local atlas = myClass and GetClassAtlas and GetClassAtlas(myClass)
             if atlas then f.tot.icon:SetAtlas(atlas) end
@@ -1008,31 +1130,22 @@ function ArenaFrames:Unlock()
             f.tot:Show()
         end
         self:ShowTestDR(f, true)
-        f:Show()
     end
-    c.overlay:Show()
+    self:ApplyLive()
 end
 
-function ArenaFrames:Lock()
+function AF:Lock()
     self.unlocked = false
-    local c = self.container
-    if c then c.overlay:Hide() end
-    if not InCombatLockdown() then
-        for i = 1, MAX do
-            local f = self.frames[i]
-            if f then
-                self:ShowTestDR(f, false)
-                f:Hide()
-                self:SetWatched(f, true) -- watch shows it again if a unit exists
-            end
-        end
+    if self.built then
+        for i = 1, MAX do self:ShowTestDR(self.frames[i], false) end
+        self:Reconcile()
     end
     self:UpdateAll()
 end
 
-function ArenaFrames:ResetPosition()
-    if JugoUI.db and JugoUI.db.profile and JugoUI.db.profile.arenaframes then
-        JugoUI.db.profile.arenaframes.position = nil
+function AF:ResetPosition()
+    if self.db and self.db.profile.arenaframes then
+        self.db.profile.arenaframes.position = nil
     end
     if self.container then
         self.container:ClearAllPoints()
@@ -1040,158 +1153,15 @@ function ArenaFrames:ResetPosition()
     end
 end
 
-function ArenaFrames:ApplySettings()
-    local w = self:GetSetting("width")
-    local h = self:GetSetting("height")
-    local spacing = self:GetSetting("spacing")
-    local tSize = self:GetSetting("trinketSize")
-
-    if self.container then
-        self.container:SetSize(w, 3 * (h + spacing))
-    end
-    for i = 1, MAX do
-        local f = self.frames[i]
-        if f and not InCombatLockdown() then
-            f:SetSize(w, h)
-            f:SetPoint("TOPLEFT", 0, -(i - 1) * (h + spacing))
-            f.trinket:SetSize(tSize, tSize)
-            Util.StyleCooldownText(f.trinket.cd, tSize)
-            f.trinket:SetShown(self:GetSetting("showTrinket") ~= false)
-            if f.racial then
-                local rSize = math.floor(tSize * 0.85)
-                f.racial:SetSize(rSize, rSize)
-                Util.StyleCooldownText(f.racial.cd, rSize)
-                f.racial:SetShown(self:GetSetting("showRacial") ~= false)
-                if f.dispel then
-                    f.dispel:SetSize(rSize, rSize)
-                    Util.StyleCooldownText(f.dispel.cd, rSize)
-                    if self:GetSetting("showDispel") == false then f.dispel:Hide() end
-                end
-            end
-            if f.absorbBar and self:GetSetting("showAbsorbs") == false then
-                f.absorbBar:SetValue(0)
-            end
-            if f.tot and self:GetSetting("showToT") == false then
-                f.tot.pulse:Stop()
-                f.tot:Hide()
-            end
-            if f.drTray then f.drTray:SetShown(self:GetSetting("showDR") ~= false) end
-            if f.castbar and self:GetSetting("showCastbar") == false then f.castbar:Hide() end
-            f.nameText:SetFont(Util.NAME_FONT, math.max(9, math.floor(h * 0.26)), "OUTLINE")
-            f.hpText:SetFont("Fonts\\FRIZQT__.TTF", math.max(9, math.floor(h * 0.26)), "OUTLINE")
-        end
-    end
-    self:UpdateAll()
-end
-
--- ---- Init -----------------------------------------------------------------------
-function ArenaFrames:Initialize()
-    if self.initialized then return end
-    if not (JugoUI.db and JugoUI.db.profile) then
-        C_Timer.After(0.5, function() self:Initialize() end)
-        return
-    end
-    self.initialized = true
-    if self:GetSetting("enabled") == false then return end
-
-    -- Build out of combat at login so the secure attributes are set cleanly
-    self:GetContainer()
-    for i = 1, MAX do self:CreateArenaFrame(i) end
-
-    local f = CreateFrame("Frame")
-    f:RegisterEvent("PLAYER_ENTERING_WORLD")
-    f:RegisterEvent("ARENA_OPPONENT_UPDATE")
-    JugoUI.RegEvent(f, "ARENA_PREP_OPPONENT_SPECIALIZATIONS")
-    JugoUI.RegEvent(f, "PVP_MATCH_STATE_CHANGED")  -- retail-only
-    f:RegisterEvent("UNIT_HEALTH")
-    f:RegisterEvent("UNIT_MAXHEALTH")
-    f:RegisterEvent("UNIT_POWER_UPDATE")
-    f:RegisterEvent("UNIT_ABSORB_AMOUNT_CHANGED")
-    f:RegisterEvent("UNIT_TARGET")
-    f:RegisterEvent("PLAYER_TARGET_CHANGED")
-    JugoUI.RegEvent(f, "ARENA_COOLDOWNS_UPDATE")            -- not on all flavors
-    JugoUI.RegEvent(f, "ARENA_CROWD_CONTROL_SPELL_UPDATE")  -- not on all flavors
-    f:RegisterEvent("UNIT_SPELLCAST_START")
-    f:RegisterEvent("UNIT_SPELLCAST_STOP")
-    f:RegisterEvent("UNIT_SPELLCAST_FAILED")
-    f:RegisterEvent("UNIT_SPELLCAST_INTERRUPTED")
-    f:RegisterEvent("UNIT_SPELLCAST_DELAYED")
-    f:RegisterEvent("UNIT_SPELLCAST_CHANNEL_START")
-    f:RegisterEvent("UNIT_SPELLCAST_CHANNEL_STOP")
-    f:RegisterEvent("UNIT_SPELLCAST_CHANNEL_UPDATE")
-    f:RegisterEvent("UNIT_SPELLCAST_SUCCEEDED")
-    f:RegisterEvent("PLAYER_REGEN_ENABLED")
-    f:SetScript("OnEvent", function(_, event, arg1, arg2, arg3)
-        if event == "PLAYER_REGEN_ENABLED" then
-            -- Re-arm any frame whose unit watch was blocked in combat
-            for i = 1, MAX do
-                local fr = ArenaFrames.frames[i]
-                if fr and fr._needsWatch and not fr.watched then
-                    RegisterUnitWatch(fr)
-                    fr.watched = true
-                    fr._needsWatch = nil
-                end
-            end
-            return
-        elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
-            local i = tonumber(arg1 and tostring(arg1):match("^arena(%d)$"))
-            local spellID = Util.Plain(arg3)
-            if i and spellID then ArenaFrames:OnArenaSpellSucceeded(i, spellID) end
-        elseif event:find("^UNIT_SPELLCAST") then
-            local i = tonumber(arg1 and tostring(arg1):match("^arena(%d)$"))
-            if i then ArenaFrames:UpdateCast(i) end
-        elseif event == "UNIT_HEALTH" or event == "UNIT_MAXHEALTH" then
-            local i = tonumber(arg1 and tostring(arg1):match("^arena(%d)$"))
-            if i then
-                ArenaFrames:UpdateHealth(i)
-                if event == "UNIT_MAXHEALTH" then ArenaFrames:UpdateAbsorb(i) end
-            end
-        elseif event == "UNIT_ABSORB_AMOUNT_CHANGED" then
-            local i = tonumber(arg1 and tostring(arg1):match("^arena(%d)$"))
-            if i then ArenaFrames:UpdateAbsorb(i) end
-        elseif event == "UNIT_TARGET" then
-            local i = tonumber(arg1 and tostring(arg1):match("^arena(%d)$"))
-            if i then ArenaFrames:UpdateToT(i) end
-        elseif event == "UNIT_POWER_UPDATE" then
-            local i = tonumber(arg1 and tostring(arg1):match("^arena(%d)$"))
-            if i then ArenaFrames:UpdatePower(i) end
-        elseif event == "PLAYER_TARGET_CHANGED" then
-            ArenaFrames:UpdateTargetHighlight()
-        elseif event == "ARENA_OPPONENT_UPDATE" then
-            local i = tonumber(arg1 and tostring(arg1):match("^arena(%d)$"))
-            if i then
-                ArenaFrames:UpdateFrame(i)
-                ArenaFrames:UpdateVisibility(i, arg2)
-            end
-            ArenaFrames:HideBlizzard()
-        elseif event == "ARENA_COOLDOWNS_UPDATE" or event == "ARENA_CROWD_CONTROL_SPELL_UPDATE" then
-            C_Timer.After(0.2, function()
-                for i = 1, MAX do ArenaFrames:UpdateTrinket(i) end
-            end)
-        else -- PEW / prep / match state
-            C_Timer.After(0.3, function() ArenaFrames:UpdateAll() end)
-        end
-    end)
-    self.eventFrame = f
-
-    self:UpdateAll()
-end
-
-local initFrame = CreateFrame("Frame")
-initFrame:RegisterEvent("PLAYER_LOGIN")
-initFrame:SetScript("OnEvent", function()
-    C_Timer.After(1, function() ArenaFrames:Initialize() end)
-end)
-
--- Slash for quick testing
+-- Quick testing from the chat line
 SLASH_JUGOARENA1 = "/jugoarena"
 SlashCmdList["JUGOARENA"] = function(msg)
     if msg == "unlock" or msg == "test" then
-        ArenaFrames:Unlock()
+        AF:Unlock()
     elseif msg == "lock" then
-        ArenaFrames:Lock()
+        AF:Lock()
     elseif msg == "reset" then
-        ArenaFrames:ResetPosition()
+        AF:ResetPosition()
     else
         print("|cff00cc66JugoUI Arena Frames:|r /jugoarena test | lock | reset")
     end

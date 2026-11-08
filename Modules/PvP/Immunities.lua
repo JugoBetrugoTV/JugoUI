@@ -1,152 +1,149 @@
 -- JugoUI Defensive / Immunity Tracker
--- Warns when target/focus pops a major defensive or immunity (don't waste burst).
--- Secret-safe: uses Blizzard's "HELPFUL|BIG_DEFENSIVE" aura filter so we never
--- need the secret spellId to know it's a big defensive. When the spellId IS
--- readable (world/BG) we color-code immunities.
+-- Warns when the target / focus pops a major defensive or immunity (don't waste
+-- burst). Secret-safe: it uses Blizzard's "HELPFUL|BIG_DEFENSIVE" aura filter, so
+-- the (secret) spellId is never needed to know that it is a big defensive. When
+-- the spellId IS readable (open world, battlegrounds) immunities are colour-coded.
 
 local ADDON_NAME, JugoUI = ...
 -- 12.1: aura queries throw when restricted -> pcall-wrapped proxy (Core/Utilities.lua)
 local C_UnitAuras = JugoUI.SafeAuras
 local Util = JugoUI.Util
+local Kit = JugoUI.PvPKit
 
-local Immunities = {}
+local Immunities = JugoUI.Core:CreateModule("Immunities", true)
 JugoUI.Immunities = Immunities
 
--- Color-coding (used only when spellId is readable).
+Immunities.defaults = { enabled = true, size = 34 }
+
 local MAGIC_IMMUNITIES = {
-    [31224]=true, [204018]=true, [48707]=true, [212295]=true, [47585]=true,
-    [213602]=true, [204336]=true,
+    [31224] = true, [204018] = true, [48707] = true, [212295] = true, [47585] = true,
+    [213602] = true, [204336] = true,
 }
 local TOTAL_IMMUNITIES = {
-    [642]=true, [45438]=true, [186265]=true, [196555]=true, [1022]=true,
+    [642] = true, [45438] = true, [186265] = true, [196555] = true, [1022] = true,
 }
 
 local UNITS = { "target", "focus" }
-
-local defaults = {
-    enabled = true,
-    size = 34,
-}
+local FILTERS = { "HELPFUL|BIG_DEFENSIVE", "HELPFUL|EXTERNAL_DEFENSIVE" }  -- strongest first
 
 Immunities.frames = {}
 
-local function GetThemeColor() return JugoUI.Util.GetThemeColor() end
+-- ---- frames ------------------------------------------------------------------------------------------------------------
+-- Anchored to the unit frame, left side (the trinket sits on the right).
+function Immunities:GetFrame(unit)
+    if self.frames[unit] then return self.frames[unit] end
+    local uf = Kit.UnitFrame(unit)
+    if not uf then return nil end
 
-function Immunities:GetSetting(key)
-    if JugoUI.db and JugoUI.db.profile and JugoUI.db.profile.immunities then
-        local v = JugoUI.db.profile.immunities[key]
-        if v ~= nil then return v end
-    end
-    return defaults[key]
-end
-
-function Immunities:CreateFrame(unit)
-    local size = self:GetSetting("size")
-    local tr, tg, tb = GetThemeColor()
-
-    -- ANCHORED to the unit frame (left side; trinket sits on the right) --
-    -- arena info belongs at the frame, not floating around the screen.
-    local uf = JugoUI.UnitFrames and JugoUI.UnitFrames.frames and JugoUI.UnitFrames.frames[unit]
-    local frame = CreateFrame("Frame", "JugoUI_Immunity_" .. unit, uf or UIParent, "BackdropTemplate")
-    frame:SetSize(size, size)
+    local tr, tg, tb = Util.GetThemeColor()
+    local frame = Kit.CreateIconSlot(uf, "JugoUI_Immunity_" .. unit, self:GetSetting("size"), { tr, tg, tb, 1 }, 2)
     frame:SetFrameStrata("MEDIUM")
+    frame:SetPoint("RIGHT", uf, "LEFT", -6, 0)
     frame.unit = unit
-    if uf then
-        frame:SetPoint("RIGHT", uf, "LEFT", -6, 0)
-    else
-        frame:SetPoint("CENTER", UIParent, "CENTER", 0, -190)
-    end
-
-    frame:SetBackdrop({
-        bgFile = "Interface\\Buttons\\WHITE8X8",
-        edgeFile = "Interface\\Buttons\\WHITE8X8",
-        edgeSize = 2,
-    })
-    frame:SetBackdropColor(0.03, 0.03, 0.05, 0.9)
-    frame:SetBackdropBorderColor(tr, tg, tb, 1)
     Util.CreateShadow(frame, 4)
-
-    local icon = frame:CreateTexture(nil, "ARTWORK")
-    icon:SetPoint("TOPLEFT", 2, -2)
-    icon:SetPoint("BOTTOMRIGHT", -2, 2)
-    icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-    frame.icon = icon
-
-    local cd = CreateFrame("Cooldown", nil, frame, "CooldownFrameTemplate")
-    cd:SetAllPoints(icon)
-    cd:SetDrawEdge(false)
-    if cd.SetHideCountdownNumbers then cd:SetHideCountdownNumbers(false) end
-    Util.StyleCooldownText(cd, size)
-    frame.cd = cd
-
-    frame:Hide()
     self.frames[unit] = frame
     return frame
 end
 
--- Find the most relevant big defensive / immunity on a unit. Secret-safe.
+-- The most relevant big defensive / immunity on an enemy. Secret-safe.
 function Immunities:GetDefensive(unit)
     if not UnitExists(unit) then return nil end
-    -- Enemies only -- this is a "don't waste burst" warning, not a PvE readout.
+    -- Enemies only: a "don't waste burst" warning, not a PvE readout.
     if not UnitCanAttack("player", unit) then return nil end
     if not (C_UnitAuras and C_UnitAuras.GetUnitAuras) then return nil end
 
-    -- Prefer the strongest (BIG_DEFENSIVE first, then EXTERNAL_DEFENSIVE).
-    for _, filter in ipairs({ "HELPFUL|BIG_DEFENSIVE", "HELPFUL|EXTERNAL_DEFENSIVE" }) do
+    for _, filter in ipairs(FILTERS) do
         local auras = C_UnitAuras.GetUnitAuras(unit, filter)
-        if auras and auras[1] then
-            local a = auras[1]
-            return {
-                icon = a.icon,
-                auraInstanceID = a.auraInstanceID,
-                spellID = Util.Plain(a.spellId),
-            }
+        local aura = auras and auras[1]
+        if aura then
+            return { icon = aura.icon, auraInstanceID = aura.auraInstanceID, spellID = Util.Plain(aura.spellId) }
         end
     end
     return nil
 end
 
 function Immunities:UpdateFrame(unit)
-    local frame = self.frames[unit]
+    local frame = self:GetFrame(unit)
     if not frame then return end
-    if self.unlocked then return end
-    if self:GetSetting("enabled") == false then frame:Hide(); return end
+    if not self.active then frame:Hide() return end
 
     local def = self:GetDefensive(unit)
-    if def then
-        frame.icon:SetTexture(def.icon)
-        Util.SetAuraCooldown(frame.cd, unit, def.auraInstanceID)
-
-        -- Color the border when the spell is a known immunity (readable only).
-        if def.spellID and TOTAL_IMMUNITIES[def.spellID] then
-            frame:SetBackdropBorderColor(1, 1, 1, 1)          -- total immunity
-        elseif def.spellID and MAGIC_IMMUNITIES[def.spellID] then
-            frame:SetBackdropBorderColor(0.2, 0.9, 0.4, 1)    -- magic immunity
-        else
-            frame:SetBackdropBorderColor(0.95, 0.55, 0.15, 1) -- generic defensive
-        end
-        frame:Show()
-    else
+    if not def then
         if frame.cd.Clear then frame.cd:Clear() end
         frame:Hide()
+        return
     end
+
+    frame.icon:SetTexture(def.icon)
+    Util.SetAuraCooldown(frame.cd, unit, def.auraInstanceID)
+
+    -- Border colour only when the spell is a known immunity (readable only).
+    if def.spellID and TOTAL_IMMUNITIES[def.spellID] then
+        frame:SetBackdropBorderColor(1, 1, 1, 1)             -- total immunity
+    elseif def.spellID and MAGIC_IMMUNITIES[def.spellID] then
+        frame:SetBackdropBorderColor(0.2, 0.9, 0.4, 1)       -- magic immunity
+    else
+        frame:SetBackdropBorderColor(0.95, 0.55, 0.15, 1)    -- generic defensive
+    end
+    frame:Show()
 end
 
 function Immunities:UpdateAll()
     for _, unit in ipairs(UNITS) do self:UpdateFrame(unit) end
 end
 
-function Immunities:ApplySettings()
-    local size = self:GetSetting("size")
-    for _, unit in ipairs(UNITS) do
-        local f = self.frames[unit]
-        if f then f:SetSize(size, size) end
-    end
-    if self.unlocked then return end
+-- ---- events ---------------------------------------------------------------------------------------------------------------
+function Immunities:OnTarget() self:UpdateFrame("target") end
+function Immunities:OnFocus() self:UpdateFrame("focus") end
+function Immunities:OnWorld() self:UpdateAll() end
+
+function Immunities:OnModuleEnabled(_, name)
+    if name == "UnitFrames" and self.active then self:ApplySettings() end
+end
+
+-- ---- lifecycle ----------------------------------------------------------------------------------------------------------
+function Immunities:OnEnable()
+    self.enabled = true
+    self.active = true
+    for _, unit in ipairs(UNITS) do self:GetFrame(unit) end
+
+    -- Auras of the target and focus only.
+    self.auraFrame = Kit.UnitEventFrame(self.auraFrame, { "UNIT_AURA" }, UNITS, function(_, _, unit)
+        if Immunities.active then Immunities:UpdateFrame(unit) end
+    end)
+    self:RegisterEvent("PLAYER_TARGET_CHANGED", "OnTarget")
+    self:RegisterEvent("PLAYER_FOCUS_CHANGED", "OnFocus")
+    self:RegisterEvent("PLAYER_ENTERING_WORLD", "OnWorld")
+    self:RegisterMessage("JUGOUI_MODULE_ENABLED", "OnModuleEnabled")
+
     self:UpdateAll()
 end
 
--- Anchored to the unit frames -> nothing to move.
+function Immunities:OnDisable()
+    self.enabled = false
+    self.active = false
+    if self.auraFrame then self.auraFrame:UnregisterAllEvents() end
+    for _, frame in pairs(self.frames) do
+        if frame.cd.Clear then frame.cd:Clear() end
+        frame:Hide()
+    end
+end
+
+function Immunities:ApplySettings()
+    if not self:Sync() or not self.active then return end
+    local size = self:GetSetting("size")
+    for _, unit in ipairs(UNITS) do
+        local frame = self:GetFrame(unit)
+        if frame then Kit.SetIconSlotSize(frame, size) end
+    end
+    self:UpdateAll()
+end
+
+function Immunities:OnUpdate()
+    self:ApplySettings()
+end
+
+-- Anchored to the unit frames: there is nothing to move.
 function Immunities:Unlock()
     print("|cff00cc66JugoUI:|r Immunity-Tracker ist am Target-/Focus-Frame fixiert (nicht verschiebbar).")
 end
@@ -154,39 +151,3 @@ end
 function Immunities:Lock()
     self:UpdateAll()
 end
-
-function Immunities:Initialize()
-    if self.initialized then return end
-    if not JugoUI.db or not JugoUI.db.profile then
-        C_Timer.After(0.5, function() self:Initialize() end)
-        return
-    end
-    self.initialized = true
-    if self:GetSetting("enabled") == false then return end
-
-    for _, unit in ipairs(UNITS) do self:CreateFrame(unit) end
-
-    local f = CreateFrame("Frame")
-    f:RegisterEvent("UNIT_AURA")
-    f:RegisterEvent("PLAYER_TARGET_CHANGED")
-    f:RegisterEvent("PLAYER_FOCUS_CHANGED")
-    f:RegisterEvent("PLAYER_ENTERING_WORLD")
-    f:SetScript("OnEvent", function(_, event, arg1)
-        if event == "UNIT_AURA" then
-            if arg1 == "target" or arg1 == "focus" then Immunities:UpdateFrame(arg1) end
-        elseif event == "PLAYER_TARGET_CHANGED" then
-            Immunities:UpdateFrame("target")
-        elseif event == "PLAYER_FOCUS_CHANGED" then
-            Immunities:UpdateFrame("focus")
-        else
-            Immunities:UpdateAll()
-        end
-    end)
-    self.eventFrame = f
-end
-
-local initFrame = CreateFrame("Frame")
-initFrame:RegisterEvent("PLAYER_LOGIN")
-initFrame:SetScript("OnEvent", function()
-    C_Timer.After(1, function() Immunities:Initialize() end)
-end)

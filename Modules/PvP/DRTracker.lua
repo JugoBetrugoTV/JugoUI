@@ -1,87 +1,49 @@
 -- JugoUI DR (Diminishing Returns) Tracker
--- Midnight (12.0) exposes a NATIVE PvP DR system (C_SpellDiminish) that tracks
--- the 4 PvP DR categories (Stun / Incapacitate / Silence / Disorient) and renders
--- them on the enemy arena frames via Blizzard's SpellDiminishStatusTray. This is
--- the ONLY secret-safe way to show DR -- doing it by hand needs the secret spellId
--- of each CC to know its category. So we enable Blizzard's
--- native system and let it do the secret-handling for us.
+--
+-- Midnight (12.0) has a NATIVE PvP DR system (C_SpellDiminish) that tracks the
+-- four PvP DR categories (Stun / Incapacitate / Silence / Disorient) and draws
+-- them on the enemy arena frames with Blizzard's SpellDiminishStatusTray. It is
+-- the only secret-safe way to show DR: doing it by hand would need the secret
+-- spellId of every CC. This module just switches Blizzard's tracker on (and puts
+-- the player's own setting back when it is switched off). The CVar is shared
+-- with ArenaFrames through JugoUI.PvPKit.RequestDR.
 
 local ADDON_NAME, JugoUI = ...
+local Kit = JugoUI.PvPKit
 
-local DRTracker = {}
+local DRTracker = JugoUI.Core:CreateModule("DRTracker", true)
 JugoUI.DRTracker = DRTracker
 
-local function IsSupported()
-    return C_SpellDiminish and C_SpellDiminish.IsSystemSupported
-        and C_SpellDiminish.IsSystemSupported()
-end
+DRTracker.defaults = { enabled = true }
 
--- Pull in Blizzard's DR tray templates (the UI that draws the icons).
-local function EnsureDRTrayUI()
-    if _G.SpellDiminishStatusTrayMixin then return true end
-    if InCombatLockdown and InCombatLockdown() then return false end
-    -- Retail-only addon; loading it on Classic/MoP shows a "Wrong game type" popup.
-    if JugoUI.IS_MAINLINE and UIParentLoadAddOn then
-        pcall(UIParentLoadAddOn, "Blizzard_SpellDiminishUI")
-    end
-    return _G.SpellDiminishStatusTrayMixin ~= nil
-end
-
-function DRTracker:Enable()
-    if not IsSupported() then return end
-    if self.enabled then return end
-
-    -- Turn on Blizzard's PvP enemy DR tracker.
-    if C_CVar and C_CVar.SetCVar and not InCombatLockdown() then
-        pcall(C_CVar.SetCVar, "spellDiminishPVPEnemiesEnabled", "1")
-    end
-
-    EnsureDRTrayUI()
+function DRTracker:OnEnable()
     self.enabled = true
+    -- Pre-Midnight clients have no native DR: nothing secret-safe to do.
+    self.supported = Kit.DRSupported()
+    if not self.supported then return end
+
+    self:Assert()
+    self:RegisterEvent("PLAYER_ENTERING_WORLD", "Assert")
 end
 
-function DRTracker:Disable()
-    if C_CVar and C_CVar.SetCVar and not InCombatLockdown() then
-        pcall(C_CVar.SetCVar, "spellDiminishPVPEnemiesEnabled", "0")
-    end
+function DRTracker:OnDisable()
     self.enabled = false
+    if self.supported then Kit.RequestDR("DRTracker", false) end
+    self.supported = false
 end
 
-function DRTracker:GetSetting(key, default)
-    if JugoUI.db and JugoUI.db.profile and JugoUI.db.profile.drtracker then
-        local v = JugoUI.db.profile.drtracker[key]
-        if v ~= nil then return v end
-    end
-    return default
+-- Re-assert after a loading screen; the CVar write itself waits for the end of
+-- combat (Kit.RequestDR).
+function DRTracker:Assert()
+    if not self.supported then return end
+    Kit.EnsureDRTrayUI()
+    Kit.RequestDR("DRTracker", true)
 end
 
-function DRTracker:Initialize()
-    if self.initialized then return end
-    self.initialized = true
-
-    if self:GetSetting("enabled", true) == false then return end
-
-    if not IsSupported() then
-        -- Pre-Midnight client: native DR unavailable; nothing secret-safe to do.
-        return
-    end
-
-    self:Enable()
-
-    -- Re-assert on world enter (entering an arena / after reload). CVar setting is
-    -- skipped in combat, so re-run when we leave combat too.
-    local f = CreateFrame("Frame")
-    f:RegisterEvent("PLAYER_ENTERING_WORLD")
-    f:RegisterEvent("PLAYER_REGEN_ENABLED")
-    f:SetScript("OnEvent", function()
-        if self:GetSetting("enabled", true) == false then return end
-        self:Enable()
-    end)
-    self.eventFrame = f
+function DRTracker:OnCombatEnd()
+    self:Assert()
 end
 
-local initFrame = CreateFrame("Frame")
-initFrame:RegisterEvent("PLAYER_LOGIN")
-initFrame:SetScript("OnEvent", function()
-    C_Timer.After(1, function() DRTracker:Initialize() end)
-end)
+function DRTracker:ApplySettings()
+    self:Sync()
+end

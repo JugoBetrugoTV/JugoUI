@@ -1,20 +1,23 @@
 -- JugoUI Party Trinkets
--- Shows YOUR teammates' PvP-trinket / CC-break status as a small icon row
--- under the player frame -- you instantly see who can still break CC.
--- Friendly spellcasts are NOT secret, so detection is exact even in arena.
+-- Shows YOUR teammates' PvP-trinket / CC-break status as a small icon row under
+-- the player frame -- you see at a glance who can still break CC. Friendly
+-- spellcasts are NOT secret, so detection is exact even in arena.
 
 local ADDON_NAME, JugoUI = ...
 local Util = JugoUI.Util
+local Kit = JugoUI.PvPKit
 
-local PartyTrinkets = {}
+local PartyTrinkets = JugoUI.Core:CreateModule("PartyTrinkets", true)
 JugoUI.PartyTrinkets = PartyTrinkets
+
+PartyTrinkets.defaults = { enabled = true, size = 24 }
 
 local MEDALLION_ICON = 1322720 -- Gladiator's Medallion ability icon
 
--- spellID -> cooldown (PvP-Trinkets + common CC-break racials)
+-- spellID -> cooldown (PvP trinkets + common CC-break racials)
 local TRINKETS = {
     [208683] = 120, -- Gladiator's Medallion (PvP talent)
-    [336126] = 120, -- Gladiator's Medallion (legacy DPS/Healer)
+    [336126] = 120, -- Gladiator's Medallion (legacy DPS / Healer)
     [336135] = 120, -- Gladiator's Medallion (legacy Tank)
     [42292]  = 120, -- PvP Trinket (legacy)
     [195710] = 180, -- Honorable Medallion
@@ -23,71 +26,46 @@ local TRINKETS = {
     [20594]  = 120, -- Stoneform
 }
 
-local defaults = { enabled = true, size = 24 }
+local PARTY = { "party1", "party2", "party3", "party4" }
 
 PartyTrinkets.icons = {} -- [partyIndex] = icon frame
 
-function PartyTrinkets:GetSetting(key)
-    if JugoUI.db and JugoUI.db.profile and JugoUI.db.profile.partytrinkets then
-        local v = JugoUI.db.profile.partytrinkets[key]
-        if v ~= nil then return v end
-    end
-    return defaults[key]
-end
-
-local function GetPlayerFrame()
-    return JugoUI.UnitFrames and JugoUI.UnitFrames.frames and JugoUI.UnitFrames.frames.player
+-- ---- icons ---------------------------------------------------------------------------------------------------------------
+local function Place(f, i, pf, size)
+    f:ClearAllPoints()
+    f:SetPoint("TOPLEFT", pf, "BOTTOMLEFT", (i - 1) * (size + 4), -6)
 end
 
 function PartyTrinkets:GetIcon(i)
     if self.icons[i] then return self.icons[i] end
-    local pf = GetPlayerFrame()
+    local pf = Kit.UnitFrame("player")
     if not pf then return nil end
+
     local size = self:GetSetting("size")
-
-    local f = CreateFrame("Frame", "JugoUI_PartyTrinket" .. i, pf, "BackdropTemplate")
-    f:SetSize(size, size)
-    f:SetPoint("TOPLEFT", pf, "BOTTOMLEFT", (i - 1) * (size + 4), -6)
-    f:SetBackdrop({
-        bgFile = "Interface\\Buttons\\WHITE8X8",
-        edgeFile = "Interface\\Buttons\\WHITE8X8",
-        edgeSize = 1,
-    })
-    f:SetBackdropColor(0.03, 0.03, 0.05, 0.95)
-    f:SetBackdropBorderColor(0, 0, 0, 0.9)
-
-    local icon = f:CreateTexture(nil, "ARTWORK")
-    icon:SetPoint("TOPLEFT", 1, -1)
-    icon:SetPoint("BOTTOMRIGHT", -1, 1)
-    icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-    icon:SetTexture(MEDALLION_ICON)
-    f.icon = icon
-
-    local cd = CreateFrame("Cooldown", nil, f, "CooldownFrameTemplate")
-    cd:SetAllPoints(icon)
-    cd:SetDrawEdge(false)
-    if cd.SetHideCountdownNumbers then cd:SetHideCountdownNumbers(false) end
-    Util.StyleCooldownText(cd, size)
-    f.cd = cd
-
-    f:Hide()
+    local f = Kit.CreateIconSlot(pf, "JugoUI_PartyTrinket" .. i, size, { 0, 0, 0, 0.9 })
+    Place(f, i, pf, size)
+    f.icon:SetTexture(MEDALLION_ICON)
     self.icons[i] = f
     return f
 end
 
+-- Who is it, and is it still the same person as when the cooldown started?
 function PartyTrinkets:UpdateRoster()
-    -- PvP tool: only show in actual PvP content (arena / battleground). In PvE /
-    -- M+ / open world these PvP-medallion icons are just clutter.
-    local _, it = IsInInstance()
-    local pvp = (it == "arena" or it == "pvp")
-    for i = 1, 4 do
+    -- A PvP tool: only in arena / battleground. In PvE these medallions are clutter.
+    local pvp = self.active and Kit.InPvPInstance()
+    for i, unit in ipairs(PARTY) do
         local f = self:GetIcon(i)
         if f then
-            local unit = "party" .. i
-            if pvp and self:GetSetting("enabled") ~= false and UnitExists(unit) then
-                -- class-colored border so you know whose trinket it is
+            if pvp and UnitExists(unit) then
+                local guid = Util.Plain(UnitGUID(unit))
+                if f.guid ~= guid then                 -- somebody else sits in this slot now
+                    f.guid = guid
+                    if f.cd.Clear then f.cd:Clear() end
+                    f.icon:SetTexture(MEDALLION_ICON)
+                end
+                -- class-coloured border: whose trinket is it
                 local _, class = UnitClass(unit)
-                local c = class and JugoUI.Util.ClassColorTable(class)
+                local c = class and Util.ClassColorTable(class)
                 if c then
                     f:SetBackdropBorderColor(c.r, c.g, c.b, 0.95)
                 else
@@ -95,6 +73,7 @@ function PartyTrinkets:UpdateRoster()
                 end
                 f:Show()
             else
+                f.guid = nil
                 f:Hide()
             end
         end
@@ -102,58 +81,65 @@ function PartyTrinkets:UpdateRoster()
 end
 
 function PartyTrinkets:OnSpellcast(unit, spellID)
-    local i = tonumber(unit and unit:match("^party(%d)$"))
+    local i = tonumber(type(unit) == "string" and unit:match("^party(%d)$") or nil)
     if not i then return end
-    local sid = Util.Plain(spellID) -- friendly casts are readable, but be safe
-    local cdTime = sid and TRINKETS[sid]
-    if not cdTime then return end
+    local id = Util.Plain(spellID)        -- friendly casts are readable, but be safe
+    local cooldown = id and TRINKETS[id]
+    if not cooldown then return end
     local f = self:GetIcon(i)
     if not f then return end
-    local tex = C_Spell and C_Spell.GetSpellTexture and C_Spell.GetSpellTexture(sid)
+    local tex = C_Spell and C_Spell.GetSpellTexture and C_Spell.GetSpellTexture(id)
     if tex and not Util.IsSecret(tex) then f.icon:SetTexture(tex) end
-    f.cd:SetCooldown(GetTime(), cdTime)
+    f.cd:SetCooldown(GetTime(), cooldown)
+end
+
+-- ---- lifecycle ----------------------------------------------------------------------------------------------------------
+function PartyTrinkets:OnModuleEnabled(_, name)
+    if name == "UnitFrames" and self.active then self:ApplySettings() end
+end
+
+function PartyTrinkets:OnEnable()
+    self.enabled = true
+    self.active = true
+    self:RegisterEvent("GROUP_ROSTER_UPDATE", "UpdateRoster")
+    self:RegisterEvent("PLAYER_ENTERING_WORLD", "UpdateRoster")
+    self:RegisterMessage("JUGOUI_MODULE_ENABLED", "OnModuleEnabled")
+
+    -- party1..4 spellcasts, two units per registration
+    self.castFrames = self.castFrames or {}
+    for n, group in ipairs(Kit.UnitPairs(PARTY)) do
+        self.castFrames[n] = Kit.UnitEventFrame(self.castFrames[n], { "UNIT_SPELLCAST_SUCCEEDED" }, group,
+            function(_, _, unit, _, spellID)
+                if PartyTrinkets.active then PartyTrinkets:OnSpellcast(unit, spellID) end
+            end)
+    end
+    self:UpdateRoster()
+end
+
+function PartyTrinkets:OnDisable()
+    self.enabled = false
+    self.active = false
+    for _, frame in ipairs(self.castFrames or {}) do frame:UnregisterAllEvents() end
+    for _, f in pairs(self.icons) do
+        f.guid = nil
+        f:Hide()
+    end
 end
 
 function PartyTrinkets:ApplySettings()
+    if not self:Sync() or not self.active then return end
     local size = self:GetSetting("size")
-    for i, f in pairs(self.icons) do
-        f:SetSize(size, size)
-        f:ClearAllPoints()
-        f:SetPoint("TOPLEFT", GetPlayerFrame(), "BOTTOMLEFT", (i - 1) * (size + 4), -6)
-        Util.StyleCooldownText(f.cd, size)
-    end
-    self:UpdateRoster()
-end
-
-function PartyTrinkets:Initialize()
-    if self.initialized then return end
-    if not (JugoUI.db and JugoUI.db.profile and GetPlayerFrame()) then
-        C_Timer.After(0.5, function() self:Initialize() end)
-        return
-    end
-    self.initialized = true
-    if self:GetSetting("enabled") == false then return end
-
-    local f = CreateFrame("Frame")
-    f:RegisterEvent("GROUP_ROSTER_UPDATE")
-    f:RegisterEvent("PLAYER_ENTERING_WORLD")
-    -- RegisterUnitEvent only supports two units -> global event, filter party
-    f:RegisterEvent("UNIT_SPELLCAST_SUCCEEDED")
-    f:SetScript("OnEvent", function(_, event, unit, _, spellID)
-        if event == "UNIT_SPELLCAST_SUCCEEDED" then
-            if type(unit) == "string" and unit:match("^party%d$") then
-                PartyTrinkets:OnSpellcast(unit, spellID)
-            end
-        else
-            PartyTrinkets:UpdateRoster()
+    local pf = Kit.UnitFrame("player")
+    for i = 1, #PARTY do
+        local f = self:GetIcon(i)
+        if f then
+            Kit.SetIconSlotSize(f, size)
+            if pf then Place(f, i, pf, size) end
         end
-    end)
-    self.eventFrame = f
+    end
     self:UpdateRoster()
 end
 
-local initFrame = CreateFrame("Frame")
-initFrame:RegisterEvent("PLAYER_LOGIN")
-initFrame:SetScript("OnEvent", function()
-    C_Timer.After(1.3, function() PartyTrinkets:Initialize() end)
-end)
+function PartyTrinkets:OnUpdate()
+    self:ApplySettings()
+end

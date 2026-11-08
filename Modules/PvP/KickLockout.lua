@@ -1,17 +1,21 @@
 -- JugoUI Kick Lockout
--- When your TARGET/FOCUS gets interrupted, an icon with the school-lockout
--- timer appears at their frame (below the trinket): "this caster is locked
--- for X seconds" -- your free-cast window. If YOUR interrupt landed, the icon
--- and exact lockout of your own kick spell are used (small tolerance window).
+-- When your TARGET / FOCUS gets interrupted, an icon with the school-lockout
+-- timer appears at their frame (below the trinket): "this caster is locked for X
+-- seconds" -- your free-cast window. If YOUR interrupt landed, the icon and the
+-- exact lockout of your own kick spell are used (small tolerance window).
 
 local ADDON_NAME, JugoUI = ...
 local Util = JugoUI.Util
+local Kit = JugoUI.PvPKit
 
-local KickLockout = {}
+local KickLockout = JugoUI.Core:CreateModule("KickLockout", true)
 JugoUI.KickLockout = KickLockout
+
+KickLockout.defaults = { enabled = true, size = 26 }
 
 local DEFAULT_LOCKOUT = 3
 local KICK_ICON = 132219 -- Ability_Kick (rogue Kick)
+local OWN_KICK_WINDOW = 0.15
 
 -- Interrupt spellID -> school lockout duration (seconds)
 local LOCKOUT = {
@@ -20,152 +24,158 @@ local LOCKOUT = {
     [2139] = 6, [57994] = 2, [351338] = 3, [132409] = 5, [119910] = 5,
 }
 
-local defaults = { enabled = true, size = 26 }
+local UNITS = { "target", "focus" }
+local CAST_START = {
+    UNIT_SPELLCAST_START = true, UNIT_SPELLCAST_CHANNEL_START = true, UNIT_SPELLCAST_EMPOWER_START = true,
+}
+-- event -> index (after the unit) of the "interrupted by" argument
+local CAST_KICKED = {
+    UNIT_SPELLCAST_INTERRUPTED = 3, UNIT_SPELLCAST_CHANNEL_STOP = 3, UNIT_SPELLCAST_EMPOWER_STOP = 4,
+}
 
 KickLockout.slots = {}
-local pendingPlayerKick = nil -- { texture, duration, time }
+local kicked = {}            -- unit -> true once this cast's interrupt was shown
+local pendingPlayerKick      -- { texture, duration, time }
 
-function KickLockout:GetSetting(key)
-    if JugoUI.db and JugoUI.db.profile and JugoUI.db.profile.kicklockout then
-        local v = JugoUI.db.profile.kicklockout[key]
-        if v ~= nil then return v end
-    end
-    return defaults[key]
-end
-
-local function GetUF(unit)
-    return JugoUI.UnitFrames and JugoUI.UnitFrames.frames and JugoUI.UnitFrames.frames[unit]
-end
-
-function KickLockout:GetSlot(unit)
-    if self.slots[unit] then return self.slots[unit] end
-    local uf = GetUF(unit)
-    if not uf then return nil end
-    local size = self:GetSetting("size")
-
-    local slot = CreateFrame("Frame", "JugoUI_KickLockout_" .. unit, uf, "BackdropTemplate")
-    slot:SetSize(size, size)
-    -- Below the trinket slot when it exists, otherwise right of the frame
+-- ---- slots -----------------------------------------------------------------------------------------------------------------
+-- Below the trinket slot when it exists, otherwise right of the frame.
+local function Place(slot, unit, uf)
+    slot:ClearAllPoints()
     local trinket = JugoUI.Trinkets and JugoUI.Trinkets.slots and JugoUI.Trinkets.slots[unit]
     if trinket then
         slot:SetPoint("TOP", trinket, "BOTTOM", 0, -4)
     else
         slot:SetPoint("LEFT", uf, "RIGHT", 6, -20)
     end
-    slot:SetBackdrop({
-        bgFile = "Interface\\Buttons\\WHITE8X8",
-        edgeFile = "Interface\\Buttons\\WHITE8X8",
-        edgeSize = 1,
-    })
-    slot:SetBackdropColor(0.03, 0.03, 0.05, 0.95)
-    slot:SetBackdropBorderColor(1, 0.2, 0.2, 1)
+end
 
-    local icon = slot:CreateTexture(nil, "ARTWORK")
-    icon:SetPoint("TOPLEFT", 1, -1)
-    icon:SetPoint("BOTTOMRIGHT", -1, 1)
-    icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-    slot.icon = icon
+function KickLockout:GetSlot(unit)
+    if self.slots[unit] then return self.slots[unit] end
+    local uf = Kit.UnitFrame(unit)
+    if not uf then return nil end
 
-    local cd = CreateFrame("Cooldown", nil, slot, "CooldownFrameTemplate")
-    cd:SetAllPoints(icon)
-    cd:SetDrawEdge(false)
-    if cd.SetHideCountdownNumbers then cd:SetHideCountdownNumbers(false) end
-    Util.StyleCooldownText(cd, size)
-    slot.cd = cd
-
-    slot:Hide()
+    local slot = Kit.CreateIconSlot(uf, "JugoUI_KickLockout_" .. unit, self:GetSetting("size"), { 1, 0.2, 0.2, 1 })
+    slot.unit = unit
+    Place(slot, unit, uf)
     self.slots[unit] = slot
     return slot
 end
 
+function KickLockout:HideSlot(unit)
+    local slot = self.slots[unit]
+    if not slot then return end
+    slot.token = (slot.token or 0) + 1       -- invalidates a pending hide timer
+    slot:Hide()
+end
+
 function KickLockout:ShowLockout(unit, texture, duration)
     local slot = self:GetSlot(unit)
-    if not slot or self:GetSetting("enabled") == false then return end
+    if not slot or not self.active then return end
+    duration = duration or DEFAULT_LOCKOUT
+
+    Place(slot, unit, slot:GetParent())
     slot.icon:SetTexture(texture or KICK_ICON)
-    slot.cd:SetCooldown(GetTime(), duration or DEFAULT_LOCKOUT)
+    slot.cd:SetCooldown(GetTime(), duration)
     slot:Show()
-    if slot._hideTimer then slot._hideTimer:Cancel() end
-    slot._hideTimer = C_Timer.NewTimer(duration or DEFAULT_LOCKOUT, function()
-        slot:Hide()
+
+    slot.token = (slot.token or 0) + 1
+    local token = slot.token
+    C_Timer.After(duration, function()
+        if slot.token == token then slot:Hide() end
     end)
 end
 
-local kicked = {} -- anti double-trigger per unit
-
-local function OnUnitEvent(unit, event, ...)
-    if unit ~= "target" and unit ~= "focus" then return end
-
-    if event == "UNIT_SPELLCAST_START" or event == "UNIT_SPELLCAST_CHANNEL_START"
-       or event == "UNIT_SPELLCAST_EMPOWER_START" then
+-- ---- events ---------------------------------------------------------------------------------------------------------------
+function KickLockout:OnUnitCast(event, unit, ...)
+    if not self.active then return end
+    if CAST_START[event] then
         kicked[unit] = false
         return
     end
 
-    local kickedBy
-    if event == "UNIT_SPELLCAST_INTERRUPTED" or event == "UNIT_SPELLCAST_CHANNEL_STOP" then
-        kickedBy = select(3, ...)
-    elseif event == "UNIT_SPELLCAST_EMPOWER_STOP" then
-        kickedBy = select(4, ...)
-    end
+    local byIndex = CAST_KICKED[event]
+    local kickedBy = byIndex and select(byIndex, ...)
     if not kickedBy then return end
     if kicked[unit] then return end
     kicked[unit] = true
 
-    -- Only for enemies (your own casts being kicked is a different problem...)
+    -- Enemies only: your own casts being kicked is a different problem.
     if not UnitExists(unit) or not UnitCanAttack("player", unit) then return end
 
     local texture, duration = KICK_ICON, DEFAULT_LOCKOUT
-    if pendingPlayerKick and (GetTime() - pendingPlayerKick.time) <= 0.15 then
+    if pendingPlayerKick and (GetTime() - pendingPlayerKick.time) <= OWN_KICK_WINDOW then
         texture, duration = pendingPlayerKick.texture, pendingPlayerKick.duration
     end
-    KickLockout:ShowLockout(unit, texture, duration)
+    self:ShowLockout(unit, texture, duration)
 end
 
-function KickLockout:Initialize()
-    if self.initialized then return end
-    if not (JugoUI.db and JugoUI.db.profile and GetUF("target")) then
-        C_Timer.After(0.5, function() self:Initialize() end)
-        return
-    end
-    self.initialized = true
-    if self:GetSetting("enabled") == false then return end
-
-    -- Own interrupt casts: remember texture + exact lockout for 0.15s
-    local pf = CreateFrame("Frame")
-    pf:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player")
-    pf:SetScript("OnEvent", function(_, _, _, _, spellID)
-        local sid = Util.Plain(spellID)
-        local dur = sid and LOCKOUT[sid]
-        if not dur then return end
-        local tex = C_Spell and C_Spell.GetSpellTexture and C_Spell.GetSpellTexture(sid)
-        pendingPlayerKick = { texture = (not Util.IsSecret(tex)) and tex or KICK_ICON,
-                              duration = dur, time = GetTime() }
-    end)
-
-    local f = CreateFrame("Frame")
-    for _, ev in ipairs({ "UNIT_SPELLCAST_START", "UNIT_SPELLCAST_CHANNEL_START",
-                          "UNIT_SPELLCAST_EMPOWER_START", "UNIT_SPELLCAST_INTERRUPTED",
-                          "UNIT_SPELLCAST_CHANNEL_STOP", "UNIT_SPELLCAST_EMPOWER_STOP" }) do
-        pcall(f.RegisterUnitEvent, f, ev, "target", "focus")
-    end
-    f:RegisterEvent("PLAYER_TARGET_CHANGED")
-    f:RegisterEvent("PLAYER_FOCUS_CHANGED")
-    f:SetScript("OnEvent", function(_, event, unit, ...)
-        if event == "PLAYER_TARGET_CHANGED" then
-            kicked.target = false
-            if self.slots.target then self.slots.target:Hide() end
-        elseif event == "PLAYER_FOCUS_CHANGED" then
-            kicked.focus = false
-            if self.slots.focus then self.slots.focus:Hide() end
-        else
-            OnUnitEvent(unit, event, ...)
-        end
-    end)
-    self.eventFrame = f
+-- Own interrupt casts: remember texture + exact lockout for a moment.
+function KickLockout:OnPlayerCast(_, _, _, spellID)
+    local id = Util.Plain(spellID)
+    local duration = id and LOCKOUT[id]
+    if not duration then return end
+    local tex = C_Spell and C_Spell.GetSpellTexture and C_Spell.GetSpellTexture(id)
+    pendingPlayerKick = {
+        texture = (tex and not Util.IsSecret(tex)) and tex or KICK_ICON,
+        duration = duration,
+        time = GetTime(),
+    }
 end
 
-local initFrame = CreateFrame("Frame")
-initFrame:RegisterEvent("PLAYER_LOGIN")
-initFrame:SetScript("OnEvent", function()
-    C_Timer.After(1.4, function() KickLockout:Initialize() end)
-end)
+function KickLockout:OnTarget()
+    kicked.target = false
+    self:HideSlot("target")
+end
+
+function KickLockout:OnFocus()
+    kicked.focus = false
+    self:HideSlot("focus")
+end
+
+function KickLockout:OnModuleEnabled(_, name)
+    if name == "UnitFrames" and self.active then self:ApplySettings() end
+end
+
+-- ---- lifecycle ----------------------------------------------------------------------------------------------------------
+function KickLockout:OnEnable()
+    self.enabled = true
+    self.active = true
+    for _, unit in ipairs(UNITS) do self:GetSlot(unit) end
+
+    -- target / focus casts and the player's own successful casts, nothing else
+    local events = {}
+    for event in pairs(CAST_START) do events[#events + 1] = event end
+    for event in pairs(CAST_KICKED) do events[#events + 1] = event end
+    self.castFrame = Kit.UnitEventFrame(self.castFrame, events, UNITS, function(_, event, unit, ...)
+        KickLockout:OnUnitCast(event, unit, ...)
+    end)
+    self.playerFrame = Kit.UnitEventFrame(self.playerFrame, { "UNIT_SPELLCAST_SUCCEEDED" }, { "player" },
+        function(_, event, ...) KickLockout:OnPlayerCast(event, ...) end)
+
+    self:RegisterEvent("PLAYER_TARGET_CHANGED", "OnTarget")
+    self:RegisterEvent("PLAYER_FOCUS_CHANGED", "OnFocus")
+    self:RegisterMessage("JUGOUI_MODULE_ENABLED", "OnModuleEnabled")
+end
+
+function KickLockout:OnDisable()
+    self.enabled = false
+    self.active = false
+    if self.castFrame then self.castFrame:UnregisterAllEvents() end
+    if self.playerFrame then self.playerFrame:UnregisterAllEvents() end
+    pendingPlayerKick = nil
+    wipe(kicked)
+    for _, unit in ipairs(UNITS) do self:HideSlot(unit) end
+end
+
+function KickLockout:ApplySettings()
+    if not self:Sync() or not self.active then return end
+    local size = self:GetSetting("size")
+    for _, unit in ipairs(UNITS) do
+        local slot = self:GetSlot(unit)
+        if slot then Kit.SetIconSlotSize(slot, size) end
+    end
+end
+
+function KickLockout:OnUpdate()
+    self:ApplySettings()
+end

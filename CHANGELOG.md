@@ -5,6 +5,67 @@ Jede Version trägt einen Namen: `vX.Y.Z "Name"`.
 
 ---
 
+## v1.2.10 "PvP" (2026-11-08)
+
+Neubau Phase 11: alle PvP-Module von Grund auf neu -- PvP, DRTracker, Trinkets,
+Immunities, KickLockout, PartyTrinkets, EnemyCooldowns, ArenaAlerts, BuffReminder
+und ArenaFrames. Gespeicherte Einstellungen bleiben kompatibel (`pvp`, `drtracker`,
+`trinkets`, `immunities`, `kicklockout`, `partytrinkets`, `enemycd`, `arenaalerts`,
+`buffreminder`, `arenaframes` samt gespeicherter Positionen); die oeffentlichen
+Namen (`JugoUI.ArenaFrames:Unlock/Lock/ResetPosition`, `Trinkets.arenaIcons` ...)
+und der Chat-Befehl `/jugoarena` sind unveraendert.
+
+### Changed
+- **Alle zehn laufen ueber den Core** (`CreateModule(name, true)`): Ein- und
+  Ausschalten im Spiel (Config-Haken oder Profilwechsel) wirkt sofort, auch bei
+  den Arena-Frames ("Reload noetig" entfaellt). Kein Modul startet sich mehr
+  selbst mit Login-Timer und Wiederhol-Schleifen.
+- **Events pro Einheit**: Aura-, Cast-, Health- und Power-Ereignisse laufen ueber
+  `RegisterUnitEvent` nur noch fuer die Einheiten, die das Modul braucht (Target /
+  Focus, `arenaN`, `partyN`). Vorher hoerten Immunities, ArenaAlerts, PartyTrinkets,
+  ArenaFrames und die Low-HP-Warnung global auf jede Einheit im Spiel.
+- **Gemeinsamer Baukasten** (`JugoUI.PvPKit`): Banner (vorher zwei getrennte),
+  Icon-Slot, Einheitenframes. Der native DR-Schalter (`spellDiminishPVPEnemiesEnabled`)
+  wird von DRTracker und Arena-Frames gemeinsam angefordert und beim Abschalten auf
+  den Wert des Spielers zurueckgesetzt (vorher setzte DRTracker ihn hart auf 0).
+- **Tab-Targeting nur auf Spieler**: statt nach dem Tab erneut `TargetNearestEnemy`
+  aufzurufen, wird Tab in Arena / Schlachtfeld auf Blizzards Befehl "naechster
+  gegnerischer Spieler" gelegt (Override-Binding, nur ausserhalb des Kampfes,
+  verschwindet beim Verlassen oder Ausschalten).
+- **Arena-Frames**: Sicherheits-Frames werden nur ausserhalb des Kampfes angelegt,
+  angeordnet und ein-/ausgeschaltet (Aenderungen im Kampf warten bis zum Kampfende;
+  beim Ausschalten im Kampf sind sie sofort unsichtbar). Blizzards `CompactArenaFrame`
+  wird reversibel versteckt und beim Ausschalten zurueckgegeben; das geliehene
+  DR-Tray geht samt Elternframe, Position, Strata und Ebene zurueck. Hoehenaenderungen
+  skalieren jetzt auch Spec-Icon und Schrift. Die Castbar laeuft in Arena ueber
+  `SetTimerDuration`; "nicht kickbar" (auch als geheimer Wert) faerbt grau.
+- Einzelne Beobachter: EnemyCooldowns-Ticker laeuft nur, solange Cooldowns offen sind;
+  das Fenster sortiert nach Ablaufzeit (vorher sprangen die Icons); BuffReminder
+  fragt Waffen-Imbues nur bei Schamanen regelmaessig ab (Schurken-Gifte sind Auren).
+
+### Fixed
+- PartyTrinkets: wechselte ein Mitspieler den Platz, blieb der Trinket-Cooldown des
+  Vorgaengers stehen.
+- KickLockout: der Platz unter dem Trinket-Slot wurde nur beim Erzeugen bestimmt.
+- DRTracker/Arena-Frames schalteten sich gegenseitig das Blizzard-DR ab.
+- Unlesbare (geheime) Namen oder GUIDs konnten in Low-HP-Warnung und Gegner-CDs
+  Fehler ausloesen.
+
+### Removed
+- Die Kill- und Unterbrechungs-Ansage lief nie (das Combat-Log ist auf Retail fuer
+  Addons gesperrt, der Code registrierte es bewusst nicht). Sie ist jetzt nur auf den
+  Classic-Clients aktiv; die zugehoerigen Config-Eintraege erscheinen nur dort.
+  Gespeicherte Werte bleiben erhalten.
+
+### Hinweise
+- Nur mit simulierten WoW-Funktionen getestet (214 Pruefungen fuer PvP, alle 10
+  Suites gruen), noch nicht im Spiel. Im Spiel pruefen: Tab in Arena/BG waehlt nur
+  Spieler und gibt Tab beim Verlassen zurueck; Arena-Frames in Prep-Raum, Arena und
+  Testmodus (`/jugoarena test`), DR-Tray an den Frames, Gegner-Castbar; Trinket-,
+  Immunity- und Kick-Icons am Target/Focus; Healer-CC-, Stealth- und Queue-Warnungen;
+  Ein-/Ausschalten der Module im Kampf.
+- Der Gegner-Cooldown-Tracker bleibt auf Retail ab 12.0.7 gesperrt (Blizzard-Vorgabe).
+
 ## v1.2.9 "Nameplates" (2026-11-08)
 
 Neubau Phase 10: Nameplates von Grund auf neu. Gespeicherte Einstellungen

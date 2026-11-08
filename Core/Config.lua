@@ -3366,14 +3366,17 @@ function Config:CreatePvPPanel(parent)
     y = self:CreateCheckbox(panel, y, "Selbst verfolgen", "pvp", "lowHealthTrackSelf", false, "Warnen, wenn du niedrig bist", ApplyPvP)
     y = self:CreateDropdown(panel, y, "Chat-Kanal", "pvp", "lowHealthChannel", {"none", "say", "yell", "party", "raid"}, "none", ApplyPvP)
 
-    y = y - 10
-    y = self:CreateHeader(panel, y, "Unterbrechungs-Ansage")
-    y = self:CreateCheckbox(panel, y, "Interrupt-Warnung aktivieren", "pvp", "interruptAnnounce", true, "Visuelle Warnung beim Unterbrechen anzeigen", ApplyPvP)
-    y = self:CreateDropdown(panel, y, "Chat-Kanal", "pvp", "interruptChannel", {"none", "say", "yell", "party", "raid"}, "none", ApplyPvP)
+    -- Interrupt / kill announcements need the combat log, which retail 12.x closes to addons.
+    if not JugoUI.IS_MAINLINE then
+        y = y - 10
+        y = self:CreateHeader(panel, y, "Unterbrechungs-Ansage")
+        y = self:CreateCheckbox(panel, y, "Interrupt-Warnung aktivieren", "pvp", "interruptAnnounce", true, "Visuelle Warnung beim Unterbrechen anzeigen", ApplyPvP)
+        y = self:CreateDropdown(panel, y, "Chat-Kanal", "pvp", "interruptChannel", {"none", "say", "yell", "party", "raid"}, "none", ApplyPvP)
 
-    y = y - 10
-    y = self:CreateHeader(panel, y, "Kill-Ansage")
-    y = self:CreateCheckbox(panel, y, "Kill-Emote aktivieren", "pvp", "killAnnounce", true, "Zufälliges /me-Emote beim tödlichen Schlag senden", ApplyPvP)
+        y = y - 10
+        y = self:CreateHeader(panel, y, "Kill-Ansage")
+        y = self:CreateCheckbox(panel, y, "Kill-Emote aktivieren", "pvp", "killAnnounce", true, "Zufälliges /me-Emote beim tödlichen Schlag senden", ApplyPvP)
+    end
 
     y = y - 10
     y = self:CreateHeader(panel, y, "Eigene Cooldown-Tracker")
@@ -3400,7 +3403,7 @@ function Config:CreatePvPPanel(parent)
 
     y = self:CreateDesc(panel, y, "Eigene arena1-3 Frames: Spec-Icon, klassengefärbte HP, Trinket-CD und natives DR direkt am Frame. Linksklick = Target, Rechtsklick = Focus. Test: /jugoarena test")
 
-    y = self:CreateCheckbox(panel, y, "Arena-Frames aktivieren", "arenaframes", "enabled", true, "Eigene Arena-Gegner-Frames (Reload nötig)", nil)
+    y = self:CreateCheckbox(panel, y, "Arena-Frames aktivieren", "arenaframes", "enabled", true, "Eigene Arena-Gegner-Frames", ApplyArenaFrames)
     y = self:CreateCheckbox(panel, y, "Blizzard-Arena-Frames ausblenden", "arenaframes", "hideBlizzard", true, "Blizzards CompactArenaFrame verstecken", ApplyArenaFrames)
     y = self:CreateCheckbox(panel, y, "Trinket zeigen", "arenaframes", "showTrinket", true, "Trinket-Cooldown rechts am Frame", ApplyArenaFrames)
     y = self:CreateCheckbox(panel, y, "Racial zeigen", "arenaframes", "showRacial", true, "Racial-Cooldown neben dem Trinket (inkl. Shared-CD)", ApplyArenaFrames)
@@ -3432,14 +3435,19 @@ function Config:CreatePvPPanel(parent)
     y = self:CreateDesc(panel, y, "Banner-Warnungen: eigener Healer in CC (rot), Gegner-Healer in CC (grün), Gegner in Stealth (gelb) + Queue-Countdown.")
 
     y = self:CreateCheckbox(panel, y, "Healer-CC-Alerts", "arenaalerts", "healerAlerts", true, "Warnung wenn dein/ihr Healer in CC ist", nil)
+    local function ApplyAlerts()
+        if JugoUI.ArenaAlerts and JugoUI.ArenaAlerts.ApplySettings then JugoUI.ArenaAlerts:ApplySettings() end
+    end
     y = self:CreateCheckbox(panel, y, "Stealth-Alert", "arenaalerts", "stealthAlert", true, "Banner + Auge am Frame wenn Gegner stealtht", nil)
     y = self:CreateCheckbox(panel, y, "Auto-Marker (Arena)", "arenaalerts", "autoMark", true, "Markiert beim Arena-Betreten automatisch die freundlichen Spieler mit Raid-Symbolen", nil)
     y = self:CreateCheckbox(panel, y, "Alert-Sounds", "arenaalerts", "alertSounds", true, "Raid-Warning-Sound bei Alerts", nil)
-    y = self:CreateCheckbox(panel, y, "SafeQueue-Countdown", "arenaalerts", "safeQueue", true, "Verbleibende Zeit auf dem Queue-Annehmen-Dialog", nil)
-    y = self:CreateCheckbox(panel, y, "Feign-Death-Erkennung", "arenaalerts", "feignAlert", true, "FEIGN!-Tag + Banner wenn der Hunter sich nur totstellt", nil)
-    y = self:CreateCheckbox(panel, y, "Precog-Anzeige", "arenaalerts", "precogAlert", true, "PRECOG!-Tag am Gegner, wenn er Precognition hat (auf Retail 12.0.7 secret-sicher erraten)", nil)
+    y = self:CreateCheckbox(panel, y, "SafeQueue-Countdown", "arenaalerts", "safeQueue", true, "Verbleibende Zeit auf dem Queue-Annehmen-Dialog", ApplyAlerts)
+    y = self:CreateCheckbox(panel, y, "Feign-Death-Erkennung", "arenaalerts", "feignAlert", true, "FEIGN!-Tag + Banner wenn der Hunter sich nur totstellt", ApplyAlerts)
+    y = self:CreateCheckbox(panel, y, "Precog-Anzeige", "arenaalerts", "precogAlert", true, "PRECOG!-Tag am Gegner, wenn er Precognition hat (auf Retail 12.0.7 secret-sicher erraten)", ApplyAlerts)
     y = self:CreateCheckbox(panel, y, "Ausrüstungs-Warnung", "arenaalerts", "gearReminder", true, "Warnt beim Queue-Pop bei stark beschädigter Ausrüstung", nil)
-    y = self:CreateCheckbox(panel, y, "Kick-Lockout am Frame", "kicklockout", "enabled", true, "Zeigt die Schulsperre am unterbrochenen Target/Focus", nil)
+    y = self:CreateCheckbox(panel, y, "Kick-Lockout am Frame", "kicklockout", "enabled", true, "Zeigt die Schulsperre am unterbrochenen Target/Focus", function()
+        if JugoUI.KickLockout and JugoUI.KickLockout.ApplySettings then JugoUI.KickLockout:ApplySettings() end
+    end)
     y = self:CreateCheckbox(panel, y, "Queue-Pop-Sound", "arenaalerts", "queueSound", true, "Lauter Sound + Taskbar-Blinken wenn die Queue aufgeht", nil)
     y = self:CreateCheckbox(panel, y, "Loss-of-Control-Alert", "lossofcontrol", "enabled", true, "Großes CC-Icon + Timer mittig, wenn DU kontrolliert wirst (Stun/Fear/Silence). Über 'Unlock All' verschiebbar", function()
         if JugoUI.LossOfControl and JugoUI.LossOfControl.Update then JugoUI.LossOfControl:Update() end
@@ -3459,7 +3467,7 @@ function Config:CreatePvPPanel(parent)
     y = self:CreateDesc(panel, y, "Trinket-/CC-Break-Status deiner Mitspieler unter dem Player-Frame (Rahmen = Klassenfarbe).")
 
     y = self:CreateCheckbox(panel, y, "Gruppen-Trinkets aktivieren", "partytrinkets", "enabled", true, "Mitspieler-Trinkets anzeigen", function()
-        if JugoUI.PartyTrinkets then JugoUI.PartyTrinkets:UpdateRoster() end
+        if JugoUI.PartyTrinkets and JugoUI.PartyTrinkets.ApplySettings then JugoUI.PartyTrinkets:ApplySettings() end
     end)
     y = self:CreateSlider(panel, y, "Icon-Größe", "partytrinkets", "size", 18, 40, 2, 24, function()
         if JugoUI.PartyTrinkets and JugoUI.PartyTrinkets.ApplySettings then JugoUI.PartyTrinkets:ApplySettings() end
@@ -3472,12 +3480,7 @@ function Config:CreatePvPPanel(parent)
     y = self:CreateDesc(panel, y, "Aktiviert Blizzards natives PvP-DR auf den Arena-Gegnerframes (Stun/Incap/Silence/Disorient). Reload empfohlen nach Aktivierung.")
 
     y = self:CreateCheckbox(panel, y, "DR-Tracker aktivieren", "drtracker", "enabled", true, "Native PvP DR auf Arena-Gegnern", function()
-        if not JugoUI.DRTracker then return end
-        if JugoUI.db.profile.drtracker and JugoUI.db.profile.drtracker.enabled then
-            JugoUI.DRTracker:Enable()
-        else
-            JugoUI.DRTracker:Disable()
-        end
+        if JugoUI.DRTracker and JugoUI.DRTracker.ApplySettings then JugoUI.DRTracker:ApplySettings() end
     end)
 
     -- Trinket Tracker Section
@@ -3490,9 +3493,7 @@ function Config:CreatePvPPanel(parent)
         if JugoUI.Trinkets and JugoUI.Trinkets.ApplySettings then JugoUI.Trinkets:ApplySettings() end
     end
 
-    y = self:CreateCheckbox(panel, y, "Trinket-Tracker aktivieren", "trinkets", "enabled", true, "Trinket-CD am Target-/Focus-Frame (fixiert)", function()
-        if JugoUI.Trinkets then JugoUI.Trinkets:UpdateAll() end
-    end)
+    y = self:CreateCheckbox(panel, y, "Trinket-Tracker aktivieren", "trinkets", "enabled", true, "Trinket-CD am Target-/Focus-Frame (fixiert)", UpdateTrinkets)
     y = self:CreateSlider(panel, y, "Icon-Größe", "trinkets", "size", 20, 60, 2, 30, UpdateTrinkets)
 
     -- Immunity / Defensive Tracker Section
@@ -3505,9 +3506,7 @@ function Config:CreatePvPPanel(parent)
         if JugoUI.Immunities and JugoUI.Immunities.ApplySettings then JugoUI.Immunities:ApplySettings() end
     end
 
-    y = self:CreateCheckbox(panel, y, "Immunitäts-Tracker aktivieren", "immunities", "enabled", true, "Defensives/Immunitäten am Target-/Focus-Frame (fixiert)", function()
-        if JugoUI.Immunities then JugoUI.Immunities:UpdateAll() end
-    end)
+    y = self:CreateCheckbox(panel, y, "Immunitäts-Tracker aktivieren", "immunities", "enabled", true, "Defensives/Immunitäten am Target-/Focus-Frame (fixiert)", UpdateImmunities)
     y = self:CreateSlider(panel, y, "Icon-Größe", "immunities", "size", 20, 60, 2, 30, UpdateImmunities)
 
     -- Enemy Cooldown Tracker Section
