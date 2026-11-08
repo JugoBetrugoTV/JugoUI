@@ -4338,68 +4338,12 @@ function Config:CreateSkinsPanel(parent)
     -- Settings section
     y = self:CreateHeader(scrollChild, y, "Skin-Optionen")
 
-    y = self:CreateCheckbox(scrollChild, y, "Dunkler Modus", "skins", "darkMode", true, "Dunklere UI-Hintergründe nutzen", function()
-        ApplyTheme()
-    end)
-
-    y = self:CreateCheckbox(scrollChild, y, "Glow-Effekte", "skins", "glowEffects", true, "Leuchteffekte auf UI-Elementen aktivieren", function()
-        ApplyTheme()
-    end)
-
-    y = self:CreateCheckbox(scrollChild, y, "Sanfte Animationen", "skins", "smoothAnimations", true, "Sanfte UI-Animationen aktivieren", function()
-        ApplyTheme()
-    end)
-
-    y = self:CreateCheckbox(scrollChild, y, "Blizzard-Frames skinnen", "skins", "skinBlizzard", true, "Theme auf Blizzard-Frames anwenden", function()
-        if JugoUI.Skins then
-            if JugoUI.db.profile.skins and JugoUI.db.profile.skins.skinBlizzard then
-                JugoUI.Skins:SkinBlizzardFrames()
-            end
-        end
+    y = self:CreateCheckbox(scrollChild, y, "Blizzard-Frames skinnen", "skins", "skinBlizzard", true, "Theme-Farbe auf die Rahmen von Händler, Quest, Post usw. anwenden", function()
+        if JugoUI.Skins and JugoUI.Skins.ApplySettings then JugoUI.Skins:ApplySettings() end
     end)
 
     y = self:CreateCheckbox(scrollChild, y, "Eigener Settings-Rahmen", "skins", "customFrame", false, "Eigene Textur für Hintergrund + Rahmen des Einstellungsfensters (Textures/Config/Window_BG + Window_Border) – /reload nötig", function()
         print(JugoUI.T("|cff00ff00JugoUI:|r /reload, damit der Settings-Rahmen umschaltet."))
-    end)
-
-    y = y - 10
-    y = self:CreateSlider(scrollChild, y, "Schrift-Skalierung (%)", "skins", "fontScale", 50, 150, 5, 100, function()
-        ApplyTheme()
-    end)
-
-    y = y - 20
-    y = self:CreateHeader(scrollChild, y, "Erweiterte Optionen")
-
-    y = self:CreateDropdown(scrollChild, y, "Rahmen-Stil", "skins", "borderStyle", {"thin", "thick", "glow", "none"}, "thin", function()
-        ApplyTheme()
-    end)
-
-    y = self:CreateDropdown(scrollChild, y, "Textur-Stil", "skins", "textureStyle", {"flat", "gradient", "glossy", "matte"}, "flat", function()
-        ApplyTheme()
-    end)
-
-    y = self:CreateDropdown(scrollChild, y, "Lebensbalken-Stil", "skins", "healthBarStyle", {"smooth", "segmented", "classic", "rounded"}, "smooth", function()
-        ApplyTheme()
-    end)
-
-    y = self:CreateSlider(scrollChild, y, "Schatten-Intensität (%)", "skins", "shadowIntensity", 0, 100, 10, 50, function()
-        ApplyTheme()
-    end)
-
-    y = self:CreateSlider(scrollChild, y, "Animations-Tempo (%)", "skins", "animationSpeed", 50, 200, 10, 100, function()
-        ApplyTheme()
-    end)
-
-    y = self:CreateCheckbox(scrollChild, y, "Abgerundete Ecken", "skins", "roundedCorners", false, "Abgerundete Ecken an Frames nutzen", function()
-        ApplyTheme()
-    end)
-
-    y = self:CreateCheckbox(scrollChild, y, "Button-Hover-Glow", "skins", "buttonHoverGlow", true, "Leuchten beim Überfahren von Buttons", function()
-        ApplyTheme()
-    end)
-
-    y = self:CreateCheckbox(scrollChild, y, "Panel-Schatten", "skins", "panelShadows", true, "Schatten an Panels hinzufügen", function()
-        ApplyTheme()
     end)
 
     y = y - 20

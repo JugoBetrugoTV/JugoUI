@@ -5,6 +5,67 @@ Jede Version trägt einen Namen: `vX.Y.Z "Name"`.
 
 ---
 
+## v1.2.4 "Chat und Skins" (2026-11-08)
+
+Neubau Phase 5: Chat und Skins von Grund auf neu. Gespeicherte Einstellungen
+bleiben kompatibel (`chat`, `skins`, `theme`); die oeffentlichen Methoden
+(`ApplySettings`, `ApplyThemeBorder`, `ApplyTheme`, `GetThemeColor`,
+`SetThemeColor`, `ApplyPreset`, `ApplyClassColor`, `ApplyFactionColor`,
+`SkinBlizzardFrames` ...) sind unveraendert.
+
+### Changed
+- **Beide laufen ueber den Core** (`CreateModule(name, true)`): kein
+  `PLAYER_LOGIN`-/1-s-Timer-Start mehr, Ein- und Ausschalten wirkt sofort.
+- **Chat gibt alles zurueck, wenn er aus ist**: Blizzards Chatfenster (Alpha,
+  Maus, Mausrad), die Tabs, die Button-Leiste und die Eingabezeile (Position,
+  Rahmenstufe, Hoehe, Schrift, Alt-Pfeil-Modus, Dekotexturen) werden beim
+  Ausschalten wieder so gesetzt, wie sie vorher waren.
+- **Zeitstempel**: werden nur noch in unserer Anzeige vorangestellt. Blizzards
+  `CHAT_TIMESTAMP_FORMAT` und die CVar `showTimestamps` werden nicht mehr
+  veraendert -- eine getaintete Chat-Verarbeitung bekommt in 12.x Probleme mit
+  geheimen Nachrichten. Hat der Spieler Blizzards Zeitstempel selbst an, gibt es
+  keinen doppelten. Aus der Historie nachgeladene Zeilen haben keinen (die
+  Uhrzeit ist nicht bekannt).
+- **Klassenfarben** (`classColors`): setzt die CVar `chatClassColorOverride`
+  und stellt den Wert des Spielers beim Abschalten der Option oder des Moduls
+  wieder her.
+- **Geheime Nachrichten** (12.x, Begegnungen / M+): werden unveraendert
+  durchgereicht, nie bearbeitet; die Kopierfunktion ueberspringt sie.
+- **Fensterliste**: Tabs werden auch bei `UPDATE_CHAT_WINDOWS` /
+  `UPDATE_FLOATING_CHAT_WINDOWS` neu aufgebaut (zusammengefasst, ein Timer), ein
+  geschlossenes, ausgewaehltes Fenster wird nicht mehr angezeigt. Die
+  Anzeige des Kampflogs wird erst beim ersten Oeffnen des Tabs angelegt.
+- **Eingabezeile**: Andocken auch ueber `ChatFrameUtil` (12.x) und beim Anzeigen.
+- **Fenstergroesse/-position** wird mit dem Ankerpunkt gespeichert (alte Eintraege
+  laden weiter); Hintergrund-Deckkraft gilt jetzt auch fuer Kopfleiste und Leiste.
+- **Skins**: ein erneutes Faerben bereits gefaerbter Blizzard-Rahmen klappt jetzt
+  (vorher blieb die alte Farbe nach einem Theme-Wechsel). Das Modul schreibt keine
+  Felder mehr in Blizzard-Frames, "Blizzard-Frames skinnen" schaltet live um und
+  gibt die Rahmenfarbe beim Ausschalten zurueck. Ein fehlerhaftes Modul beim
+  Theme-Wechsel stoppt die uebrigen nicht mehr.
+
+### Fixed
+- **URL-Erkennung** (`urlLinks`) tat nichts: http(s)- und www-Adressen sind jetzt
+  anklickbare Links in der Theme-Farbe; ein Klick zeigt die Adresse zum Kopieren.
+- **Suchen** in der Kopierfunktion (Lupe in der Leiste) filtert jetzt wirklich;
+  die doppelte zweite Kopier-Schaltflaeche ist entfernt.
+- **Item-/Spell-Links** zeigen beim Darueberfahren den Tooltip.
+- **"Kopier-Button"** (`copyChat`, Setup-Assistent) blendet die Lupe aus.
+- **Theme-Wechsel** erreichte den Chat nie (`ApplyThemeBorder` fehlte); Akzentlinie,
+  Eckenglanz, Badge, Eingabezeile und Tabs folgen jetzt dem Theme.
+- `ColorText(text)` ohne Farbe nutzte nur den Rot-Kanal des Themes.
+
+### Removed
+- Zwoelf wirkungslose Skins-Optionen im Config-Fenster (Dunkler Modus,
+  Glow-Effekte, Sanfte Animationen, Schrift-Skalierung, Rahmen-/Textur-/
+  Lebensbalken-Stil, Schatten-Intensitaet, Animations-Tempo, Abgerundete Ecken,
+  Button-Hover-Glow, Panel-Schatten): sie wurden nirgends ausgewertet. Gespeicherte
+  Werte bleiben unberuehrt in der Datenbank.
+- `Skins.backgroundStyles` (nirgends verwendet), die leeren Chat-Kompatibilitaets-
+  methoden (`GetFont`, `HideBlizzardButtons`, `UpdateButtonVisibility`,
+  `StyleAllTabs`) und die toten Theme-Ziele `PartyRaid`, `FloatingCombatText`,
+  `QoL.infoFrame`.
+
 ## v1.2.3 "Nebenmodule" (2026-11-08)
 
 Neubau Phase 4: PrivateAuras, PartyCooldowns und CombatFeedback von Grund auf
