@@ -55,8 +55,8 @@ Export / Import), `Panels1-3.lua` und `Credits.lua` (je ein Builder pro Kategori
 - **Falsche Standardwerte** (die Anzeige wich vom Modul ab): Portrait-Stil, Zeilenabstand
   im Chat, Icon-Groesse der Immunitaeten, Nameplate-Hoehe; die Standardwerte der
   Raid Frames im Modul folgen der Blizzard-Frames-Vorgabe.
-- Die Theme-Buttons "Position zuruecksetzen" usw. werden unabhaengig von der
-  Locale rot gefaerbt (`lower()` auf Umlauten).
+- Die Farbe der Aktions-Buttons ("... zuruecksetzen" rot, "entsperren" gruen) haengt
+  nicht mehr von der Locale ab (`lower()` veraendert Umlaute).
 - Fehler in einem Panel-Builder oder beim Entsperren eines Moduls brechen nicht mehr
   das ganze Fenster ab (der Fehler geht an den Error-Handler).
 
