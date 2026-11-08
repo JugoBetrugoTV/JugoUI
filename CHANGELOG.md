@@ -5,6 +5,50 @@ Jede Version trägt einen Namen: `vX.Y.Z "Name"`.
 
 ---
 
+## v1.2.11 "PvE" (2026-11-08)
+
+Neubau Phase 12: PvE von Grund auf neu. Gespeicherte Einstellungen bleiben
+kompatibel (`pve` mit `enabled`, `mplus`, `pull`, `raidTools`, `battleRez`,
+`combatTimer`, `positions`); `ApplySettings`, `TestMPlus`, `ShowPullCountdown`,
+`ToggleVault` und die Befehle `/pull`, `/jugopull`, `/jugovault`, `/jugomplus`
+sind unveraendert.
+
+### Changed
+- **Laeuft ueber den Core** (`CreateModule(name, true)`): Ein- und Ausschalten im
+  Spiel, kein eigener Login-Timer, kein stilles Schreiben der Standardwerte in das
+  Profil mehr (`EnsureDB` entfaellt). Panels werden erst gebaut, wenn sie gebraucht
+  werden.
+- **Ticker nur bei Bedarf**: der 0,5-s-Ticker laeuft nur, solange Dashboard,
+  Raid-CD-Anzeige oder Kampf-Timer sichtbar sind (vorher dauerhaft). UNIT_AURA und
+  UNIT_SPELLCAST_SUCCEEDED werden nur noch fuer `player` registriert (vorher fuer
+  jede Einheit); Kampfbeginn / -ende kommen vom Core.
+- **Raid-Werkzeuge** (sichere Welt-Marker-Knoepfe): gebaut, gezeigt und versteckt
+  wird nur ausserhalb des Kampfes, im Kampf wartet es bis zum Kampfende.
+- **Pull-Timer**: nimmt die verbleibende Zeit des Gruppen-Countdowns (vorher die
+  Gesamtzeit, falsch bei spaetem Beitritt); ein abgebrochener Countdown
+  (`STOP_TIMER_OF_TYPE`) blendet das Overlay aus. `/pull` sendet weiterhin den
+  nativen Countdown, auch wenn das Modul aus ist -- das Overlay braucht das Modul.
+- Battle-Rez- und Lust-Anzeige lesen Ladungen, Cooldown und Ablaufzeit nur, wenn sie
+  nicht geheim sind (sonst allgemeiner Text statt Fehler).
+
+### Fixed
+- **Gespeicherte Panel-Positionen** wurden falsch wiederhergestellt (der Wert `x`
+  landete als Ankerpunkt): jetzt `SetPoint(point, UIParent, relPoint, x, y)`.
+- Der Zielzeiten-Tooltip der Timer-Leiste warf einen Fehler (`FmtTime` war zum
+  Zeitpunkt der Definition noch nicht deklariert).
+- Kampf-Timer: ein neuer Kampf wird nicht mehr vom Ausblenden des vorigen
+  ueberholt.
+
+### Hinweise
+- Nur mit simulierten WoW-Funktionen getestet (95 Pruefungen fuer PvE, alle 11
+  Suites gruen), noch nicht im Spiel. Im Spiel pruefen: M+-Dashboard in einem
+  Schluesselstein (Timer, Trash, Bosse, Tode), `/pull 8`, Raid-Werkzeuge mit Gruppe
+  inkl. Welt-Marker im Kampf, `/jugovault`, Battle-Rez und Lust in Dungeon / Raid,
+  Kampf-Timer, Ein-/Ausschalten des Moduls.
+- Die Config-Standardwerte `aggroWarning`, `pullTimer`, `interruptTracker`,
+  `bossAlerts`, `combatResTracker` in der Standardprofil-Vorlage werden von keinem
+  Modul gelesen; sie bleiben bis zur Bereinigung der Standardwerte stehen.
+
 ## v1.2.10 "PvP" (2026-11-08)
 
 Neubau Phase 11: alle PvP-Module von Grund auf neu -- PvP, DRTracker, Trinkets,
