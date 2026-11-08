@@ -1,0 +1,40 @@
+<Ui xmlns="http://www.blizzard.com/wow/ui/">
+    <!-- Classic / TBC / MoP module set. Retail-only modules (PvE = M+ dashboard,
+         weekly vault, challenge-mode/scenario UI) are intentionally NOT loaded
+         here; the rest is shared and gated per-feature where needed. -->
+
+    <!-- UI Modules -->
+    <Include file="UnitFrames\load.xml"/>
+    <Include file="RaidFrames\load.xml"/>
+    <Include file="CastBar\load.xml"/>
+    <Include file="ActionBars\load.xml"/>
+    <Include file="Buffs\load.xml"/>
+    <Include file="Minimap\load.xml"/>
+    <Include file="Chat\load.xml"/>
+    <Include file="Nameplates\load.xml"/>
+    <Include file="Tooltip\load.xml"/>
+    <Include file="Bags\load.xml"/>
+    <Include file="Character\load.xml"/>
+    <Include file="Cooldowns\load.xml"/>
+    <Include file="DataBar\load.xml"/>
+    <Include file="Objectives\load.xml"/>
+    <Include file="CursorMarker\load.xml"/>
+    <Include file="CombatFade\load.xml"/>
+    <Include file="LossOfControl\load.xml"/>
+    <Include file="PartyCooldowns\load.xml"/>
+    <Include file="PrivateAuras\load.xml"/>
+
+    <!-- Quality of Life -->
+    <Include file="QoL\load.xml"/>
+
+    <!-- PvP (arenas/BGs exist on these flavors; individual modules gate any
+         retail-only APIs they touch) -->
+    <Include file="PvP\load.xml"/>
+
+    <!-- Extra Features -->
+    <Include file="AFKMode\load.xml"/>
+    <Include file="PlayerBuffs\load.xml"/>
+    <Include file="Skins\load.xml"/>
+    <Include file="CombatFeedback\load.xml"/>
+    <Include file="XPBar\load.xml"/>
+</Ui>

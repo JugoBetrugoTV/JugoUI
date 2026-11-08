@@ -1,0 +1,18 @@
+<Ui xmlns="http://www.blizzard.com/wow/ui/">
+    <!-- Load order is important -->
+    <Script file="Constants.lua"/>
+    <Script file="Compat.lua"/>
+    <Script file="Utilities.lua"/>
+    <Script file="AuraContainer.lua"/>
+    <Script file="ErrorLog.lua"/>
+    <Script file="Midnight.lua"/>
+    <Script file="Design.lua"/>
+    <Script file="DefaultProfile.lua"/>
+    <Script file="Database.lua"/>
+    <Script file="Setup.lua"/>
+    <Script file="Core.lua"/>
+    <Script file="Config.lua"/>
+    <Script file="MinimapButton.lua"/>
+    <Script file="Media.lua"/>
+    <Script file="Skin.lua"/>
+</Ui>

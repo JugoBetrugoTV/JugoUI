@@ -1,0 +1,12 @@
+<Ui xmlns="http://www.blizzard.com/wow/ui/">
+    <Script file="PvP.lua"/>
+    <Script file="DRTracker.lua"/>
+    <Script file="Trinkets.lua"/>
+    <Script file="Immunities.lua"/>
+    <Script file="EnemyCooldowns.lua"/>
+    <Script file="ArenaAlerts.lua"/>
+    <Script file="KickLockout.lua"/>
+    <Script file="PartyTrinkets.lua"/>
+    <Script file="ArenaFrames.lua"/>
+    <Script file="BuffReminder.lua"/>
+</Ui>

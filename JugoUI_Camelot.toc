@@ -1,0 +1,27 @@
+## Interface: 16001
+## Title: |cff00ff00JugoUI|r
+## Notes: A modern, minimal and powerful UI replacement for World of Warcraft.
+## Notes-deDE: Ein modernes, minimalistisches und leistungsstarkes UI für World of Warcraft.
+## Author: JugoBetrugoTV
+## Version: 1.1.11
+## X-Version-Name: Forever
+## SavedVariables: JugoUIDB
+## SavedVariablesPerCharacter: JugoUICharDB
+## IconTexture: Interface\AddOns\JugoUI\Textures\Logo
+## X-Category: Interface Enhancements
+## X-License: MIT
+## X-Curse-Project-ID:
+## X-Wago-ID:
+
+# Libraries (load first)
+Libs\load.xml
+
+# Locales
+Locales\load.xml
+
+# Core (must load before modules)
+Core\load.xml
+
+# Modules -- Forever is Vanilla content on the modern client, so the
+# Vanilla module set applies (no arena, no specs, no Edit Mode).
+Modules\load_vanilla.xml

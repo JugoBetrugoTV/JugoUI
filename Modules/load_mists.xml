@@ -1,0 +1,35 @@
+<Ui xmlns="http://www.blizzard.com/wow/ui/">
+    <!-- MoP Classic (5.x) module set. Has arena (PvP) AND Challenge Modes (PvE).
+         Individual modules gate any retail-only APIs they touch. -->
+
+    <Include file="UnitFrames\load.xml"/>
+    <Include file="RaidFrames\load.xml"/>
+    <Include file="CastBar\load.xml"/>
+    <Include file="ActionBars\load.xml"/>
+    <Include file="Buffs\load.xml"/>
+    <Include file="Minimap\load.xml"/>
+    <Include file="Chat\load.xml"/>
+    <Include file="Nameplates\load.xml"/>
+    <Include file="Tooltip\load.xml"/>
+    <Include file="Bags\load.xml"/>
+    <Include file="Character\load.xml"/>
+    <Include file="Cooldowns\load.xml"/>
+    <Include file="DataBar\load.xml"/>
+    <Include file="Objectives\load.xml"/>
+    <Include file="CursorMarker\load.xml"/>
+    <Include file="CombatFade\load.xml"/>
+    <Include file="LossOfControl\load.xml"/>
+    <Include file="PartyCooldowns\load.xml"/>
+    <Include file="PrivateAuras\load.xml"/>
+    <Include file="QoL\load.xml"/>
+
+    <!-- PvP (arena) + PvE (challenge modes) -->
+    <Include file="PvP\load.xml"/>
+    <Include file="PvE\load.xml"/>
+
+    <Include file="AFKMode\load.xml"/>
+    <Include file="PlayerBuffs\load.xml"/>
+    <Include file="Skins\load.xml"/>
+    <Include file="CombatFeedback\load.xml"/>
+    <Include file="XPBar\load.xml"/>
+</Ui>
