@@ -46,8 +46,6 @@ es im Config eingeschaltet wird.
 - `ApplySettings` im Kampf warf Fehler auf den geschuetzten Frames.
 - Namen: ein geheimer Name wurde mit `#` gemessen (Fehler); jetzt nur lesbare.
 - "HP-Text: Defizit" ohne `UnitHealthMissing` rechnete mit geheimen Werten.
-- Nach einem Wechsel von Raid zu Party blieben alte Raid-Frames sichtbar, wenn
-  die Zuweisung im Kampf aufgeschoben wurde.
 
 ### Removed
 - Das tote Kontrollpanel (`CreateControlPanel`, ca. 640 Zeilen; der Aufruf war
