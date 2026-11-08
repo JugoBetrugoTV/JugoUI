@@ -2348,7 +2348,7 @@ function Config:CreateActionBarsPanel(parent)
 
     y = self:CreateDesc(panel, y, "Komplett eigene Bars (ersetzen Blizzard, mit Paging/Formen/Keybinds). An/Aus braucht Reload.")
 
-    y = self:CreateCheckbox(panel, y, "Eigene Actionbars aktivieren", "custombars", "enabled", true, "JugoUI-Bars statt Blizzard-Bars (Reload)", nil)
+    y = self:CreateCheckbox(panel, y, "Eigene Actionbars aktivieren", "custombars", "enabled", true, "JugoUI-Bars statt Blizzard-Bars (Reload)", ApplyCustomBars)
     y = self:CreateCheckbox(panel, y, "Bar 1 (Hauptleiste)", "custombars", "bar1", true, nil, ApplyCustomBars)
     y = self:CreateCheckbox(panel, y, "Bar 2 (unten links)", "custombars", "bar2", true, nil, ApplyCustomBars)
     y = self:CreateCheckbox(panel, y, "Bar 3 (unten rechts)", "custombars", "bar3", true, nil, ApplyCustomBars)

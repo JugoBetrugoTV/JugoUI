@@ -1,648 +1,494 @@
 -- JugoUI Action Bars
--- Restyle Blizzard's action bars with size, spacing and fade support
+-- Restyles Blizzard's own action buttons (main bars, stance, pet): look, sizes,
+-- hotkey / macro-name visibility, optional fade out of combat, and the removal of
+-- the bar artwork. The JugoUI bars themselves are the CustomBars module; this one
+-- keeps working for the buttons that remain Blizzard's (stance / pet, or all of
+-- them when CustomBars is off).
+--
+-- Everything is reversible: before a button is touched, its original look is
+-- remembered, and switching the module off puts it all back.
+--
+-- NOTE: no HookScript on the (secure) Blizzard buttons. An insecure script hook
+-- taints the button's OnEnter and blocks the native SetAttribute in
+-- UpdatePressAndHoldAction (ADDON_ACTION_BLOCKED on hover). The hover test for
+-- the fade is polled instead.
 
 local ADDON_NAME, JugoUI = ...
+local Util = JugoUI.Util
 
-local ActionBars = JugoUI.Core:CreateModule("ActionBars")
-JugoUI.ActionBars = ActionBars
+local AB = JugoUI.Core:CreateModule("ActionBars", true)
+JugoUI.ActionBars = AB
 
--- Register module immediately
-JugoUI.Core:RegisterModule("ActionBars", ActionBars)
+AB.defaults = {
+    enabled = true,
+    buttonSize = 36, stanceSize = 30, petSize = 30,
+    showHotkeys = true, showMacroNames = false, showGryphons = false,
+    fadeOutOfCombat = false, fadeAlpha = 30,
+    hideFlash = false,
+}
 
--- Storage
-ActionBars.bars = {}
-ActionBars.styledButtons = {}
-ActionBars.allButtons = {}
-ActionBars.stanceButtons = {}
-ActionBars.petButtons = {}
-ActionBars.inCombat = false
+AB.styledButtons = {}    -- button -> remembered original state
+AB.allButtons = {}       -- main bars
+AB.stanceButtons = {}
+AB.petButtons = {}
+AB.inCombat = false
 
--- Default button size
-local DEFAULT_BUTTON_SIZE = 36
-local DEFAULT_SPACING = 2
+local FONT = "Fonts\\FRIZQT__.TTF"
+local FADE_POLL = 0.1
+local FADE_SPEED = 3
 
--- Get theme color (uses centralized utility)
-local function GetThemeColor() return JugoUI.Util.GetThemeColor() end
+local MAIN_PREFIXES = {
+    "ActionButton", "MultiBarBottomLeftButton", "MultiBarBottomRightButton",
+    "MultiBarRightButton", "MultiBarLeftButton", "MultiBar5Button", "MultiBar6Button", "MultiBar7Button",
+}
 
--- Initialize the module
-function ActionBars:OnInitialize()
-    self.db = JugoUI.db.profile.actionbars
+local function Theme() return Util.GetThemeColor() end
+
+local function MediaTex(name)
+    local t = JugoUI.Media and JugoUI.Media.textures
+    return t and t[name]
 end
 
--- Enable the module
-function ActionBars:OnEnable()
-    self.enabled = true
-
-    -- Style the Blizzard bars
-    self:StyleBlizzardBars()
-
-    -- Apply size and spacing
-    self:ApplyButtonSettings()
-
-    -- Setup fade system
-    self:SetupFadeSystem()
-
-    -- Register events
-    self:RegisterEvents()
+-- ---- remembering / restoring regions ----------------------------------------------------------
+local function PointsOf(region)
+    local points = {}
+    for i = 1, region:GetNumPoints() do points[i] = { region:GetPoint(i) } end
+    return points
 end
 
--- Disable the module
-function ActionBars:OnDisable()
-    self.enabled = false
+local function SetPoints(region, points)
+    region:ClearAllPoints()
+    for _, p in ipairs(points) do region:SetPoint(p[1], p[2], p[3], p[4], p[5]) end
 end
 
--- Apply settings (called when settings change)
-function ActionBars:ApplySettings()
-    if not self.enabled then return end
-    if InCombatLockdown() then
-        -- Schedule for after combat
-        C_Timer.After(0.5, function()
-            if not InCombatLockdown() then
-                self:ApplySettings()
-            end
-        end)
-        return
-    end
-
-    -- Refresh db reference
-    self.db = JugoUI.db.profile.actionbars
-
-    self:ApplyButtonSettings()
-    self:UpdateFadeState()
-    self:UpdateButtonVisuals()
-    self:HideBlizzardArt()
-end
-
--- Register events
-function ActionBars:RegisterEvents()
-    local eventFrame = CreateFrame("Frame")
-    self.eventFrame = eventFrame
-
-    eventFrame:RegisterEvent("PLAYER_ENTERING_WORLD")
-    eventFrame:RegisterEvent("PLAYER_REGEN_ENABLED")
-    eventFrame:RegisterEvent("PLAYER_REGEN_DISABLED")
-    eventFrame:RegisterEvent("ACTIONBAR_SHOWGRID")
-    eventFrame:RegisterEvent("ACTIONBAR_HIDEGRID")
-    eventFrame:RegisterEvent("PLAYER_TARGET_CHANGED")
-
-    eventFrame:SetScript("OnEvent", function(_, event, ...)
-        if event == "PLAYER_ENTERING_WORLD" then
-            if not InCombatLockdown() then
-                self:StyleBlizzardBars()
-                self:ApplyButtonSettings()
-            end
-            self:UpdateFadeState()
-        elseif event == "PLAYER_REGEN_ENABLED" then
-            self.inCombat = false
-            self:StyleBlizzardBars()
-            self:UpdateFadeState()
-        elseif event == "PLAYER_REGEN_DISABLED" then
-            self.inCombat = true
-            self:UpdateFadeState()
-        elseif event == "ACTIONBAR_SHOWGRID" or event == "ACTIONBAR_HIDEGRID" then
-            self:UpdateFadeState()
-        elseif event == "PLAYER_TARGET_CHANGED" then
-            self:UpdateFadeState()
-        end
-    end)
-end
-
--- Style all Blizzard bars
-function ActionBars:StyleBlizzardBars()
-    if InCombatLockdown() then return end
-
-    -- Clear previous button lists
-    wipe(self.allButtons)
-    wipe(self.stanceButtons)
-    wipe(self.petButtons)
-
-    -- Style main action buttons (ActionButton1-12)
-    for i = 1, 12 do
-        local btn = _G["ActionButton" .. i]
-        if btn then
-            self:StyleButton(btn)
-            table.insert(self.allButtons, btn)
-        end
-    end
-
-    -- Style MultiBar buttons
-    local multiBars = {
-        "MultiBarBottomLeftButton",
-        "MultiBarBottomRightButton",
-        "MultiBarRightButton",
-        "MultiBarLeftButton",
-        "MultiBar5Button",
-        "MultiBar6Button",
-        "MultiBar7Button",
+local function SnapText(fs)
+    if not fs then return nil end
+    return {
+        points = PointsOf(fs), font = { fs:GetFont() }, color = { fs:GetTextColor() },
+        alpha = fs:GetAlpha(), shown = fs:IsShown(),
     }
-
-    for _, barPrefix in ipairs(multiBars) do
-        for i = 1, 12 do
-            local btn = _G[barPrefix .. i]
-            if btn then
-                self:StyleButton(btn)
-                table.insert(self.allButtons, btn)
-            end
-        end
-    end
-
-    -- Style pet buttons (separate list for different sizing)
-    for i = 1, 10 do
-        local btn = _G["PetActionButton" .. i]
-        if btn then
-            self:StyleButton(btn, true)  -- isPetOrStance = true
-            table.insert(self.petButtons, btn)
-        end
-    end
-
-    -- Style stance buttons (separate list for different sizing)
-    for i = 1, 10 do
-        local btn = _G["StanceButton" .. i]
-        if btn then
-            self:StyleButton(btn, true)  -- isPetOrStance = true
-            table.insert(self.stanceButtons, btn)
-        end
-    end
-
-    -- Hide some Blizzard bar decorations
-    self:HideBlizzardArt()
 end
 
--- Apply button size and spacing settings
-function ActionBars:ApplyButtonSettings()
-    if InCombatLockdown() then return end
-
-    local buttonSize = self.db and self.db.buttonSize or DEFAULT_BUTTON_SIZE
-    local stanceSize = self.db and self.db.stanceSize or 30
-    local petSize = self.db and self.db.petSize or 30
-    local spacing = self.db and self.db.buttonSpacing or DEFAULT_SPACING
-
-    -- Apply size to main action buttons (NOT stance/pet)
-    for _, button in ipairs(self.allButtons) do
-        if button and button:GetObjectType() == "CheckButton" then
-            button:SetSize(buttonSize, buttonSize)
-
-            -- Update icon inset
-            local icon = button.icon or _G[button:GetName() .. "Icon"]
-            if icon then
-                icon:ClearAllPoints()
-                icon:SetPoint("TOPLEFT", 2, -2)
-                icon:SetPoint("BOTTOMRIGHT", -2, 2)
-            end
-        end
-    end
-
-    -- Apply separate size to stance buttons
-    for _, button in ipairs(self.stanceButtons) do
-        if button and button:GetObjectType() == "CheckButton" then
-            button:SetSize(stanceSize, stanceSize)
-
-            local icon = button.icon or _G[button:GetName() .. "Icon"]
-            if icon then
-                icon:ClearAllPoints()
-                icon:SetPoint("TOPLEFT", 2, -2)
-                icon:SetPoint("BOTTOMRIGHT", -2, 2)
-            end
-        end
-    end
-
-    -- Apply separate size to pet buttons
-    for _, button in ipairs(self.petButtons) do
-        if button and button:GetObjectType() == "CheckButton" then
-            button:SetSize(petSize, petSize)
-
-            local icon = button.icon or _G[button:GetName() .. "Icon"]
-            if icon then
-                icon:ClearAllPoints()
-                icon:SetPoint("TOPLEFT", 2, -2)
-                icon:SetPoint("BOTTOMRIGHT", -2, 2)
-            end
-        end
-    end
+local function RestoreText(fs, s)
+    if not (fs and s) then return end
+    SetPoints(fs, s.points)
+    if s.font[1] then fs:SetFont(s.font[1], s.font[2], s.font[3]) end
+    fs:SetTextColor(s.color[1] or 1, s.color[2] or 1, s.color[3] or 1)
+    fs:SetAlpha(s.alpha or 1)
+    fs:SetShown(s.shown)
 end
 
--- Setup fade system
-function ActionBars:SetupFadeSystem()
-    self.fadeFrame = CreateFrame("Frame")
-    self.currentAlpha = 1.0
-    self.targetAlpha = 1.0
-
-    self.fadeThrottle = 0
-
-    self.fadeFrame:SetScript("OnUpdate", function(self, elapsed)
-        -- Poll the mouseover/target/combat state instead of hooking each
-        -- secure action button's OnEnter (an insecure script hook on a
-        -- Blizzard action button taints its OnEnter and blocks the native
-        -- SetAttribute in UpdatePressAndHoldAction — the ADDON_ACTION_BLOCKED
-        -- error on hover). Polling keeps fade working without any taint.
-        ActionBars.fadeThrottle = ActionBars.fadeThrottle + elapsed
-        if ActionBars.fadeThrottle >= 0.1 then
-            ActionBars.fadeThrottle = 0
-            ActionBars:UpdateFadeState()
-        end
-
-        if ActionBars.currentAlpha ~= ActionBars.targetAlpha then
-            local step = elapsed * 3  -- Fade speed
-            if ActionBars.currentAlpha < ActionBars.targetAlpha then
-                ActionBars.currentAlpha = math.min(ActionBars.currentAlpha + step, ActionBars.targetAlpha)
-            else
-                ActionBars.currentAlpha = math.max(ActionBars.currentAlpha - step, ActionBars.targetAlpha)
-            end
-            ActionBars:SetBarsAlpha(ActionBars.currentAlpha)
-        end
-    end)
-end
-
--- Update fade state based on conditions
-function ActionBars:UpdateFadeState()
-    if not self.db or not self.db.fadeOutOfCombat then
-        self.targetAlpha = 1.0
-        return
-    end
-
-    -- Don't fade if in combat
-    if self.inCombat then
-        self.targetAlpha = 1.0
-        return
-    end
-
-    -- Don't fade if mouse is over action bar area
-    if self:IsMouseOverBars() then
-        self.targetAlpha = 1.0
-        return
-    end
-
-    -- Don't fade if we have a target
-    if UnitExists("target") then
-        self.targetAlpha = 1.0
-        return
-    end
-
-    -- Fade out to configured alpha (convert from 0-100 to 0-1)
-    local fadeAlpha = self.db.fadeAlpha or 30
-    self.targetAlpha = fadeAlpha / 100
-end
-
--- Check if mouse is over any action bar
-function ActionBars:IsMouseOverBars()
-    for _, button in ipairs(self.allButtons) do
-        if button and button:IsMouseOver() then
-            return true
-        end
-    end
-
-    for _, button in ipairs(self.stanceButtons) do
-        if button and button:IsMouseOver() then
-            return true
-        end
-    end
-
-    for _, button in ipairs(self.petButtons) do
-        if button and button:IsMouseOver() then
-            return true
-        end
-    end
-
-    -- Also check if hovering over the main bar area
-    if MainMenuBar and MainMenuBar:IsMouseOver() then
-        return true
-    end
-
-    return false
-end
-
--- Set alpha for all action bar buttons
-function ActionBars:SetBarsAlpha(alpha)
-    for _, button in ipairs(self.allButtons) do
-        if button then
-            button:SetAlpha(alpha)
-        end
-    end
-
-    for _, button in ipairs(self.stanceButtons) do
-        if button then
-            button:SetAlpha(alpha)
-        end
-    end
-
-    for _, button in ipairs(self.petButtons) do
-        if button then
-            button:SetAlpha(alpha)
-        end
-    end
-end
-
--- Style a single button
-function ActionBars:StyleButton(button, isPetOrStance)
-    if not button then return end
-    if self.styledButtons[button] then return end
-
-    -- Get button elements
+local function PartsOf(button)
     local name = button:GetName()
-    local icon = _G[name .. "Icon"] or button.icon
-    local cooldown = _G[name .. "Cooldown"] or button.cooldown
-    local hotkey = _G[name .. "HotKey"] or button.HotKey
-    local count = _G[name .. "Count"] or button.Count
-    local border = _G[name .. "Border"] or button.Border
-    local normalTexture = _G[name .. "NormalTexture"] or button.NormalTexture or button:GetNormalTexture()
-    local flash = _G[name .. "Flash"] or button.Flash
-    local highlight = button:GetHighlightTexture()
-    local pushedTexture = button:GetPushedTexture()
-    local checkedTexture = button.GetCheckedTexture and button:GetCheckedTexture()
+    local function child(suffix) return name and _G[name .. suffix] or nil end
+    return {
+        icon = child("Icon") or button.icon,
+        cooldown = child("Cooldown") or button.cooldown,
+        hotkey = child("HotKey") or button.HotKey,
+        count = child("Count") or button.Count,
+        border = child("Border") or button.Border,
+        normal = child("NormalTexture") or button.NormalTexture or (button.GetNormalTexture and button:GetNormalTexture()),
+        flash = child("Flash") or button.Flash,
+        macro = child("Name") or button.Name,
+        highlight = button.GetHighlightTexture and button:GetHighlightTexture() or nil,
+        pushed = button.GetPushedTexture and button:GetPushedTexture() or nil,
+        checked = button.GetCheckedTexture and button:GetCheckedTexture() or nil,
+    }
+end
 
-    local tr, tg, tb = GetThemeColor()
+local function AlphaOf(region) return region and region:GetAlpha() or nil end
 
-    -- Create soft outer shadow (no hard border)
+local function Snapshot(button, parts)
+    local s = { parts = parts }
+    if parts.icon then
+        s.icon = { points = PointsOf(parts.icon), coords = { parts.icon:GetTexCoord() } }
+    end
+    s.hotkey, s.count, s.macro = SnapText(parts.hotkey), SnapText(parts.count), SnapText(parts.macro)
+    s.normalAlpha, s.borderAlpha = AlphaOf(parts.normal), AlphaOf(parts.border)
+    s.flashAlpha, s.highlightAlpha, s.pushedAlpha = AlphaOf(parts.flash), AlphaOf(parts.highlight), AlphaOf(parts.pushed)
+    if parts.checked then s.checkedColor = { parts.checked:GetVertexColor() } end
+    if parts.cooldown then
+        s.cooldown = {
+            edge = parts.cooldown.GetDrawEdge and parts.cooldown:GetDrawEdge(),
+            bling = parts.cooldown.GetDrawBling and parts.cooldown:GetDrawBling(),
+        }
+    end
+    return s
+end
+
+-- ---- styling one button ------------------------------------------------------------------------
+function AB:StyleButton(button)
+    if not button then return end
+    local parts = PartsOf(button)
+    local s = self.styledButtons[button]
+    if not s then
+        s = Snapshot(button, parts)
+        self.styledButtons[button] = s
+    end
+    local tr, tg, tb = Theme()
+
+    -- soft outer shadow, theme glow and dark background (all ours, hidden again on restore)
     if not button.jugoUIShadow then
         local shadow = button:CreateTexture(nil, "BACKGROUND", nil, -2)
         shadow:SetPoint("TOPLEFT", -4, 4)
         shadow:SetPoint("BOTTOMRIGHT", 4, -4)
-        shadow:SetTexture(JugoUI.Media.textures.hqShadow or JugoUI.Media.textures.glow)
+        shadow:SetTexture(MediaTex("hqShadow") or MediaTex("glow"))
         shadow:SetVertexColor(0, 0, 0, 0.5)
         button.jugoUIShadow = shadow
-    end
 
-    -- Theme glow (subtle, no border)
-    if not button.jugoUIGlow then
         local glow = button:CreateTexture(nil, "BACKGROUND", nil, -1)
         glow:SetPoint("TOPLEFT", -2, 2)
         glow:SetPoint("BOTTOMRIGHT", 2, -2)
-        glow:SetTexture(JugoUI.Media.textures.hqGlow or JugoUI.Media.textures.glow)
-        glow:SetVertexColor(tr, tg, tb, 0.15)
+        glow:SetTexture(MediaTex("hqGlow") or MediaTex("glow"))
         button.jugoUIGlow = glow
-    end
 
-    -- Create background
-    if not button.jugoUIBg then
         local bg = button:CreateTexture(nil, "BACKGROUND", nil, 0)
         bg:SetAllPoints()
-        -- Use custom high-quality action bar button texture
-        bg:SetTexture(JugoUI.Media.textures.abButtonNormalHQ or JugoUI.Media.textures.hqButtonNormal or "Interface\\Buttons\\WHITE8X8")
+        bg:SetTexture(MediaTex("abButtonNormalHQ") or MediaTex("hqButtonNormal") or "Interface\\Buttons\\WHITE8X8")
         bg:SetVertexColor(0.06, 0.06, 0.09, 0.95)
         button.jugoUIBg = bg
     end
+    button.jugoUIShadow:Show(); button.jugoUIGlow:Show(); button.jugoUIBg:Show()
+    button.jugoUIGlow:SetVertexColor(tr, tg, tb, 0.15)
 
-    -- Remove any existing shine effect (disabled - user doesn't want the bright line)
-    if button.jugoUIShine then
-        button.jugoUIShine:Hide()
+    if parts.icon then
+        parts.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+        parts.icon:ClearAllPoints()
+        parts.icon:SetPoint("TOPLEFT", 1, -1)
+        parts.icon:SetPoint("BOTTOMRIGHT", -1, 1)
     end
 
-    -- Style the icon
-    if icon then
-        icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-        icon:ClearAllPoints()
-        icon:SetPoint("TOPLEFT", 1, -1)
-        icon:SetPoint("BOTTOMRIGHT", -1, 1)
+    -- Blizzard's frame art and hover effects off
+    if parts.normal then parts.normal:SetAlpha(0) end
+    if parts.border then parts.border:SetAlpha(0) end
+    if parts.highlight then parts.highlight:SetAlpha(0) end
+    if parts.pushed then parts.pushed:SetAlpha(0) end
+    if parts.checked then parts.checked:SetVertexColor(tr, tg, tb, 0.35) end
+
+    if parts.hotkey then
+        parts.hotkey:ClearAllPoints()
+        parts.hotkey:SetPoint("TOPRIGHT", -2, -2)
+        parts.hotkey:SetFont(FONT, 10, "OUTLINE")
+        parts.hotkey:SetTextColor(0.9, 0.9, 0.9)
+        parts.hotkey:SetJustifyH("RIGHT")
     end
-
-    -- Hide Blizzard border textures and hover effects
-    if normalTexture then
-        normalTexture:SetAlpha(0)
+    if parts.count then
+        parts.count:ClearAllPoints()
+        parts.count:SetPoint("BOTTOMRIGHT", -2, 2)
+        parts.count:SetFont(FONT, 12, "OUTLINE")
+        parts.count:SetTextColor(1, 1, 1)
     end
-    if border then
-        border:SetAlpha(0)
+    if parts.macro then parts.macro:SetFont(FONT, 9, "OUTLINE") end
+    if parts.cooldown then
+        parts.cooldown:SetDrawEdge(false)
+        parts.cooldown:SetDrawBling(false)
     end
-
-    -- Flash animation - only hide if configured to do so
-    local hideFlash = self.db and self.db.hideFlash
-    if flash and hideFlash then
-        flash:SetAlpha(0)
-    end
-
-    -- Hide Blizzard hover highlight effect completely
-    if highlight then
-        highlight:SetAlpha(0)
-    end
-
-    -- Style pushed texture (when button is pressed)
-    if pushedTexture then
-        pushedTexture:SetTexture(nil)
-    end
-
-    -- Style checked texture (for stance buttons, etc)
-    if checkedTexture then
-        checkedTexture:SetColorTexture(0, 0.8, 0.4, 0.3)
-        checkedTexture:ClearAllPoints()
-        checkedTexture:SetPoint("TOPLEFT", 2, -2)
-        checkedTexture:SetPoint("BOTTOMRIGHT", -2, 2)
-    end
-
-    -- Style hotkey
-    if hotkey then
-        hotkey:ClearAllPoints()
-        hotkey:SetPoint("TOPRIGHT", -2, -2)
-        hotkey:SetFont("Fonts\\FRIZQT__.TTF", 10, "OUTLINE")
-        hotkey:SetTextColor(0.9, 0.9, 0.9)
-        hotkey:SetJustifyH("RIGHT")
-
-        -- Show hotkeys by default (unless explicitly disabled)
-        local showHotkeys = true
-        if self.db and self.db.showHotkeys == false then
-            showHotkeys = false
-        end
-        if showHotkeys then
-            hotkey:Show()
-        else
-            hotkey:Hide()
-        end
-    end
-
-    -- Style count
-    if count then
-        count:ClearAllPoints()
-        count:SetPoint("BOTTOMRIGHT", -2, 2)
-        count:SetFont("Fonts\\FRIZQT__.TTF", 12, "OUTLINE")
-        count:SetTextColor(1, 1, 1)
-    end
-
-    -- Style cooldown
-    if cooldown then
-        cooldown:SetDrawEdge(false)
-        cooldown:SetDrawBling(false)
-        cooldown:SetSwipeColor(0, 0, 0, 0.8)
-    end
-
-    -- Hide macro name if configured
-    local macroName = _G[name .. "Name"] or button.Name
-    if macroName then
-        if self.db and self.db.showMacroNames then
-            macroName:Show()
-            macroName:SetFont("Fonts\\FRIZQT__.TTF", 9, "OUTLINE")
-        else
-            macroName:Hide()
-        end
-    end
-
-    -- NOTE: We deliberately do NOT HookScript OnEnter/OnLeave on these secure
-    -- Blizzard action buttons. An insecure script hook taints the button's
-    -- OnEnter, which blocks the native SetAttribute call in
-    -- UpdatePressAndHoldAction (ADDON_ACTION_BLOCKED on hover, e.g. TBC 2.5.6).
-    -- The hover-fade recheck is handled by the polling OnUpdate in
-    -- SetupFadeSystem, and jugoUIBorder was never created, so nothing is lost.
-
-    self.styledButtons[button] = true
 end
 
--- Update button visuals (hotkeys, macro names, etc.) without re-styling
-function ActionBars:UpdateButtonVisuals()
-    if InCombatLockdown() then return end
+function AB:UnstyleButton(button)
+    local s = self.styledButtons[button]
+    if not s then return end
+    self.styledButtons[button] = nil
+    local p = s.parts
 
-    local showHotkeys = self.db and self.db.showHotkeys ~= false
-    local showMacroNames = self.db and self.db.showMacroNames
+    if p.icon and s.icon then
+        p.icon:SetTexCoord(unpack(s.icon.coords, 1, 8))
+        SetPoints(p.icon, s.icon.points)
+    end
+    RestoreText(p.hotkey, s.hotkey)
+    RestoreText(p.count, s.count)
+    RestoreText(p.macro, s.macro)
+    if p.normal and s.normalAlpha then p.normal:SetAlpha(s.normalAlpha) end
+    if p.border and s.borderAlpha then p.border:SetAlpha(s.borderAlpha) end
+    if p.flash and s.flashAlpha then p.flash:SetAlpha(s.flashAlpha) end
+    if p.highlight and s.highlightAlpha then p.highlight:SetAlpha(s.highlightAlpha) end
+    if p.pushed and s.pushedAlpha then p.pushed:SetAlpha(s.pushedAlpha) end
+    if p.checked and s.checkedColor then p.checked:SetVertexColor(unpack(s.checkedColor, 1, 4)) end
+    if p.cooldown and s.cooldown then
+        if s.cooldown.edge ~= nil then p.cooldown:SetDrawEdge(s.cooldown.edge) end
+        if s.cooldown.bling ~= nil then p.cooldown:SetDrawBling(s.cooldown.bling) end
+    end
+    if button.jugoUIShadow then button.jugoUIShadow:Hide() end
+    if button.jugoUIGlow then button.jugoUIGlow:Hide() end
+    if button.jugoUIBg then button.jugoUIBg:Hide() end
+    button:SetAlpha(1)
+end
 
-    -- Update all styled buttons
-    for button, _ in pairs(self.styledButtons) do
-        if button then
-            -- Update hotkey visibility
-            local hotkey = button.HotKey or _G[button:GetName() .. "HotKey"]
-            if hotkey then
-                if showHotkeys then
-                    hotkey:Show()
-                else
-                    hotkey:Hide()
-                end
+-- ---- collecting + sizing ----------------------------------------------------------------------------
+-- Which Blizzard buttons exist right now; new ones get styled (once).
+function AB:CollectButtons()
+    wipe(self.allButtons); wipe(self.stanceButtons); wipe(self.petButtons)
+    local function ensure(button)
+        if not self.styledButtons[button] then self:StyleButton(button) end
+    end
+
+    for _, prefix in ipairs(MAIN_PREFIXES) do
+        for i = 1, 12 do
+            local btn = _G[prefix .. i]
+            if btn then
+                ensure(btn)
+                self.allButtons[#self.allButtons + 1] = btn
             end
-
-            -- Update macro name visibility
-            local name = button.Name or _G[button:GetName() .. "Name"]
-            if name then
-                if showMacroNames then
-                    name:Show()
-                else
-                    name:Hide()
-                end
-            end
+        end
+    end
+    for i = 1, 10 do
+        local btn = _G["PetActionButton" .. i]
+        if btn then
+            ensure(btn)
+            self.petButtons[#self.petButtons + 1] = btn
+        end
+        btn = _G["StanceButton" .. i]
+        if btn then
+            ensure(btn)
+            self.stanceButtons[#self.stanceButtons + 1] = btn
         end
     end
 end
 
--- Hide Blizzard bar art/decorations (but keep micro menu and bags!)
-function ActionBars:HideBlizzardArt()
-    if InCombatLockdown() then return end
-
-    local showGryphons = self.db and self.db.showGryphons
-
-    -- Only hide decorative elements, NOT functional buttons
-    local hideFrames = {
-        "MainMenuBarArtFrameBackground",
-        "StatusTrackingBarManager",
-        "MainMenuBarPerformanceBar",
-        "ActionBarUpButton",
-        "ActionBarDownButton",
-    }
-
-    for _, frameName in ipairs(hideFrames) do
-        local frame = _G[frameName]
-        if frame then
-            frame:SetAlpha(0)
-            frame:EnableMouse(false)
+local function SizeButtons(list, size, remember)
+    for _, button in ipairs(list) do
+        if button:GetObjectType() == "CheckButton" then
+            local s = remember[button]
+            if s and not s.size then s.size = { button:GetSize() } end
+            button:SetSize(size, size)
         end
     end
+end
 
-    -- Hide only the bar artwork, keep functional buttons
-    if MainMenuBar then
-        local artFrame = MainMenuBar.ArtFrame or MainMenuBarArtFrame
-        if artFrame then
-            if showGryphons then
-                -- Show gryphons: restore artFrame visibility for EndCaps
-                artFrame:SetAlpha(1)
-                -- Hide only the background texture, not the gryphons
-                if artFrame.Background then
-                    artFrame.Background:SetAlpha(0)
-                end
-                -- Some versions have PageNumber background we want hidden
-                if artFrame.BackgroundLarge then
-                    artFrame.BackgroundLarge:SetAlpha(0)
-                end
-                if artFrame.BackgroundSmall then
-                    artFrame.BackgroundSmall:SetAlpha(0)
-                end
+-- Protected: out of combat only (the caller takes care of that).
+function AB:ApplyButtonSettings()
+    SizeButtons(self.allButtons, self:GetSetting("buttonSize"), self.styledButtons)
+    SizeButtons(self.stanceButtons, self:GetSetting("stanceSize"), self.styledButtons)
+    SizeButtons(self.petButtons, self:GetSetting("petSize"), self.styledButtons)
+end
+
+-- Hotkeys, macro names and the flash follow their options (alpha, not Show/Hide:
+-- Blizzard shows / hides the hotkey itself whenever the range state changes).
+function AB:RefreshVisuals()
+    local showHotkeys = self:GetSetting("showHotkeys") ~= false
+    local showMacro = self:GetSetting("showMacroNames") and true or false
+    local hideFlash = self:GetSetting("hideFlash") and true or false
+    for _, s in pairs(self.styledButtons) do
+        local p = s.parts
+        if p.hotkey then p.hotkey:SetAlpha(showHotkeys and 1 or 0) end
+        if p.macro then p.macro:SetAlpha(showMacro and 1 or 0) end
+        if p.flash then p.flash:SetAlpha(hideFlash and 0 or (s.flashAlpha or 1)) end
+    end
+end
+
+-- ---- Blizzard bar artwork --------------------------------------------------------------------------------
+-- What we changed about the decoration, so it can be put back.
+local held = setmetatable({}, { __mode = "k" })
+
+local function Hold(region)
+    if region and not held[region] then
+        held[region] = {
+            alpha = region:GetAlpha(), shown = region:IsShown(),
+            mouse = region.IsMouseEnabled and region:IsMouseEnabled() or nil,
+        }
+    end
+    return region
+end
+
+local function SetRegion(region, alpha, shown, mouse)
+    if not Hold(region) then return end
+    if alpha ~= nil then region:SetAlpha(alpha) end
+    if shown ~= nil then region:SetShown(shown) end
+    if mouse ~= nil and region.EnableMouse then region:EnableMouse(mouse) end
+end
+
+local ART_FRAMES = {
+    "MainMenuBarArtFrameBackground", "StatusTrackingBarManager", "MainMenuBarPerformanceBar",
+    "ActionBarUpButton", "ActionBarDownButton",
+}
+
+-- Hide the decoration, keep the functional buttons (micro menu and bags stay).
+function AB:ApplyArt()
+    local gryphons = self:GetSetting("showGryphons") and true or false
+
+    for _, name in ipairs(ART_FRAMES) do
+        SetRegion(_G[name], 0, nil, false)
+    end
+
+    local bar = _G.MainMenuBar
+    if bar then
+        local art = bar.ArtFrame or _G.MainMenuBarArtFrame
+        if art then
+            if gryphons then
+                -- keep the end caps, drop only the background
+                SetRegion(art, 1)
+                SetRegion(art.Background, 0)
+                SetRegion(art.BackgroundLarge, 0)
+                SetRegion(art.BackgroundSmall, 0)
             else
-                -- Hide everything including gryphons
-                artFrame:SetAlpha(0)
+                SetRegion(art, 0)
             end
         end
+        SetRegion(bar.ActionBarPageNumber, nil, false)
 
-        if MainMenuBar.ActionBarPageNumber then
-            MainMenuBar.ActionBarPageNumber:Hide()
-        end
-
-        -- Handle gryphons/end caps (MainMenuBar.EndCaps is the container)
-        if MainMenuBar.EndCaps then
-            if showGryphons then
-                MainMenuBar.EndCaps:Show()
-                MainMenuBar.EndCaps:SetAlpha(1)
-                -- Also show individual caps if they exist as children
-                if MainMenuBar.EndCaps.LeftEndCap then
-                    MainMenuBar.EndCaps.LeftEndCap:Show()
-                    MainMenuBar.EndCaps.LeftEndCap:SetAlpha(1)
-                end
-                if MainMenuBar.EndCaps.RightEndCap then
-                    MainMenuBar.EndCaps.RightEndCap:Show()
-                    MainMenuBar.EndCaps.RightEndCap:SetAlpha(1)
-                end
-            else
-                MainMenuBar.EndCaps:Hide()
-                MainMenuBar.EndCaps:SetAlpha(0)
-            end
+        local caps = bar.EndCaps
+        if caps then
+            SetRegion(caps, gryphons and 1 or 0, gryphons)
+            SetRegion(caps.LeftEndCap, gryphons and 1 or nil, gryphons and true or nil)
+            SetRegion(caps.RightEndCap, gryphons and 1 or nil, gryphons and true or nil)
         end
     end
 
-    -- Also handle the standalone gryphon frames if they exist (older UI versions)
-    if MainMenuBarLeftEndCap then
-        if showGryphons then
-            MainMenuBarLeftEndCap:Show()
-            MainMenuBarLeftEndCap:SetAlpha(1)
-            MainMenuBarLeftEndCap:EnableMouse(false)
-        else
-            MainMenuBarLeftEndCap:Hide()
-            MainMenuBarLeftEndCap:SetAlpha(0)
-        end
+    -- older UI versions
+    for _, name in ipairs({ "MainMenuBarLeftEndCap", "MainMenuBarRightEndCap" }) do
+        local cap = _G[name]
+        if cap then SetRegion(cap, gryphons and 1 or 0, gryphons, false) end
     end
-
-    if MainMenuBarRightEndCap then
-        if showGryphons then
-            MainMenuBarRightEndCap:Show()
-            MainMenuBarRightEndCap:SetAlpha(1)
-            MainMenuBarRightEndCap:EnableMouse(false)
-        else
-            MainMenuBarRightEndCap:Hide()
-            MainMenuBarRightEndCap:SetAlpha(0)
-        end
-    end
-
-    -- NOTE: We do NOT hide micro menu or bags anymore!
-    -- The user wants these visible
 end
 
--- Combat handlers
-function ActionBars:OnCombatStart()
+function AB:ReleaseArt()
+    local list = {}
+    for region in pairs(held) do list[#list + 1] = region end
+    for _, region in ipairs(list) do
+        local s = held[region]
+        held[region] = nil
+        region:SetAlpha(s.alpha or 1)
+        region:SetShown(s.shown)
+        if s.mouse ~= nil and region.EnableMouse then region:EnableMouse(s.mouse) end
+    end
+end
+
+-- ---- fade ------------------------------------------------------------------------------------------------------
+function AB:IsMouseOverBars()
+    for _, list in ipairs({ self.allButtons, self.stanceButtons, self.petButtons }) do
+        for _, button in ipairs(list) do
+            if button:IsMouseOver() then return true end
+        end
+    end
+    local bar = _G.MainMenuBar
+    return bar ~= nil and bar:IsMouseOver()
+end
+
+function AB:UpdateFadeState()
+    if not self:GetSetting("fadeOutOfCombat") or self.inCombat
+       or self:IsMouseOverBars() or UnitExists("target") then
+        self.targetAlpha = 1
+        return
+    end
+    self.targetAlpha = (self:GetSetting("fadeAlpha") or 30) / 100
+end
+
+function AB:SetBarsAlpha(alpha)
+    for _, list in ipairs({ self.allButtons, self.stanceButtons, self.petButtons }) do
+        for _, button in ipairs(list) do button:SetAlpha(alpha) end
+    end
+end
+
+local function FadeTick(frame, elapsed)
+    AB.fadeClock = AB.fadeClock + elapsed
+    if AB.fadeClock >= FADE_POLL then
+        AB.fadeClock = 0
+        AB:UpdateFadeState()
+    end
+    if AB.currentAlpha ~= AB.targetAlpha then
+        local step = elapsed * FADE_SPEED
+        if AB.currentAlpha < AB.targetAlpha then
+            AB.currentAlpha = math.min(AB.currentAlpha + step, AB.targetAlpha)
+        else
+            AB.currentAlpha = math.max(AB.currentAlpha - step, AB.targetAlpha)
+        end
+        AB:SetBarsAlpha(AB.currentAlpha)
+    end
+end
+
+-- The polling frame exists only while the fade option is on.
+function AB:ApplyFade()
+    local on = self.active and self:GetSetting("fadeOutOfCombat") and true or false
+    if on then
+        if not self.fadeFrame then
+            self.fadeFrame = CreateFrame("Frame")
+            self.currentAlpha, self.targetAlpha, self.fadeClock = 1, 1, 0
+        end
+        self:UpdateFadeState()
+        self.fadeFrame:SetScript("OnUpdate", FadeTick)
+    else
+        if self.fadeFrame then self.fadeFrame:SetScript("OnUpdate", nil) end
+        self.targetAlpha, self.currentAlpha = 1, 1
+        self:SetBarsAlpha(1)
+    end
+end
+
+-- ---- apply / restore --------------------------------------------------------------------------------------------
+function AB:Apply()
+    if not self.active then return end
+    self:ApplyFade()
+    -- sizes of protected buttons: out of combat only (queued otherwise)
+    Util.AfterCombat("ActionBars.apply", function()
+        if not AB.active then return end
+        AB:CollectButtons()
+        AB:ApplyButtonSettings()
+        AB:RefreshVisuals()
+        AB:ApplyArt()
+    end)
+end
+
+function AB:Restore()
+    local list = {}
+    for button in pairs(self.styledButtons) do list[#list + 1] = button end
+    for _, button in ipairs(list) do
+        local s = self.styledButtons[button]
+        if s and s.size then button:SetSize(s.size[1], s.size[2]) end
+        self:UnstyleButton(button)
+    end
+    self:ReleaseArt()
+    wipe(self.allButtons); wipe(self.stanceButtons); wipe(self.petButtons)
+end
+
+-- Theme colour: the glow behind the buttons and the checked state.
+function AB:ApplyThemeBorder()
+    local tr, tg, tb = Theme()
+    for button, s in pairs(self.styledButtons) do
+        if button.jugoUIGlow then button.jugoUIGlow:SetVertexColor(tr, tg, tb, 0.15) end
+        if s.parts.checked then s.parts.checked:SetVertexColor(tr, tg, tb, 0.35) end
+    end
+end
+
+-- ---- lifecycle ----------------------------------------------------------------------------------------------------
+function AB:OnWorld() self:Apply() end
+function AB:OnFadeEvent() if self.fadeFrame and self.fadeFrame:GetScript("OnUpdate") then self:UpdateFadeState() end end
+
+function AB:OnCombatStart()
     self.inCombat = true
     self:UpdateFadeState()
 end
 
-function ActionBars:OnCombatEnd()
+function AB:OnCombatEnd()
     self.inCombat = false
-    self:StyleBlizzardBars()
-    self:ApplyButtonSettings()
-    self:UpdateFadeState()
+    self:Apply()                         -- buttons that appeared in combat get styled now
 end
 
--- Apply theme border colors to all action bar buttons
-function ActionBars:ApplyThemeBorder()
-    if InCombatLockdown() then return end
+function AB:OnEnable()
+    self.active = true
+    self.inCombat = InCombatLockdown() and true or false
+    self:RegisterEventSafe("PLAYER_ENTERING_WORLD", "OnWorld")
+    self:RegisterEventSafe("ACTIONBAR_SHOWGRID", "OnFadeEvent")
+    self:RegisterEventSafe("ACTIONBAR_HIDEGRID", "OnFadeEvent")
+    self:RegisterEventSafe("PLAYER_TARGET_CHANGED", "OnFadeEvent")
+    self:Apply()
+end
 
-    local tr, tg, tb = GetThemeColor()
+function AB:OnDisable()
+    self.active = false
+    self:ApplyFade()                     -- stops the poller, alpha back to 1
+    Util.AfterCombat("ActionBars.restore", function()
+        if not AB.active then AB:Restore() end
+    end)
+end
 
-    -- Update all styled buttons with visible theme color
-    for button, _ in pairs(self.styledButtons) do
-        if button and button.jugoUIBorder then
-            button.jugoUIBorder:SetBackdropBorderColor(tr, tg, tb, 0.8)
-        end
-    end
+-- Profile change / login.
+function AB:OnUpdate()
+    self:Apply()
+end
 
-    -- Also update the main bar border frame if it exists
-    if self.borderFrame then
-        self.borderFrame:SetBackdropBorderColor(tr, tg, tb, 1)
-    end
+-- Called by the config widgets.
+function AB:ApplySettings()
+    local wasActive = self.active
+    self:Sync()
+    -- a fresh enable has just applied everything; a running module re-reads
+    if wasActive and self.active then self:Apply() end
 end

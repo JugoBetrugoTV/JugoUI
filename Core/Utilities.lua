@@ -779,6 +779,41 @@ function Util.SecureCall(func, ...)
     return true
 end
 
+-- Run fn now, or -- when protected frames are locked down -- right after combat
+-- ends. `key` coalesces repeated requests (the latest fn wins) and the queue
+-- runs whether or not the asking module is still enabled, so a teardown that
+-- was requested in combat is not lost. Returns true when fn ran immediately.
+local combatQueue, combatKeys, combatFrame = {}, {}, nil
+
+function Util.AfterCombat(key, fn)
+    if not InCombatLockdown() then
+        fn()
+        return true
+    end
+    if combatKeys[key] then
+        combatQueue[combatKeys[key]].fn = fn
+        return false
+    end
+    combatQueue[#combatQueue + 1] = { key = key, fn = fn }
+    combatKeys[key] = #combatQueue
+    if not combatFrame then
+        combatFrame = CreateFrame("Frame")
+        combatFrame:RegisterEvent("PLAYER_REGEN_ENABLED")
+        combatFrame:SetScript("OnEvent", function()
+            local queue = combatQueue
+            combatQueue, combatKeys = {}, {}
+            for _, entry in ipairs(queue) do
+                local ok, err = pcall(entry.fn)
+                if not ok then
+                    local handler = geterrorhandler()
+                    if handler then handler(("AfterCombat %s failed: %s"):format(tostring(entry.key), tostring(err))) end
+                end
+            end
+        end)
+    end
+    return false
+end
+
 -- Debug utilities
 function Util.Debug(...)
     if JugoUI.DEBUG then

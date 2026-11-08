@@ -5,6 +5,72 @@ Jede Version trägt einen Namen: `vX.Y.Z "Name"`.
 
 ---
 
+## v1.2.6 "ActionBars" (2026-11-08)
+
+Neubau Phase 7: ActionBars (Blizzard-Buttons umstylen) und CustomBars (die
+JugoUI-Leisten auf LibActionButton) von Grund auf neu. Gespeicherte Einstellungen
+bleiben kompatibel (`actionbars`, `custombars`, die Positionsformate beider);
+`ApplySettings`, `Unlock`, `Lock`, `ApplyThemeBorder` und `CustomBars.bars` sind
+unveraendert.
+
+### Changed
+- **Beide laufen ueber den Core** (`CreateModule(name, true)`). CustomBars war
+  bisher gar kein Core-Modul (eigener `PLAYER_LOGIN`-Start, kein `/jugo status`,
+  kein Ein-/Ausschalten im Spiel); jetzt wirkt das Haekchen "Eigene Actionbars
+  aktivieren" sofort.
+- **Alles ist umkehrbar.** ActionBars merkt sich vor dem ersten Eingriff den
+  Zustand jedes Buttons (Icon-Ausschnitt und -Anker, Hotkey / Zaehler / Makroname
+  mit Schrift, Farbe, Anker und Alpha, Rahmen- / Highlight- / Pushed-Alpha,
+  Checked-Farbe, Cooldown-Optionen, Groesse) sowie der Leistendekoration
+  (Gryphons, Seitenzahl, Hintergrund ...) und stellt alles beim Ausschalten wieder
+  her. CustomBars gibt Blizzards Leisten, Maus, Pet- und Stance-Leiste (Parent und
+  Anker), den Objective-Tracker und die Tastenbelegung zurueck.
+- **"Live"-Zustand fuer CustomBars**: Die geschuetzten Operationen (Leisten
+  bauen, Groessen, Zustandstreiber, Override-Bindings, Pet / Stance anheften)
+  laufen nur ausserhalb des Kampfes und werden sonst nach dem Kampf nachgeholt --
+  auch wenn das Modul inzwischen ausgeschaltet wurde. Neu: `Util.AfterCombat(key, fn)`
+  (laeuft sofort oder nach dem Kampf, gleiche Schluessel werden zusammengefasst,
+  ein Fehler stoppt die uebrigen nicht).
+- **ActionBars**: Buttons werden nur noch einmal gestylt (neue kommen bei
+  Zonenwechsel / Kampfende dazu) statt bei jedem Aufruf; kein `Pushed`-Texture
+  mehr auf `nil` und kein `SetColorTexture` auf der Checked-Textur (beides war nicht
+  rueckgaengig zu machen): jetzt Alpha bzw. Theme-Farbe. Hotkeys und Makronamen
+  werden ueber Alpha statt `Show` / `Hide` geschaltet (Blizzard zeigt den Hotkey
+  bei jeder Reichweitenaenderung selbst wieder). Der Fade-Poller (alle 0,1 s ueber
+  alle Buttons) existiert nur noch, solange "Ausserhalb des Kampfes ausblenden"
+  an ist. Ein Theme-Wechsel faerbt Glow und Checked-Zustand neu.
+- **Positionen** der Leisten werden zusaetzlich mit dem Referenzpunkt
+  (`relPoint`) gespeichert; alte Eintraege laden weiter.
+- **Pet- und Stance-Leiste** merken sich Parent und Anker und werden beim
+  Ausschalten zurueckgegeben; der Pin-Hook arbeitet ueber eine Tabelle statt ueber
+  Felder in Blizzards Frames.
+- **Objective-Tracker**: die Originalposition wird gemerkt und beim Ausschalten
+  oder mit "Questlog weicht Bars aus" aus zurueckgesetzt (vorher blieb er versetzt).
+
+### Fixed
+- **Hotkey-Anzeige verschwand** nach jeder Aenderung an Groesse / Abstand /
+  Optionen: `UpdateConfig` von LibActionButton mischt nur mit den
+  Standardwerten, `keyBoundTarget` ging dabei verloren. Jede Konfiguration traegt es
+  jetzt mit.
+- **"Proc-Glow"** hatte keine Wirkung (`handleOverlay` war fest an): jetzt steuert
+  die Option den Glow.
+- Die Option "Eigene Actionbars aktivieren" brauchte einen Reload; die Leisten
+  bauen sich jetzt im laufenden Spiel auf bzw. ab.
+- CustomBars erzwingt `countdownForCooldowns` nicht mehr bei jedem Start (das
+  gehoert dem Cooldowns-Modul und seiner Option).
+- Das Icon wurde von zwei Funktionen mit verschiedenen Abstaenden (1 px / 2 px)
+  eingepasst: jetzt einheitlich 1 px.
+
+### Removed
+- Wirkungslose Einstellungen von ActionBars (`buttonSpacing`, die Unterkarte `bars`
+  mit `enabled` / `buttonsPerRow`): wurden nirgends ausgewertet; die gespeicherten
+  Werte bleiben in der Datenbank. Die toten Funktionen `UpdateButtonVisuals`,
+  `StyleBlizzardBars`, `SetupFadeSystem` u. a. sind durch die neuen ersetzt.
+
+### Hinweise
+- Der Schalter "Eigene Actionbars aktivieren" und die Hinweistexte im Config
+  ("Reload") bleiben bis zum Config-Neubau unveraendert.
+
 ## v1.2.5 "Buffs und CastBar" (2026-11-08)
 
 Neubau Phase 6: Buffs, PlayerBuffs und CastBar von Grund auf neu. Gespeicherte
