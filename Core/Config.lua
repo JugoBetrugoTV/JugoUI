@@ -3316,7 +3316,6 @@ function Config:CreateQoLPanel(parent)
     y = y - 15
     y = self:CreateHeader(panel, y, "Quests")
     y = self:CreateCheckbox(panel, y, "Auto-Quest", "qol", "autoQuest", false, "Quests automatisch annehmen/abgeben")
-    y = self:CreateCheckbox(panel, y, "Verbessertes Handwerk", "qol", "enhancedTradeskill", true, "Schnellere Herstellungs-Bestätigungen")
 
     y = y - 15
     y = self:CreateHeader(panel, y, "Auto-Bestätigung")
@@ -3332,11 +3331,14 @@ function Config:CreateQoLPanel(parent)
 
     y = y - 15
     y = self:CreateHeader(panel, y, "Anzeige & Kamera")
-    y = self:CreateCheckbox(panel, y, "Koordinaten zeigen", "qol", "showCoordinates", true, "Koordinaten auf der Minimap zeigen")
-    y = self:CreateCheckbox(panel, y, "Gegenstandsstufe zeigen", "qol", "showItemLevel", true, "Item-Level auf Ausrüstungsplätzen zeigen")
-    y = self:CreateCheckbox(panel, y, "Maximale Kameradistanz", "qol", "maxCameraDistance", true)
-    y = self:CreateCheckbox(panel, y, "Schnellere Kamera", "qol", "fasterCamera", true)
+    local function ApplyQoL()
+        if JugoUI.QoL and JugoUI.QoL.ApplySettings then JugoUI.QoL:ApplySettings() end
+    end
+    y = self:CreateCheckbox(panel, y, "Gegenstandsstufe zeigen", "qol", "showItemLevel", true, "Item-Level auf Ausrüstungsplätzen zeigen", ApplyQoL)
+    y = self:CreateCheckbox(panel, y, "Maximale Kameradistanz", "qol", "maxCameraDistance", true, nil, ApplyQoL)
+    y = self:CreateCheckbox(panel, y, "Schnellere Kamera", "qol", "fasterCamera", true, nil, ApplyQoL)
     y = self:CreateCheckbox(panel, y, "Filmsequenzen überspringen", "qol", "skipCinematics", false)
+    y = self:CreateCheckbox(panel, y, "Blizzard-Frames verschiebbar", "qol", "moveFrames", false, "Spieler-, Ziel- und Fokusrahmen per Ziehen verschieben (nicht im Kampf)", ApplyQoL)
 
     return panel
 end

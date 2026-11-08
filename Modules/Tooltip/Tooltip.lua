@@ -1,497 +1,366 @@
--- JugoUI Tooltip
--- Enhanced tooltip styling with class colors, border effects, and rich information
+-- JugoUI Tooltip -- themed tooltips with class / reaction / quality borders and
+-- a few extra info lines (health, realm, target, own ilvl / spec / M+ / PvP).
+--
+-- All hooks are installed ONCE and check `self.active` and the live settings, so
+-- switching the module or an option off takes effect at once (a secure hook can't
+-- be removed). Secret-safe: in arena / M+ the unit and its data can be secret.
 
 local ADDON_NAME, JugoUI = ...
+local Util = JugoUI.Util
 
-local TooltipMod = JugoUI.Core:CreateModule("Tooltip")
-JugoUI.Tooltip = TooltipMod
+local Tooltip = JugoUI.Core:CreateModule("Tooltip", true)
+JugoUI.Tooltip = Tooltip
 
--- Register module immediately
-JugoUI.Core:RegisterModule("Tooltip", TooltipMod)
+Tooltip.defaults = {
+    enabled = true,
+    scale = 100,
+    darkBg = true,
+    classBorder = true,
+    itemBorder = true,
+    anchorCursor = false,
+    showIlvl = true,
+    showSpec = true,
+    showGuild = true,
+    showTarget = true,
+    showRealm = true,
+    showPvP = true,
+    showMplus = true,
+    showHealthValue = true,
+    hideInCombat = false,
+}
 
--- Get theme color (uses centralized utility)
-local function GetThemeColor() return JugoUI.Util.GetThemeColor() end
+-- Tooltips we restyle. Missing globals are skipped.
+local TOOLTIP_NAMES = {
+    "GameTooltip", "ItemRefTooltip", "ItemRefShoppingTooltip1", "ItemRefShoppingTooltip2",
+    "ShoppingTooltip1", "ShoppingTooltip2", "WorldMapTooltip", "EmbeddedItemTooltip",
+}
 
--- Initialize the module
-function TooltipMod:OnInitialize()
-    self.db = JugoUI.db.profile.tooltip
+-- Blizzard's own look, restored when the module is switched off.
+local BLIZZ_BG = { 0.09, 0.09, 0.19, 0.9 }
+local JUGO_BG = { 0.02, 0.02, 0.05, 0.95 }
+
+local EQUIP_SLOTS = {
+    INVTYPE_HEAD = true, INVTYPE_NECK = true, INVTYPE_SHOULDER = true,
+    INVTYPE_CHEST = true, INVTYPE_ROBE = true, INVTYPE_WAIST = true,
+    INVTYPE_LEGS = true, INVTYPE_FEET = true, INVTYPE_WRIST = true,
+    INVTYPE_HAND = true, INVTYPE_FINGER = true, INVTYPE_TRINKET = true,
+    INVTYPE_CLOAK = true, INVTYPE_WEAPON = true, INVTYPE_SHIELD = true,
+    INVTYPE_2HWEAPON = true, INVTYPE_WEAPONMAINHAND = true,
+    INVTYPE_WEAPONOFFHAND = true, INVTYPE_HOLDABLE = true,
+    INVTYPE_RANGED = true, INVTYPE_RANGEDRIGHT = true,
+}
+
+-- PvP brackets for the "highest rating" line (GetPersonalRatedInfo indices).
+local BRACKETS = {
+    { index = 7, name = "Solo Shuffle" },
+    { index = 1, name = "2v2" },
+    { index = 2, name = "3v3" },
+    { index = 4, name = "10v10 RBG" },
+}
+
+local function Tooltips()
+    local list = {}
+    for _, name in ipairs(TOOLTIP_NAMES) do
+        local tt = _G[name]
+        if tt then list[#list + 1] = tt end
+    end
+    return list
 end
 
--- Enable the module
-function TooltipMod:OnEnable()
-    self.enabled = true
-    self:SetupTooltip()
+local function QualityColor(quality)
+    local fn = (C_Item and C_Item.GetItemQualityColor) or GetItemQualityColor
+    if fn then return fn(quality) end
+    return 1, 1, 1
 end
 
--- Disable the module
-function TooltipMod:OnDisable()
-    self.enabled = false
+local function HexColor(color)
+    return ("|cff%02x%02x%02x"):format(color.r * 255, color.g * 255, color.b * 255)
 end
 
--- Apply settings (called when settings change)
-function TooltipMod:ApplySettings()
-    if not self.enabled then return end
-
-    -- Refresh db reference
-    self.db = JugoUI.db.profile.tooltip
-
-    -- Update scale
-    local scale = (self.db and self.db.scale) or 100
-    GameTooltip:SetScale(scale / 100)
-
-    -- Re-style tooltips if needed
-    self:StyleTooltip(GameTooltip)
-
-    -- Style other tooltips too
-    local tooltips = {
-        ItemRefTooltip,
-        ItemRefShoppingTooltip1,
-        ItemRefShoppingTooltip2,
-        ShoppingTooltip1,
-        ShoppingTooltip2,
-    }
-
-    for _, tt in pairs(tooltips) do
-        if tt then
-            self:StyleTooltip(tt)
-        end
+local function RatingColor(rating)
+    if rating >= 2400 then return "|cffff8000"      -- Gladiator
+    elseif rating >= 2100 then return "|cffa335ee"  -- Duelist
+    elseif rating >= 1800 then return "|cff0070dd"  -- Rival
+    elseif rating >= 1600 then return "|cff1eff00"  -- Challenger
     end
+    return "|cffffffff"
 end
 
--- Setup tooltip
-function TooltipMod:SetupTooltip()
-    -- Style GameTooltip
-    self:StyleTooltip(GameTooltip)
-
-    -- Style other common tooltips
-    local tooltips = {
-        ItemRefTooltip,
-        ItemRefShoppingTooltip1,
-        ItemRefShoppingTooltip2,
-        ShoppingTooltip1,
-        ShoppingTooltip2,
-        WorldMapTooltip,
-        EmbeddedItemTooltip,
-    }
-
-    for _, tt in pairs(tooltips) do
-        if tt then
-            self:StyleTooltip(tt)
-        end
-    end
-
-    -- Scale
-    local scale = (self.db and self.db.scale) or 100
-    GameTooltip:SetScale(scale / 100)
-
-    -- Hook tooltip show
-    GameTooltip:HookScript("OnShow", function(tooltip)
-        TooltipMod:OnTooltipShow(tooltip)
-    end)
-
-    -- Use modern TooltipDataProcessor for unit tooltips (WoW 10.0+)
-    if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall then
-        TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Unit, function(tooltip)
-            if tooltip == GameTooltip then
-                TooltipMod:OnUnitTooltip(tooltip)
-            end
-        end)
-
-        TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, function(tooltip)
-            if tooltip == GameTooltip then
-                TooltipMod:OnItemTooltip(tooltip)
-            end
-        end)
-
-        TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Spell, function(tooltip)
-            if tooltip == GameTooltip then
-                TooltipMod:OnSpellTooltip(tooltip)
-            end
-        end)
-    end
-
-    -- Anchor to cursor if enabled
-    local anchorCursor = (self.db and self.db.anchorCursor)
-    if anchorCursor then
-        hooksecurefunc("GameTooltip_SetDefaultAnchor", function(tooltip, parent)
-            tooltip:SetOwner(parent, "ANCHOR_CURSOR")
-        end)
-    end
-end
-
--- Style a tooltip
-function TooltipMod:StyleTooltip(tooltip)
-    -- Deliberately NOT guarded by tooltip.JugoStyled any more: this function only
-    -- sets colours (it creates nothing), so re-running it is harmless -- and the
-    -- old guard meant changing the background setting did nothing until reload.
-    local tr, tg, tb = GetThemeColor()
-
-    -- Modern tooltip uses NineSlice
-    if tooltip.NineSlice then
-        if self.db and self.db.darkBg == false then
-            -- Blizzard-like dark blue instead of the near-black JugoUI look
-            tooltip.NineSlice:SetCenterColor(0.09, 0.09, 0.19, 0.9)
-        else
-            tooltip.NineSlice:SetCenterColor(0.02, 0.02, 0.05, 0.95)
-        end
-        tooltip.NineSlice:SetBorderColor(tr * 0.5, tg * 0.5, tb * 0.5, 1)
-    end
-
-    -- NOTE: We intentionally do NOT add a BackdropTemplate "glow" frame anchored
-    -- to the tooltip. In arena the tooltip's width can become a secret value, and
-    -- Blizzard's Backdrop:SetupTextureCoordinates() then errors ("arithmetic on
-    -- secret width, tainted by JugoUI"). The themed border via NineSlice above is
-    -- enough and is secret-safe.
-
-    tooltip.JugoStyled = true
-end
-
--- On tooltip show
-function TooltipMod:OnTooltipShow(tooltip)
-    local tr, tg, tb = GetThemeColor()
-
-    -- Re-apply styling each time. This runs on EVERY tooltip, so it has to honour
-    -- the background setting too -- otherwise it would instantly overwrite it.
-    if tooltip.NineSlice then
-        if self.db and self.db.darkBg == false then
-            tooltip.NineSlice:SetCenterColor(0.09, 0.09, 0.19, 0.9)
-        else
-            tooltip.NineSlice:SetCenterColor(0.02, 0.02, 0.05, 0.95)
-        end
-        tooltip.NineSlice:SetBorderColor(tr * 0.5, tg * 0.5, tb * 0.5, 1)
-    end
-
-    -- Reset glow color to theme
-    if tooltip.JugoGlow then
-        tooltip.JugoGlow:SetBackdropBorderColor(tr, tg, tb, 0.3)
-    end
-
-    -- Hide in combat if enabled
-    local hideInCombat = (self.db and self.db.hideInCombat)
-    if hideInCombat and InCombatLockdown() then
-        tooltip:Hide()
-        return
-    end
-end
-
--- Track if we've already added info to this tooltip instance
-local tooltipProcessed = {}
-
--- Get PvP rating for bracket
-local function GetPvPRating(bracketIndex)
+local function HighestPvPRating()
     if not GetPersonalRatedInfo then return 0 end
-    local rating = GetPersonalRatedInfo(bracketIndex) or 0
-    return rating
-end
-
--- Get highest PvP rating
-local function GetHighestPvPRating()
-    local highestRating = 0
-    local highestBracket = ""
-
-    local brackets = {
-        {index = 7, name = "Solo Shuffle"},
-        {index = 1, name = "2v2"},
-        {index = 2, name = "3v3"},
-        {index = 4, name = "10v10 RBG"},
-    }
-
-    for _, bracket in ipairs(brackets) do
-        local rating = GetPvPRating(bracket.index)
-        if rating > highestRating then
-            highestRating = rating
-            highestBracket = bracket.name
-        end
+    local best, bestName = 0, ""
+    for _, bracket in ipairs(BRACKETS) do
+        local rating = Util.Plain(GetPersonalRatedInfo(bracket.index)) or 0
+        if rating > best then best, bestName = rating, bracket.name end
     end
-
-    return highestRating, highestBracket
+    return best, bestName
 end
 
--- Get rating color based on rating value
-local function GetRatingColor(rating)
-    if rating >= 2400 then return "|cffff8000"      -- Orange (Gladiator)
-    elseif rating >= 2100 then return "|cffa335ee"  -- Purple (Duelist)
-    elseif rating >= 1800 then return "|cff0070dd"  -- Blue (Rival)
-    elseif rating >= 1600 then return "|cff1eff00"  -- Green (Challenger)
-    else return "|cffffffff" end                     -- White
+-- ---- styling ------------------------------------------------------------------
+-- Colours only (nothing is created): safe to re-run at any time. No BackdropTemplate
+-- glow frame on purpose -- in arena the tooltip width can be secret and Blizzard's
+-- Backdrop code would error on it.
+function Tooltip:Style(tooltip)
+    local slice = tooltip and tooltip.NineSlice
+    if not slice then return end
+    local bg = self:GetSetting("darkBg") == false and BLIZZ_BG or JUGO_BG
+    local tr, tg, tb = Util.GetThemeColor()
+    slice:SetCenterColor(bg[1], bg[2], bg[3], bg[4])
+    slice:SetBorderColor(tr * 0.5, tg * 0.5, tb * 0.5, 1)
 end
 
--- On unit tooltip
-function TooltipMod:OnUnitTooltip(tooltip)
-    local _, unit = tooltip:GetUnit()
-    if not unit then return end
-    -- In arena the unit token (and its data) can be secret; passing it to
-    -- UnitGUID and friends errors. Bail out for secret units.
-    if JugoUI.Util.IsSecret(unit) then return end
+function Tooltip:Restore(tooltip)
+    local slice = tooltip and tooltip.NineSlice
+    if not slice then return end
+    local border = _G.TOOLTIP_DEFAULT_COLOR
+    local bg = _G.TOOLTIP_DEFAULT_BACKGROUND_COLOR
+    slice:SetCenterColor(bg and bg.r or BLIZZ_BG[1], bg and bg.g or BLIZZ_BG[2],
+                         bg and bg.b or BLIZZ_BG[3], BLIZZ_BG[4])
+    slice:SetBorderColor(border and border.r or 1, border and border.g or 1, border and border.b or 1, 1)
+end
 
-    -- Prevent duplicate processing using tooltip's frame reference
-    local tooltipKey = tostring(tooltip) .. "_" .. (UnitGUID(unit) or "")
-    if tooltipProcessed[tooltipKey] then return end
-    tooltipProcessed[tooltipKey] = true
+local function SetBorder(tooltip, r, g, b)
+    if tooltip.NineSlice then tooltip.NineSlice:SetBorderColor(r, g, b, 1) end
+end
 
-    -- Clean up old entries after a short delay
-    C_Timer.After(0.5, function()
-        tooltipProcessed[tooltipKey] = nil
-    end)
+-- ---- unit tooltip -------------------------------------------------------------
+local function TargetLine(tooltip, unit)
+    local targetUnit = unit .. "target"
+    if not UnitExists(targetUnit) then return end
+    -- Another unit's target can be secret (PvP restriction): skip rather than
+    -- test a secret boolean (taint) or print a secret string.
+    local name = UnitName(targetUnit)
+    if not name or Util.IsSecret(name) then return end
 
-    -- Set border color based on unit
-    local r, g, b = 0.15, 0.15, 0.2
+    local color = "|cffffffff"
+    if Util.Plain(UnitIsPlayer(targetUnit)) then
+        local _, class = UnitClass(targetUnit)
+        local c = Util.ClassColorTable(class)
+        if c then color = HexColor(c) end
+    end
+    if Util.Plain(UnitIsUnit(targetUnit, "player")) then
+        color = "|cffff0000"
+        name = name .. " |cffff0000<YOU>|r"
+    end
+    tooltip:AddLine(("Target: %s%s|r"):format(color, name))
+end
 
-    if UnitIsPlayer(unit) then
+local function UnitBorderColor(unit)
+    if Util.Plain(UnitIsPlayer(unit)) then
         local _, class = UnitClass(unit)
-        if class then
-            local color = JugoUI.Util.ClassColorTable(class)
-            if color then
-                r, g, b = color.r, color.g, color.b
+        local c = Util.ClassColorTable(class)
+        if c then return c.r, c.g, c.b end
+        return 0.15, 0.15, 0.2
+    end
+    local reaction = Util.Plain(UnitReaction(unit, "player"))   -- secret for enemies in arena
+    if not reaction then return 0.15, 0.15, 0.2 end
+    if reaction >= 5 then return 0.2, 0.8, 0.2 end
+    if reaction == 4 then return 1, 1, 0 end
+    return 0.8, 0.2, 0.2
+end
+
+-- Append the guild rank to Blizzard's "<Guild>" line (lines 2-3 of a player).
+function Tooltip:AddGuildRank(tooltip, unit)
+    local guild, rank = GetGuildInfo(unit)
+    guild, rank = Util.Plain(guild), Util.Plain(rank)
+    if not guild or not rank or rank == "" then return end
+    local base = tooltip:GetName()
+    if not base then return end
+    for i = 2, math.min(tooltip:NumLines(), 4) do
+        local line = _G[base .. "TextLeft" .. i]
+        local text = line and Util.Plain(line:GetText())
+        if text and text:find(guild, 1, true) then
+            if not text:find(rank, 1, true) then
+                line:SetText(text .. " - " .. rank)
             end
+            return
         end
-    else
-        local reaction = JugoUI.Util.Plain(UnitReaction(unit, "player"))  -- secret for enemies in arena
-        if reaction then
-            if reaction >= 5 then
-                r, g, b = 0.2, 0.8, 0.2  -- Friendly
-            elseif reaction == 4 then
-                r, g, b = 1, 1, 0  -- Neutral
-            else
-                r, g, b = 0.8, 0.2, 0.2  -- Hostile
-            end
+    end
+end
+
+function Tooltip:AddSelfInfo(tooltip)
+    if self:GetSetting("showIlvl") then
+        local _, equipped = GetAverageItemLevel()
+        if equipped and equipped > 0 then
+            tooltip:AddLine(("Item Level: |cff00ff00%d|r"):format(math.floor(equipped)))
         end
     end
 
-    -- Apply class/reaction colored border
-    local classBorder = self.db and self.db.classBorder ~= false
-    if classBorder then
-        if tooltip.NineSlice then
-            tooltip.NineSlice:SetBorderColor(r, g, b, 1)
-        end
-        if tooltip.JugoGlow then
-            tooltip.JugoGlow:SetBackdropBorderColor(r * 0.6, g * 0.6, b * 0.6, 0.5)
+    if self:GetSetting("showSpec") then
+        local index = GetSpecialization and GetSpecialization()
+        if index then
+            local _, name = GetSpecializationInfo(index)
+            if name then tooltip:AddLine(("Spec: |cff00ff00%s|r"):format(name)) end
         end
     end
 
-    -- Health as a number. Enemy health is a SECRET value in arena/M+, so both
-    -- values are plained first and the line is skipped when unreadable.
-    if self.db and self.db.showHealthValue ~= false then
-        local cur = JugoUI.Util.Plain(UnitHealth(unit))
-        local max = JugoUI.Util.Plain(UnitHealthMax(unit))
+    if self:GetSetting("showMplus") and C_ChallengeMode and C_ChallengeMode.GetOverallDungeonScore then
+        local score = C_ChallengeMode.GetOverallDungeonScore() or 0
+        if score > 0 then
+            local color = C_ChallengeMode.GetDungeonScoreRarityColor
+                and C_ChallengeMode.GetDungeonScoreRarityColor(score)
+            tooltip:AddLine(("M+ Rating: %s%d|r"):format(color and HexColor(color) or "|cff00ff00", score))
+        end
+    end
+
+    if self:GetSetting("showPvP") then
+        local rating, bracket = HighestPvPRating()
+        if rating > 0 then
+            tooltip:AddLine(("PvP: %s%d|r |cff888888(%s)|r"):format(RatingColor(rating), rating, bracket))
+        end
+    end
+end
+
+function Tooltip:OnUnitTooltip(tooltip, data)
+    local _, unit = tooltip:GetUnit()
+    if not unit or Util.IsSecret(unit) then return end
+
+    -- The post-call can run more than once for the same data without the lines
+    -- being rebuilt. A rebuilt tooltip has fewer lines than we left behind.
+    local lines = tooltip:NumLines()
+    if tooltip.jugoData == data and data ~= nil and lines >= (tooltip.jugoLines or math.huge) then return end
+
+    if self:GetSetting("classBorder") ~= false then
+        SetBorder(tooltip, UnitBorderColor(unit))
+    end
+
+    local isPlayer = Util.Plain(UnitIsPlayer(unit))
+
+    -- Health as a number. Enemy health is a SECRET value in arena/M+: plain both
+    -- values first and skip the line when unreadable.
+    if self:GetSetting("showHealthValue") ~= false then
+        local cur, max = Util.Plain(UnitHealth(unit)), Util.Plain(UnitHealthMax(unit))
         if cur and max and max > 0 then
             local fmt = AbbreviateNumbers or tostring
-            tooltip:AddLine(format("%s: %s / %s (%d%%)",
+            tooltip:AddLine(("%s: %s / %s (%d%%)"):format(
                 _G.HEALTH or "Health", fmt(cur), fmt(max), math.floor(cur / max * 100 + 0.5)),
                 0.8, 0.8, 0.8)
         end
     end
 
-    -- Realm of cross-realm players (UnitName returns nil realm for own realm)
-    if self.db and self.db.showRealm ~= false and JugoUI.Util.Plain(UnitIsPlayer(unit)) then
-        local _, realm = UnitName(unit)
-        realm = JugoUI.Util.Plain(realm)
-        if realm and realm ~= "" then
-            tooltip:AddLine(realm, 0.6, 0.6, 0.6)
+    if isPlayer then
+        if self:GetSetting("showRealm") ~= false then
+            local _, realm = UnitName(unit)
+            realm = Util.Plain(realm)
+            if realm and realm ~= "" then tooltip:AddLine(realm, 0.6, 0.6, 0.6) end
         end
+        if self:GetSetting("showGuild") ~= false then self:AddGuildRank(tooltip, unit) end
+        -- Comparing an enemy player to "player" can be a secret boolean.
+        if Util.Plain(UnitIsUnit(unit, "player")) then self:AddSelfInfo(tooltip) end
     end
 
-    -- Only add extra info for players
-    if not UnitIsPlayer(unit) then
-        -- For non-players, just show target if enabled
-        local showTarget = self.db and self.db.showTarget ~= false
-        if showTarget then
-            local targetUnit = unit .. "target"
-            if UnitExists(targetUnit) then
-                local targetName = UnitName(targetUnit)
-                -- 12.0.7: another unit's target name/identity can be SECRET (PvP
-                -- restriction). Skip the line rather than testing secret booleans
-                -- (taints) or printing a secret string.
-                if targetName and not JugoUI.Util.IsSecret(targetName) then
-                    local targetColor = "|cffffffff"
-                    if JugoUI.Util.Plain(UnitIsPlayer(targetUnit)) then
-                        local _, targetClass = UnitClass(targetUnit)
-                        if targetClass then
-                            local color = JugoUI.Util.ClassColorTable(targetClass)
-                            if color then
-                                targetColor = format("|cff%02x%02x%02x", color.r * 255, color.g * 255, color.b * 255)
-                            end
-                        end
-                    end
-                    if JugoUI.Util.Plain(UnitIsUnit(targetUnit, "player")) then
-                        targetColor = "|cffff0000"
-                        targetName = targetName .. " |cffff0000<YOU>|r"
-                    end
-                    tooltip:AddLine(format("Target: %s%s|r", targetColor, targetName))
-                end
-            end
-        end
-        tooltip:Show()
-        return
-    end
+    if self:GetSetting("showTarget") ~= false then TargetLine(tooltip, unit) end
 
-    -- Settings
-    local showTarget = self.db and self.db.showTarget ~= false
-    local showIlvl = self.db and self.db.showIlvl
-    local showSpec = self.db and self.db.showSpec
-    local showMplus = self.db and self.db.showMplus ~= false
-    local showPvP = self.db and self.db.showPvP ~= false
-
-    -- Only show self-only info for the player unit (Plain-guard: comparing an
-    -- enemy player to "player" can be a secret boolean in 12.0.7 -> would taint)
-    if JugoUI.Util.Plain(UnitIsUnit(unit, "player")) then
-        -- Item level (only for self)
-        if showIlvl then
-            local _, ilvl = GetAverageItemLevel()
-            if ilvl and ilvl > 0 then
-                tooltip:AddLine(format("Item Level: |cff00ff00%d|r", math.floor(ilvl)))
-            end
-        end
-
-        -- Spec (only for self)
-        if showSpec then
-            local specIndex = GetSpecialization()
-            if specIndex then
-                local _, name = GetSpecializationInfo(specIndex)
-                if name then
-                    tooltip:AddLine(format("Spec: |cff00ff00%s|r", name))
-                end
-            end
-        end
-
-        -- M+ Rating (only for self)
-        if showMplus then
-            if C_ChallengeMode and C_ChallengeMode.GetOverallDungeonScore then
-                local mplusRating = C_ChallengeMode.GetOverallDungeonScore() or 0
-                if mplusRating > 0 then
-                    local color = C_ChallengeMode.GetDungeonScoreRarityColor and C_ChallengeMode.GetDungeonScoreRarityColor(mplusRating)
-                    if color then
-                        tooltip:AddLine(format("M+ Rating: |cff%02x%02x%02x%d|r", color.r * 255, color.g * 255, color.b * 255, mplusRating))
-                    else
-                        tooltip:AddLine(format("M+ Rating: |cff00ff00%d|r", mplusRating))
-                    end
-                end
-            end
-        end
-
-        -- Highest PvP Rating (only for self)
-        if showPvP then
-            local highestRating, bracketName = GetHighestPvPRating()
-            if highestRating > 0 then
-                local ratingColor = GetRatingColor(highestRating)
-                tooltip:AddLine(format("PvP: %s%d|r |cff888888(%s)|r", ratingColor, highestRating, bracketName))
-            end
-        end
-    end
-
-    -- Target (for all players)
-    if showTarget then
-        local targetUnit = unit .. "target"
-        if UnitExists(targetUnit) then
-            local targetName = UnitName(targetUnit)
-            if targetName and not JugoUI.Util.IsSecret(targetName) then
-                local targetColor = "|cffffffff"
-                if JugoUI.Util.Plain(UnitIsPlayer(targetUnit)) then
-                    local _, targetClass = UnitClass(targetUnit)
-                    if targetClass then
-                        local color = JugoUI.Util.ClassColorTable(targetClass)
-                        if color then
-                            targetColor = format("|cff%02x%02x%02x", color.r * 255, color.g * 255, color.b * 255)
-                        end
-                    end
-                end
-                local isYou = UnitIsUnit(targetUnit, "player")
-                if not JugoUI.Util.IsSecret(isYou) and isYou then
-                    targetColor = "|cffff0000"
-                    targetName = targetName .. " |cffff0000<YOU>|r"
-                end
-                tooltip:AddLine(format("Target: %s%s|r", targetColor, targetName))
-            end
-        end
-    end
-
-    tooltip:Show()
+    tooltip:Show()      -- re-layout for the added lines
+    tooltip.jugoData, tooltip.jugoLines = data, tooltip:NumLines()
 end
 
--- On item tooltip
-function TooltipMod:OnItemTooltip(tooltip)
+-- ---- item / spell tooltip ---------------------------------------------------------
+local function ItemLevelShown(tooltip)
+    local base = tooltip:GetName()
+    if not base then return false end
+    for i = 2, tooltip:NumLines() do
+        local line = _G[base .. "TextLeft" .. i]
+        local text = line and Util.Plain(line:GetText())
+        if text and text:find("Item Level", 1, true) then return true end
+    end
+    return false
+end
+
+function Tooltip:OnItemTooltip(tooltip)
     local _, link = tooltip:GetItem()
     if not link then return end
 
-    -- Set border to item quality color (the feature ran unconditionally before,
-    -- ignoring its own setting)
-    local quality = select(3, GetItemInfo(link))
-    if self.db and self.db.itemBorder == false then quality = nil end
-    if quality and quality > 1 then
-        local r, g, b = GetItemQualityColor(quality)
-        if tooltip.NineSlice then
-            tooltip.NineSlice:SetBorderColor(r, g, b, 1)
-        end
-        if tooltip.JugoGlow then
-            tooltip.JugoGlow:SetBackdropBorderColor(r * 0.5, g * 0.5, b * 0.5, 0.5)
+    if self:GetSetting("itemBorder") ~= false then
+        local quality = select(3, GetItemInfo(link))
+        if quality and quality > 1 then
+            SetBorder(tooltip, QualityColor(quality))
         end
     end
 
-    -- Show item level in tooltip (only for actual equipment)
-    local showIlvl = self.db and self.db.showIlvl
-    if showIlvl then
-        -- Check if item is actual wearable equipment
-        local _, _, _, itemEquipLoc, _, classID = GetItemInfoInstant(link)
-        local isEquipment = false
+    if not self:GetSetting("showIlvl") then return end
+    -- Only real equipment: weapons (class 2) and armor (class 4) with a valid slot.
+    local _, _, _, equipLoc, _, classID = GetItemInfoInstant(link)
+    if not ((classID == 2 or classID == 4) and equipLoc and EQUIP_SLOTS[equipLoc]) then return end
 
-        -- Only show ilvl for Weapons (classID 2) and Armor (classID 4) with valid slots
-        if (classID == 2 or classID == 4) and itemEquipLoc and itemEquipLoc ~= "" then
-            local validSlots = {
-                INVTYPE_HEAD = true, INVTYPE_NECK = true, INVTYPE_SHOULDER = true,
-                INVTYPE_CHEST = true, INVTYPE_ROBE = true, INVTYPE_WAIST = true,
-                INVTYPE_LEGS = true, INVTYPE_FEET = true, INVTYPE_WRIST = true,
-                INVTYPE_HAND = true, INVTYPE_FINGER = true, INVTYPE_TRINKET = true,
-                INVTYPE_CLOAK = true, INVTYPE_WEAPON = true, INVTYPE_SHIELD = true,
-                INVTYPE_2HWEAPON = true, INVTYPE_WEAPONMAINHAND = true,
-                INVTYPE_WEAPONOFFHAND = true, INVTYPE_HOLDABLE = true,
-                INVTYPE_RANGED = true, INVTYPE_RANGEDRIGHT = true,
-            }
-            if validSlots[itemEquipLoc] then
-                isEquipment = true
-            end
-        end
-
-        if isEquipment then
-            local itemLevel = C_Item and C_Item.GetDetailedItemLevelInfo and C_Item.GetDetailedItemLevelInfo(link)
-            if not itemLevel then
-                itemLevel = select(4, GetItemInfo(link))
-            end
-            if itemLevel and itemLevel > 1 then
-                -- Check if item level is already shown (to avoid duplicates)
-                local foundIlvl = false
-                for i = 2, tooltip:NumLines() do
-                    local line = _G[tooltip:GetName() .. "TextLeft" .. i]
-                    if line then
-                        local text = line:GetText()
-                        if text and text:find("Item Level") then
-                            foundIlvl = true
-                            break
-                        end
-                    end
-                end
-                if not foundIlvl then
-                    tooltip:AddLine(format("|cff00ff00Item Level:|r %d", itemLevel), 1, 1, 1)
-                end
-            end
-        end
+    local level = C_Item and C_Item.GetDetailedItemLevelInfo and C_Item.GetDetailedItemLevelInfo(link)
+    level = level or select(4, GetItemInfo(link))
+    if level and level > 1 and not ItemLevelShown(tooltip) then
+        tooltip:AddLine(("|cff00ff00Item Level:|r %d"):format(level), 1, 1, 1)
     end
 end
 
--- On spell tooltip
-function TooltipMod:OnSpellTooltip(tooltip)
-    -- Add a subtle blue border for spell tooltips
-    if tooltip.NineSlice then
-        tooltip.NineSlice:SetBorderColor(0.3, 0.5, 0.8, 1)
-    end
-    if tooltip.JugoGlow then
-        tooltip.JugoGlow:SetBackdropBorderColor(0.15, 0.25, 0.4, 0.5)
+function Tooltip:OnSpellTooltip(tooltip)
+    SetBorder(tooltip, 0.3, 0.5, 0.8)
+end
+
+-- ---- hooks (installed once) ---------------------------------------------------------
+function Tooltip:OnShow(tooltip)
+    if not self.active then return end
+    self:Style(tooltip)
+    if self:GetSetting("hideInCombat") and InCombatLockdown() then
+        tooltip:Hide()
     end
 end
 
--- Combat handler
-function TooltipMod:OnCombatStart()
-    local hideInCombat = self.db and self.db.hideInCombat
-    if hideInCombat then
-        GameTooltip:Hide()
+function Tooltip:InstallHooks()
+    if self.hooked then return end
+    self.hooked = true
+
+    GameTooltip:HookScript("OnShow", function(tt) self:OnShow(tt) end)
+
+    if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and Enum and Enum.TooltipDataType then
+        local types = Enum.TooltipDataType
+        local function post(kind, handler)
+            if not kind then return end
+            TooltipDataProcessor.AddTooltipPostCall(kind, function(tt, data)
+                if self.active and tt == GameTooltip then handler(self, tt, data) end
+            end)
+        end
+        post(types.Unit, self.OnUnitTooltip)
+        post(types.Item, self.OnItemTooltip)
+        post(types.Spell, self.OnSpellTooltip)
     end
+
+    if hooksecurefunc and _G.GameTooltip_SetDefaultAnchor then
+        hooksecurefunc("GameTooltip_SetDefaultAnchor", function(tt, parent)
+            if self.active and self:GetSetting("anchorCursor") then
+                tt:SetOwner(parent, "ANCHOR_CURSOR")
+            end
+        end)
+    end
+end
+
+-- ---- lifecycle ----------------------------------------------------------------------
+function Tooltip:ApplyScale()
+    GameTooltip:SetScale((self:GetSetting("scale") or 100) / 100)
+end
+
+-- Dispatched by the Core on PLAYER_REGEN_DISABLED.
+function Tooltip:OnCombatStart()
+    if self.active and self:GetSetting("hideInCombat") then GameTooltip:Hide() end
+end
+
+function Tooltip:OnEnable()
+    self.active = true
+    self:InstallHooks()
+    for _, tt in ipairs(Tooltips()) do self:Style(tt) end
+    self:ApplyScale()
+end
+
+function Tooltip:OnDisable()
+    self.active = false
+    for _, tt in ipairs(Tooltips()) do self:Restore(tt) end
+    GameTooltip:SetScale(1)
+end
+
+function Tooltip:OnUpdate()
+    if self.active then self:ApplySettings() end
+end
+
+-- Called by the config widgets.
+function Tooltip:ApplySettings()
+    if not self:Sync() then return end
+    for _, tt in ipairs(Tooltips()) do self:Style(tt) end
+    self:ApplyScale()
 end

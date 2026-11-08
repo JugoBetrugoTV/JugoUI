@@ -1,693 +1,527 @@
--- JugoUI Quality of Life
--- Leatrix Plus-style convenience features
+-- JugoUI Quality of Life -- small automations and conveniences:
+-- vendor (repair / junk), loot, quests, invites and summons, duels, cinematics,
+-- camera, item level + durability on the character sheet.
+--
+-- Every event is registered while the module is on and each feature checks its
+-- own setting when the event fires, so a checkbox takes effect immediately and
+-- never needs a /reload. Features that change Blizzard state (camera CVars, the
+-- error frame, sounds) are reverted when their option or the module goes off.
 
 local ADDON_NAME, JugoUI = ...
-
-local QoL = JugoUI.Core:CreateModule("QoL")
-JugoUI.QoL = QoL
-
--- Register module immediately (not in OnInitialize!)
-JugoUI.Core:RegisterModule("QoL", QoL)
-
 local Util = JugoUI.Util
 
--- Initialize the module
-function QoL:OnInitialize()
-    self.db = JugoUI.db.profile.qol
+local QoL = JugoUI.Core:CreateModule("QoL", true)
+JugoUI.QoL = QoL
+
+QoL.defaults = {
+    enabled = true,
+    autoRepair = true,
+    useGuildRepair = true,
+    autoSellJunk = true,
+    fastLoot = true,
+    easyDelete = true,
+    autoQuest = false,
+    autoAcceptResurrect = true,
+    autoAcceptSummon = true,
+    autoAcceptInvites = false,
+    autoDeclineDuels = false,
+    autoReleaseBG = false,
+    whisperInvite = false,
+    showItemLevel = true,
+    maxCameraDistance = true,
+    fasterCamera = true,
+    skipCinematics = false,
+    moveFrames = false,             -- drag Blizzard's player / target / focus frames
+    autoScreenshotAchievement = false,
+    muteAnnoyingSounds = false,
+}
+
+local FONT = "Fonts\\FRIZQT__.TTF"
+
+local function Say(...)
+    Util.Print(...)
 end
 
--- Enable the module
-function QoL:OnEnable()
-    self.enabled = true
-
-    -- Apply all QoL features
-    self:SetupAutoRepair()
-    self:SetupAutoSellJunk()
-    self:SetupFastLoot()
-    self:SetupAutoAccept()
-    self:SetupCameraFeatures()
-    self:SetupEasyDelete()
-    self:SetupMiscFeatures()
-    self:SetupAutoDuel()
-    self:SetupAutoRelease()
-    self:SetupWhisperInvite()
-    self:SetupAutoQuest()
-    self:SetupCoordinates()
-    self:SetupItemLevelDisplay()
-    self:SetupEnhancedTradeSkill()
-    -- Note: Info Display is now handled by the InfoBar module
-
-    JugoUI.Util.Debug("QoL module enabled")
+local function Plain(value, fallback)
+    return Util.Plain(value) or fallback
 end
 
--- Disable the module
-function QoL:OnDisable()
-    self.enabled = false
-    JugoUI.Util.Debug("QoL module disabled")
+local function QualityColor(quality)
+    local fn = (C_Item and C_Item.GetItemQualityColor) or GetItemQualityColor
+    if fn then return fn(quality) end
+    return 1, 1, 1
 end
 
--- Update the module
-function QoL:OnUpdate()
-    self.db = JugoUI.db.profile.qol
+local function General(key)
+    local general = JugoUI.db and JugoUI.db.profile and JugoUI.db.profile.general
+    return general and general[key]
 end
 
--- Apply settings (called from Config)
-function QoL:ApplySettings()
-    self.db = JugoUI.db.profile.qol
-    if not self.db then return end
-
-    -- Re-apply camera settings (can be changed at runtime)
-    self:SetupCameraFeatures()
-end
-
--- Auto repair at vendors
-function QoL:SetupAutoRepair()
-    local eventFrame = CreateFrame("Frame")
-    eventFrame:RegisterEvent("MERCHANT_SHOW")
-
-    eventFrame:SetScript("OnEvent", function()
-        if not self.db.autoRepair then return end
-
-        local repairCost, canRepair = GetRepairAllCost()
-        if canRepair and repairCost > 0 then
-            local money = GetMoney()
-
-            -- Try guild repair first if enabled
-            if self.db.useGuildRepair and IsInGuild() then
-                local guildBankMoney = GetGuildBankWithdrawMoney()
-                if guildBankMoney == -1 or guildBankMoney >= repairCost then
-                    RepairAllItems(true)
-                    Util.Print("Repaired using guild funds: " .. Util.FormatMoney(repairCost))
-                    return
-                end
-            end
-
-            -- Use own money
-            if money >= repairCost then
-                RepairAllItems(false)
-                Util.Print("Repaired: " .. Util.FormatMoney(repairCost))
-            end
-        end
-    end)
-end
-
--- Auto sell junk
-function QoL:SetupAutoSellJunk()
-    local eventFrame = CreateFrame("Frame")
-    eventFrame:RegisterEvent("MERCHANT_SHOW")
-
-    eventFrame:SetScript("OnEvent", function()
-        if not self.db.autoSellJunk then return end
-
-        local totalValue = 0
-
-        for bag = 0, NUM_BAG_SLOTS do
-            local numSlots = C_Container.GetContainerNumSlots(bag)
-            for slot = 1, numSlots do
-                local itemInfo = C_Container.GetContainerItemInfo(bag, slot)
-                if itemInfo and itemInfo.quality == 0 then -- Poor quality
-                    local itemLink = C_Container.GetContainerItemLink(bag, slot)
-                    if itemLink then
-                        local _, _, _, _, _, _, _, _, _, _, itemSellPrice = GetItemInfo(itemLink)
-                        if itemSellPrice and itemSellPrice > 0 then
-                            totalValue = totalValue + (itemSellPrice * itemInfo.stackCount)
-                            C_Container.UseContainerItem(bag, slot)
-                        end
-                    end
+-- ---- vendor -------------------------------------------------------------------------------
+function QoL:SellJunk()
+    local getInfo = (C_Item and C_Item.GetItemInfo) or GetItemInfo
+    local total = 0
+    local lastBag = NUM_TOTAL_EQUIPPED_BAG_SLOTS or NUM_BAG_SLOTS or 4
+    for bag = 0, lastBag do
+        for slot = 1, C_Container.GetContainerNumSlots(bag) do
+            local info = C_Container.GetContainerItemInfo(bag, slot)
+            if info and info.quality == Enum.ItemQuality.Poor and not info.hasNoValue and not info.isLocked then
+                local price = info.hyperlink and select(11, getInfo(info.hyperlink))
+                if price and price > 0 then
+                    total = total + price * (info.stackCount or 1)
+                    C_Container.UseContainerItem(bag, slot)
                 end
             end
         end
-
-        if totalValue > 0 then
-            Util.Print("Sold junk for: " .. Util.FormatMoney(totalValue))
-        end
-    end)
+    end
+    if total > 0 then Say("Sold junk for: " .. Util.FormatMoney(total)) end
 end
 
--- Fast loot
-function QoL:SetupFastLoot()
-    local eventFrame = CreateFrame("Frame")
-    eventFrame:RegisterEvent("LOOT_READY")
+function QoL:Repair()
+    if CanMerchantRepair and not CanMerchantRepair() then return end
+    local cost, canRepair = GetRepairAllCost()
+    if not canRepair or not cost or cost <= 0 then return end
 
-    eventFrame:SetScript("OnEvent", function(_, event, autoLoot)
-        if not self.db.fastLoot then return end
-
-        if GetCVarBool("autoLootDefault") ~= autoLoot then
-            for i = GetNumLootItems(), 1, -1 do
-                LootSlot(i)
-            end
-        end
-    end)
-end
-
--- Auto accept features
-function QoL:SetupAutoAccept()
-    local eventFrame = CreateFrame("Frame")
-
-    -- Auto accept resurrect
-    eventFrame:RegisterEvent("RESURRECT_REQUEST")
-    -- Auto accept summon
-    eventFrame:RegisterEvent("CONFIRM_SUMMON")
-    -- Auto accept invites (from friends/guild)
-    eventFrame:RegisterEvent("PARTY_INVITE_REQUEST")
-
-    eventFrame:SetScript("OnEvent", function(_, event, ...)
-        if event == "RESURRECT_REQUEST" then
-            if self.db.autoAcceptResurrect then
-                local name = ...
-                C_Timer.After(1, function()
-                    if StaticPopup_Visible("RESURRECT") then
-                        AcceptResurrect()
-                        StaticPopup_Hide("RESURRECT")
-                        Util.Print("Auto-accepted resurrect from " .. name)
+    if self:GetSetting("useGuildRepair") and IsInGuild()
+        and CanGuildBankRepair and CanGuildBankRepair() then
+        local allowance = GetGuildBankWithdrawMoney()
+        if allowance == -1 or allowance >= cost then
+            RepairAllItems(true)
+            -- The guild bank may be empty: check, then fall back to our own gold.
+            C_Timer.After(0.5, function()
+                local left = GetRepairAllCost()
+                if left and left > 0 then
+                    if GetMoney() >= left then
+                        RepairAllItems(false)
+                        Say("Repaired: " .. Util.FormatMoney(left))
                     end
-                end)
-            end
-        elseif event == "CONFIRM_SUMMON" then
-            if self.db.autoAcceptSummon then
-                C_Timer.After(1, function()
-                    if StaticPopup_Visible("CONFIRM_SUMMON") then
-                        C_SummonInfo.ConfirmSummon()
-                        StaticPopup_Hide("CONFIRM_SUMMON")
-                        Util.Print("Auto-accepted summon")
-                    end
-                end)
-            end
-        elseif event == "PARTY_INVITE_REQUEST" then
-            if self.db.autoAcceptInvites then
-                local name = ...
-                -- Only accept from friends or guild members
-                if C_FriendList.IsFriend(name) or (IsInGuild() and UnitIsInMyGuild(name)) then
-                    AcceptGroup()
-                    StaticPopup_Hide("PARTY_INVITE")
-                    Util.Print("Auto-accepted invite from " .. name)
+                else
+                    Say("Repaired using guild funds: " .. Util.FormatMoney(cost))
                 end
-            end
-        end
-    end)
-end
-
--- Camera features
-function QoL:SetupCameraFeatures()
-    -- Max camera distance
-    if self.db.maxCameraDistance then
-        SetCVar("cameraDistanceMaxZoomFactor", 2.6)
-    end
-
-    -- Faster camera zoom
-    if self.db.fasterCamera then
-        SetCVar("cameraZoomSpeed", 50)
-    end
-end
-
--- Easy delete (no typing DELETE)
-function QoL:SetupEasyDelete()
-    if not self.db.easyDelete then return end
-
-    -- Hook the delete confirmation
-    hooksecurefunc("DeleteCursorItem", function()
-        -- This is already called, item is deleted
-    end)
-
-    -- Make it easier to delete by auto-filling DELETE
-    local deleteFrame = CreateFrame("Frame")
-    deleteFrame:RegisterEvent("DELETE_ITEM_CONFIRM")
-
-    deleteFrame:SetScript("OnEvent", function()
-        if StaticPopup1EditBox:IsShown() then
-            StaticPopup1EditBox:SetText(DELETE_ITEM_CONFIRM_STRING)
-        end
-    end)
-end
-
--- Miscellaneous features
-function QoL:SetupMiscFeatures()
-    -- Skip cinematics
-    if self.db.skipCinematics then
-        local movieFrame = CreateFrame("Frame")
-        movieFrame:RegisterEvent("CINEMATIC_START")
-        movieFrame:RegisterEvent("PLAY_MOVIE")
-
-        movieFrame:SetScript("OnEvent", function(_, event)
-            if event == "CINEMATIC_START" then
-                CinematicFrame_CancelCinematic()
-            elseif event == "PLAY_MOVIE" then
-                MovieFrame:Hide()
-            end
-        end)
-    end
-
-    -- Hide talking head
-    if JugoUI.db.profile.general.hideTalkingHead then
-        if TalkingHeadFrame then
-            TalkingHeadFrame:UnregisterAllEvents()
-            TalkingHeadFrame:Hide()
-        end
-
-        local hideTalkingHead = CreateFrame("Frame")
-        hideTalkingHead:RegisterEvent("ADDON_LOADED")
-        hideTalkingHead:SetScript("OnEvent", function(_, _, addon)
-            if addon == "Blizzard_TalkingHeadUI" then
-                TalkingHeadFrame:UnregisterAllEvents()
-                TalkingHeadFrame:Hide()
-            end
-        end)
-    end
-
-    -- Hide error frame if enabled
-    if JugoUI.db.profile.general.hideErrorFrame then
-        UIErrorsFrame:UnregisterEvent("UI_ERROR_MESSAGE")
-    end
-
-    -- Auto screenshot on achievement
-    if self.db.autoScreenshotAchievement then
-        local achieveFrame = CreateFrame("Frame")
-        achieveFrame:RegisterEvent("ACHIEVEMENT_EARNED")
-        achieveFrame:SetScript("OnEvent", function()
-            C_Timer.After(1, function()
-                Screenshot()
             end)
-        end)
+            return
+        end
     end
 
-    -- Mute annoying sounds
-    if self.db.muteAnnoyingSounds then
-        self:MuteSounds()
-    end
-
-    -- Move player frame in combat allowed
-    self:SetupMoveFrames()
-end
-
--- Mute specific annoying sounds
-function QoL:MuteSounds()
-    local sounds = {
-        -- Peons
-        "Sound\\Creature\\Peon\\PeonReady1.ogg",
-        "Sound\\Creature\\Peon\\PeonWhat1.ogg",
-        "Sound\\Creature\\Peon\\PeonWhat2.ogg",
-        "Sound\\Creature\\Peon\\PeonWhat3.ogg",
-        "Sound\\Creature\\Peon\\PeonWhat4.ogg",
-        "Sound\\Creature\\Peon\\PeonYes1.ogg",
-        "Sound\\Creature\\Peon\\PeonYes2.ogg",
-        "Sound\\Creature\\Peon\\PeonYes3.ogg",
-        "Sound\\Creature\\Peon\\PeonYes4.ogg",
-        -- Train sets
-        "Sound\\Spells\\TrainRef.ogg",
-    }
-
-    for _, sound in ipairs(sounds) do
-        MuteSoundFile(sound)
+    if GetMoney() >= cost then
+        RepairAllItems(false)
+        Say("Repaired: " .. Util.FormatMoney(cost))
     end
 end
 
--- Setup movable frames
-function QoL:SetupMoveFrames()
-    -- Allow moving frames out of combat
-    local movableFrames = {
-        PlayerFrame,
-        TargetFrame,
-        FocusFrame,
-        MinimapCluster,
-    }
+function QoL:OnMerchantShow()
+    -- Selling first leaves more gold for the repair.
+    if self:GetSetting("autoSellJunk") then self:SellJunk() end
+    if self:GetSetting("autoRepair") then self:Repair() end
+end
 
-    for _, frame in ipairs(movableFrames) do
-        if frame then
+-- ---- loot / delete ------------------------------------------------------------------------
+function QoL:OnLootReady(_, autoLoot)
+    if not self:GetSetting("fastLoot") then return end
+    -- LOOT_READY can fire twice for one corpse.
+    local now = GetTime()
+    if self.lastLoot and now - self.lastLoot < 0.3 then return end
+    self.lastLoot = now
+
+    if autoLoot == nil then
+        autoLoot = GetCVarBool("autoLootDefault") ~= IsModifiedClick("AUTOLOOTTOGGLE")
+    end
+    if not autoLoot then return end
+    for i = GetNumLootItems(), 1, -1 do LootSlot(i) end
+end
+
+function QoL:OnDeleteConfirm()
+    if not self:GetSetting("easyDelete") then return end
+    local dialog = StaticPopup_FindVisible
+        and (StaticPopup_FindVisible("DELETE_GOOD_ITEM") or StaticPopup_FindVisible("DELETE_ITEM"))
+    local box = dialog and (dialog.editBox or dialog.EditBox) or _G.StaticPopup1EditBox
+    if box and box:IsShown() and DELETE_ITEM_CONFIRM_STRING then
+        box:SetText(DELETE_ITEM_CONFIRM_STRING)
+    end
+end
+
+-- ---- accept / decline ---------------------------------------------------------------------
+function QoL:OnResurrectRequest(_, name)
+    if not self:GetSetting("autoAcceptResurrect") then return end
+    C_Timer.After(1, function()
+        if StaticPopup_Visible("RESURRECT") then
+            AcceptResurrect()
+            StaticPopup_Hide("RESURRECT")
+            Say("Auto-accepted resurrect from " .. Plain(name, "?"))
+        end
+    end)
+end
+
+function QoL:OnConfirmSummon()
+    if not self:GetSetting("autoAcceptSummon") then return end
+    C_Timer.After(1, function()
+        if StaticPopup_Visible("CONFIRM_SUMMON") then
+            C_SummonInfo.ConfirmSummon()
+            StaticPopup_Hide("CONFIRM_SUMMON")
+            Say("Auto-accepted summon")
+        end
+    end)
+end
+
+-- Friends (character or Battle.net) and guild members only.
+local function IsTrustedInviter(name, guid)
+    if guid then
+        if C_FriendList and C_FriendList.IsFriend and C_FriendList.IsFriend(guid) then return true end
+        if C_BattleNet and C_BattleNet.GetAccountInfoByGUID and C_BattleNet.GetAccountInfoByGUID(guid) then return true end
+        if IsGuildMember and IsGuildMember(guid) then return true end
+    end
+    if name then
+        if C_FriendList and C_FriendList.GetFriendInfo and C_FriendList.GetFriendInfo(name) then return true end
+        if IsInGuild() and C_GuildInfo and C_GuildInfo.MemberExistsByName
+            and C_GuildInfo.MemberExistsByName(name) then
+            return true
+        end
+    end
+    return false
+end
+
+function QoL:OnPartyInvite(_, name, _, _, guid)
+    if not self:GetSetting("autoAcceptInvites") then return end
+    name, guid = Util.Plain(name), Util.Plain(guid)
+    if not name or not IsTrustedInviter(name, guid) then return end
+    AcceptGroup()
+    StaticPopup_Hide("PARTY_INVITE")
+    Say("Auto-accepted invite from " .. name)
+end
+
+function QoL:OnDuelRequested(_, requester)
+    if not self:GetSetting("autoDeclineDuels") then return end
+    CancelDuel()
+    StaticPopup_Hide("DUEL_REQUESTED")
+    Say("Auto-declined duel from " .. Plain(requester, "unknown"))
+end
+
+function QoL:OnPlayerDead()
+    if not self:GetSetting("autoReleaseBG") then return end
+    local _, instanceType = IsInInstance()
+    if instanceType ~= "pvp" and instanceType ~= "arena" then return end
+    C_Timer.After(0.5, function()
+        if UnitIsDeadOrGhost("player") then RepopMe() end
+    end)
+end
+
+-- Whisper "inv" to get invited.
+function QoL:OnWhisper(_, message, sender)
+    if not self:GetSetting("whisperInvite") then return end
+    if Util.IsSecret(message) or Util.IsSecret(sender) then return end
+    if type(message) ~= "string" or type(sender) ~= "string" then return end
+    if message:lower() ~= "inv" then return end
+    -- Only a leader / assistant can invite once we are in a group.
+    if IsInGroup() and not (UnitIsGroupLeader("player") or UnitIsGroupAssistant("player")) then return end
+    C_PartyInfo.InviteUnit(sender)
+    Say("Invited " .. sender .. " (whisper request)")
+end
+
+-- ---- quests -------------------------------------------------------------------------------
+-- Hold Shift to handle a quest yourself.
+function QoL:QuestAutomation()
+    return self:GetSetting("autoQuest") and not IsShiftKeyDown()
+end
+
+function QoL:OnQuestDetail()
+    if not self:QuestAutomation() then return end
+    if QuestGetAutoAccept and QuestGetAutoAccept() then CloseQuest() else AcceptQuest() end
+end
+
+function QoL:OnQuestProgress()
+    if self:QuestAutomation() and IsQuestCompletable() then CompleteQuest() end
+end
+
+function QoL:OnQuestComplete()
+    if not self:QuestAutomation() then return end
+    -- With several rewards the player chooses.
+    local choices = GetNumQuestChoices()
+    if choices == 0 then GetQuestReward(0) elseif choices == 1 then GetQuestReward(1) end
+end
+
+-- One quest per gossip window: the next GOSSIP_SHOW continues the chain.
+function QoL:OnGossipShow()
+    if not self:QuestAutomation() or not C_GossipInfo then return end
+    for _, quest in ipairs(C_GossipInfo.GetActiveQuests() or {}) do
+        if quest.isComplete then
+            C_GossipInfo.SelectActiveQuest(quest.questID)
+            return
+        end
+    end
+    for _, quest in ipairs(C_GossipInfo.GetAvailableQuests() or {}) do
+        if not quest.isLegendary then
+            C_GossipInfo.SelectAvailableQuest(quest.questID)
+            return
+        end
+    end
+end
+
+-- ---- cinematics / talking head / screenshots ----------------------------------------------------
+function QoL:OnCinematicStart()
+    if self:GetSetting("skipCinematics") and CinematicFrame_CancelCinematic then
+        CinematicFrame_CancelCinematic()
+    end
+end
+
+function QoL:OnPlayMovie()
+    if self:GetSetting("skipCinematics") and _G.MovieFrame then
+        _G.MovieFrame:Hide()
+    end
+end
+
+function QoL:OnAchievement()
+    if not self:GetSetting("autoScreenshotAchievement") then return end
+    C_Timer.After(1, Screenshot)
+end
+
+-- Hiding the talking head can't be undone without a /reload (its events go away).
+function QoL:ApplyTalkingHead()
+    if not General("hideTalkingHead") then return end
+    local frame = _G.TalkingHeadFrame
+    if frame and not frame.jugoSilenced then
+        frame.jugoSilenced = true
+        frame:UnregisterAllEvents()
+        frame:Hide()
+    end
+end
+
+function QoL:OnAddonLoaded(_, addon)
+    if addon == "Blizzard_TalkingHeadUI" then self:ApplyTalkingHead() end
+end
+
+function QoL:ApplyErrorFrame()
+    local frame = _G.UIErrorsFrame
+    if not frame then return end
+    if self.active and General("hideErrorFrame") then
+        frame:UnregisterEvent("UI_ERROR_MESSAGE")
+    else
+        frame:RegisterEvent("UI_ERROR_MESSAGE")
+    end
+end
+
+-- ---- camera ---------------------------------------------------------------------------------------
+-- Sets the CVar while the option is on. When it goes off (or the module does) the
+-- CVar returns to Blizzard's default, but only if it still holds our value.
+local function ApplyCVar(name, enabled, value)
+    if enabled then
+        SetCVar(name, value)
+    elseif math.abs((tonumber(GetCVar(name)) or 0) - value) < 0.001 then
+        SetCVar(name, GetCVarDefault(name))
+    end
+end
+
+function QoL:ApplyCamera()
+    local on = self.active
+    ApplyCVar("cameraDistanceMaxZoomFactor", on and self:GetSetting("maxCameraDistance"), 2.6)
+    ApplyCVar("cameraZoomSpeed", on and self:GetSetting("fasterCamera"), 50)
+end
+
+-- ---- sounds ---------------------------------------------------------------------------------------
+local ANNOYING_SOUNDS = {
+    "Sound\\Creature\\Peon\\PeonReady1.ogg",
+    "Sound\\Creature\\Peon\\PeonWhat1.ogg", "Sound\\Creature\\Peon\\PeonWhat2.ogg",
+    "Sound\\Creature\\Peon\\PeonWhat3.ogg", "Sound\\Creature\\Peon\\PeonWhat4.ogg",
+    "Sound\\Creature\\Peon\\PeonYes1.ogg", "Sound\\Creature\\Peon\\PeonYes2.ogg",
+    "Sound\\Creature\\Peon\\PeonYes3.ogg", "Sound\\Creature\\Peon\\PeonYes4.ogg",
+    "Sound\\Spells\\TrainRef.ogg",
+}
+
+function QoL:ApplySounds()
+    local mute = self.active and self:GetSetting("muteAnnoyingSounds")
+    if (mute and true or false) == (self.soundsMuted or false) then return end
+    self.soundsMuted = mute and true or false
+    local fn = mute and MuteSoundFile or UnmuteSoundFile
+    if not fn then return end
+    for _, file in ipairs(ANNOYING_SOUNDS) do fn(file) end
+end
+
+-- ---- movable Blizzard frames (opt-in) ----------------------------------------------------------
+-- Off by default: dragging Blizzard's secure unit frames is fragile and the
+-- JugoUI unit frames normally replace them.
+function QoL:ApplyMoveFrames()
+    if not (self.active and self:GetSetting("moveFrames")) then return end
+    for _, name in ipairs({ "PlayerFrame", "TargetFrame", "FocusFrame", "MinimapCluster" }) do
+        local frame = _G[name]
+        if frame and not frame.jugoMovable then
+            frame.jugoMovable = true
             frame:SetMovable(true)
-            frame:SetUserPlaced(true)
             frame:EnableMouse(true)
             frame:RegisterForDrag("LeftButton")
-
-            frame:SetScript("OnDragStart", function(self)
-                if not InCombatLockdown() then
-                    self:StartMoving()
+            frame:HookScript("OnDragStart", function(f)
+                if self.active and self:GetSetting("moveFrames") and not InCombatLockdown() then
+                    f.jugoMoving = true
+                    f:StartMoving()
                 end
             end)
-
-            frame:SetScript("OnDragStop", function(self)
-                self:StopMovingOrSizing()
+            frame:HookScript("OnDragStop", function(f)
+                if not f.jugoMoving then return end
+                f.jugoMoving = false
+                f:StopMovingOrSizing()
+                f:SetUserPlaced(true)
             end)
         end
     end
 end
 
--- Combat start handler
-function QoL:OnCombatStart()
-    -- Disable certain features during combat
+-- ---- character sheet: item level + durability ---------------------------------------------------
+local OVERLAY_SLOTS = {
+    { "CharacterHeadSlot", 1 }, { "CharacterNeckSlot", 2 }, { "CharacterShoulderSlot", 3 },
+    { "CharacterBackSlot", 15 }, { "CharacterChestSlot", 5 }, { "CharacterWristSlot", 9 },
+    { "CharacterHandsSlot", 10 }, { "CharacterWaistSlot", 6 }, { "CharacterLegsSlot", 7 },
+    { "CharacterFeetSlot", 8 }, { "CharacterFinger0Slot", 11 }, { "CharacterFinger1Slot", 12 },
+    { "CharacterTrinket0Slot", 13 }, { "CharacterTrinket1Slot", 14 },
+    { "CharacterMainHandSlot", 16 }, { "CharacterSecondaryHandSlot", 17 },
+}
+local DURABILITY_SLOTS = {
+    [1] = true, [3] = true, [5] = true, [6] = true, [7] = true,
+    [8] = true, [9] = true, [10] = true, [16] = true, [17] = true,
+}
+
+local function BuildOverlay(slotFrame, slotID)
+    if slotFrame.jugoIlvl then return end
+    slotFrame.jugoIlvl = slotFrame:CreateFontString(nil, "OVERLAY")
+    slotFrame.jugoIlvl:SetFont(FONT, 10, "OUTLINE")
+    slotFrame.jugoIlvl:SetPoint("TOP", slotFrame, "TOP", 0, -2)
+    if DURABILITY_SLOTS[slotID] then
+        slotFrame.jugoDur = slotFrame:CreateFontString(nil, "OVERLAY")
+        slotFrame.jugoDur:SetFont(FONT, 8, "OUTLINE")
+        slotFrame.jugoDur:SetPoint("BOTTOM", slotFrame, "BOTTOM", 0, 1)
+    end
 end
 
--- Combat end handler
-function QoL:OnCombatEnd()
-    -- Re-enable features after combat
-end
-
--- Auto decline duels
-function QoL:SetupAutoDuel()
-    if not self.db.autoDeclineDuels then return end
-
-    local duelFrame = CreateFrame("Frame")
-    duelFrame:RegisterEvent("DUEL_REQUESTED")
-    duelFrame:SetScript("OnEvent", function(_, event, requester)
-        CancelDuel()
-        StaticPopup_Hide("DUEL_REQUESTED")
-        Util.Print("Auto-declined duel from " .. (requester or "unknown"))
-    end)
-end
-
--- Auto release spirit in battlegrounds
-function QoL:SetupAutoRelease()
-    if not self.db.autoReleaseBG then return end
-
-    local releaseFrame = CreateFrame("Frame")
-    releaseFrame:RegisterEvent("PLAYER_DEAD")
-    releaseFrame:SetScript("OnEvent", function()
-        -- Only in battlegrounds/arenas
-        local _, instanceType = IsInInstance()
-        if instanceType == "pvp" or instanceType == "arena" then
-            C_Timer.After(0.5, function()
-                if UnitIsDeadOrGhost("player") then
-                    RepopMe()
-                end
-            end)
-        end
-    end)
-end
-
--- Whisper invite (whisper "inv" to invite)
-function QoL:SetupWhisperInvite()
-    if not self.db.whisperInvite then return end
-
-    local inviteFrame = CreateFrame("Frame")
-    inviteFrame:RegisterEvent("CHAT_MSG_WHISPER")
-    inviteFrame:SetScript("OnEvent", function(_, event, message, sender)
-        if message and message:lower() == "inv" then
-            -- Clean sender name (remove realm)
-            local cleanName = sender:match("([^%-]+)")
-            if cleanName then
-                C_PartyInfo.InviteUnit(cleanName)
-                Util.Print("Invited " .. cleanName .. " (whisper request)")
-            end
-        end
-    end)
-end
-
--- NOTE: Info Display is now handled by the separate InfoBar module
--- This function is kept for backwards compatibility but does nothing
-function QoL:SetupInfoDisplay()
-    -- Deprecated - see InfoBar module
-    return
-end
-
--- Auto quest handling
-function QoL:SetupAutoQuest()
-    if not self.db.autoQuest then return end
-
-    local questFrame = CreateFrame("Frame")
-    questFrame:RegisterEvent("QUEST_DETAIL")
-    questFrame:RegisterEvent("QUEST_PROGRESS")
-    questFrame:RegisterEvent("QUEST_COMPLETE")
-    questFrame:RegisterEvent("GOSSIP_SHOW")
-
-    questFrame:SetScript("OnEvent", function(_, event)
-        if event == "QUEST_DETAIL" then
-            -- Auto accept quests
-            if QuestGetAutoAccept and QuestGetAutoAccept() then
-                CloseQuest()
-            else
-                AcceptQuest()
-            end
-        elseif event == "QUEST_PROGRESS" then
-            -- Auto complete quests if all items are gathered
-            if IsQuestCompletable() then
-                CompleteQuest()
-            end
-        elseif event == "QUEST_COMPLETE" then
-            -- Auto turn in quest (pick first reward if multiple)
-            local numRewards = GetNumQuestChoices()
-            if numRewards == 0 then
-                GetQuestReward()
-            elseif numRewards == 1 then
-                GetQuestReward(1)
-            end
-            -- If multiple rewards, let user choose
-        elseif event == "GOSSIP_SHOW" then
-            -- Auto-pick up available quests
-            local numActiveQuests = C_GossipInfo.GetNumActiveQuests()
-            local numAvailableQuests = C_GossipInfo.GetNumAvailableQuests()
-
-            local activeQuests = C_GossipInfo.GetActiveQuests()
-            for _, quest in ipairs(activeQuests) do
-                if quest.isComplete then
-                    C_GossipInfo.SelectActiveQuest(quest.questID)
-                end
-            end
-
-            local availableQuests = C_GossipInfo.GetAvailableQuests()
-            for _, quest in ipairs(availableQuests) do
-                if not quest.isLegendary then
-                    C_GossipInfo.SelectAvailableQuest(quest.questID)
-                end
-            end
-        end
-    end)
-end
-
--- Coordinates display on minimap
--- NOTE: Disabled - Minimap module already shows coordinates in info bar
-function QoL:SetupCoordinates()
-    -- Coordinates are now handled by the Minimap module's info bar
-    -- This function is kept for backwards compatibility but does nothing
-    return
-end
-
--- Item level, durability, and enchant display in character sheet
-function QoL:SetupItemLevelDisplay()
-    if not self.db.showItemLevel then return end
-
-    -- Equipment slots (all except shirt and tabard)
-    local equipmentSlots = {
-        [1] = true, [2] = true, [3] = true, [5] = true, [6] = true, [7] = true,
-        [8] = true, [9] = true, [10] = true, [11] = true, [12] = true,
-        [13] = true, [14] = true, [15] = true, [16] = true, [17] = true,
-    }
-
-    -- Slots that have durability
-    local durabilitySlots = {
-        [1] = true, [3] = true, [5] = true, [6] = true, [7] = true,
-        [8] = true, [9] = true, [10] = true, [16] = true, [17] = true,
-    }
-
-    -- Hide ALL Blizzard durability elements
-    local function HideBlizzardDurability()
-        -- Hide the floating durability frame (minimap area).
-        -- DurabilityFrame is an Edit Mode system frame: Hide/SetScale/SetPoint on
-        -- it run Blizzard's layout chain (objective tracker -> MawBuffs aura query)
-        -- under JugoUI's taint, which 12.1 turns into a flood of "Auras cannot be
-        -- accessed when secret while tainted by 'JugoUI'" errors -- and this ran on
-        -- every equipment/durability event. Alpha is pure drawing with no layout,
-        -- so make it invisible that way, once, and keep it invisible on re-show.
-        if DurabilityFrame and not DurabilityFrame.jugoHidden then
-            DurabilityFrame.jugoHidden = true
-            DurabilityFrame:SetAlpha(0)
-            DurabilityFrame:HookScript("OnShow", function(self) self:SetAlpha(0) end)
-        end
-
-        -- Hide individual durability slots on paper doll
-        local durSlots = {
-            "HeadSlot", "ShoulderSlot", "ChestSlot", "WaistSlot",
-            "LegsSlot", "FeetSlot", "WristSlot", "HandsSlot",
-            "MainHandSlot", "SecondaryHandSlot"
-        }
-
-        for _, slotName in ipairs(durSlots) do
-            local durFrame = _G["Character" .. slotName .. "Durability"]
-            if durFrame then
-                durFrame:Hide()
-                durFrame:SetAlpha(0)
-                durFrame:SetScript("OnShow", function(self) self:Hide() end)
-            end
-        end
-
-        -- Also hide the durability text on the paper doll frame
-        if CharacterStatsPane then
-            -- Try to hide any durability-related elements
-            for _, child in ipairs({CharacterStatsPane:GetChildren()}) do
-                if child.leftLabel and child.leftLabel:GetText() then
-                    local txt = child.leftLabel:GetText()
-                    if txt and (string.find(txt, "Durability") or string.find(txt, "Haltbarkeit")) then
-                        child:Hide()
-                    end
-                end
-            end
-        end
-
-        -- Hide PaperDollFrame durability section if exists
-        if PaperDollFrame then
-            local durSection = PaperDollFrame.EquipmentManagerPane and
-                              PaperDollFrame.EquipmentManagerPane.DurabilityFrame
-            if durSection then
-                durSection:Hide()
-                durSection:SetAlpha(0)
-            end
-        end
+local function UpdateOverlay(slotFrame, slotID)
+    local link = GetInventoryItemLink("player", slotID)
+    local levelOf = (C_Item and C_Item.GetDetailedItemLevelInfo) or GetDetailedItemLevelInfo
+    local level = link and levelOf and levelOf(link)
+    if level and level > 0 then
+        local quality = GetInventoryItemQuality("player", slotID)
+        local r, g, b = 1, 1, 0.8
+        if quality then r, g, b = QualityColor(quality) end
+        slotFrame.jugoIlvl:SetTextColor(r, g, b)
+        slotFrame.jugoIlvl:SetText(level)
+        slotFrame.jugoIlvl:Show()
+    else
+        slotFrame.jugoIlvl:Hide()
     end
 
-    -- Create overlays on slot
-    local function CreateSlotOverlay(slot, slotID)
-        local slotFrame = _G[slot]
-        if not slotFrame then return end
-        if slotFrame.JugoSetup then return end
-        slotFrame.JugoSetup = true
-
-        -- Item level at top
-        if equipmentSlots[slotID] then
-            local ilvlText = slotFrame:CreateFontString(nil, "OVERLAY")
-            ilvlText:SetFont("Fonts\\FRIZQT__.TTF", 10, "OUTLINE")
-            ilvlText:SetPoint("TOP", slotFrame, "TOP", 0, -2)
-            ilvlText:SetTextColor(1, 1, 0.8)
-            slotFrame.JugoIlvl = ilvlText
-        end
-
-        -- Durability at bottom (small, inside item)
-        if durabilitySlots[slotID] then
-            local durText = slotFrame:CreateFontString(nil, "OVERLAY")
-            durText:SetFont("Fonts\\FRIZQT__.TTF", 8, "OUTLINE")
-            durText:SetPoint("BOTTOM", slotFrame, "BOTTOM", 0, 1)
-            slotFrame.JugoDur = durText
+    if slotFrame.jugoDur then
+        local current, maximum = GetInventoryItemDurability(slotID)
+        if current and maximum and maximum > 0 then
+            local pct = math.floor(current / maximum * 100)
+            if pct == 100 then slotFrame.jugoDur:SetTextColor(0.3, 1, 0.3)
+            elseif pct > 50 then slotFrame.jugoDur:SetTextColor(0.5, 1, 0.5)
+            elseif pct > 25 then slotFrame.jugoDur:SetTextColor(1, 0.8, 0)
+            else slotFrame.jugoDur:SetTextColor(1, 0.3, 0.3) end
+            slotFrame.jugoDur:SetText(pct .. "%")
+            slotFrame.jugoDur:Show()
+        else
+            slotFrame.jugoDur:Hide()
         end
     end
+end
 
-    -- Update slot info
-    local function UpdateSlotInfo(slot, slotID)
-        local slotFrame = _G[slot]
-        if not slotFrame then return end
-
-        local itemLink = GetInventoryItemLink("player", slotID)
-
-        -- Update item level
-        if slotFrame.JugoIlvl and equipmentSlots[slotID] then
-            if itemLink then
-                local ilvl = GetDetailedItemLevelInfo(itemLink)
-                if ilvl and ilvl > 0 then
-                    slotFrame.JugoIlvl:SetText(ilvl)
-                    -- Color based on quality
-                    local _, _, quality = GetItemInfo(itemLink)
-                    if quality then
-                        local r, g, b = GetItemQualityColor(quality)
-                        slotFrame.JugoIlvl:SetTextColor(r, g, b)
-                    end
-                    slotFrame.JugoIlvl:Show()
-                else
-                    slotFrame.JugoIlvl:Hide()
-                end
-            else
-                slotFrame.JugoIlvl:Hide()
-            end
-        end
-
-        -- Update durability (live tracking)
-        if slotFrame.JugoDur and durabilitySlots[slotID] then
-            local current, maximum = GetInventoryItemDurability(slotID)
-            if current and maximum and maximum > 0 then
-                local pct = math.floor((current / maximum) * 100)
-                slotFrame.JugoDur:SetText(pct .. "%")
-
-                if pct == 100 then
-                    slotFrame.JugoDur:SetTextColor(0.3, 1, 0.3)
-                elseif pct > 50 then
-                    slotFrame.JugoDur:SetTextColor(0.5, 1, 0.5)
-                elseif pct > 25 then
-                    slotFrame.JugoDur:SetTextColor(1, 0.8, 0)
-                else
-                    slotFrame.JugoDur:SetTextColor(1, 0.3, 0.3)
-                end
-                slotFrame.JugoDur:Show()
-            else
-                slotFrame.JugoDur:Hide()
-            end
-        end
-    end
-
-    local slots = {
-        {"CharacterHeadSlot", 1},
-        {"CharacterNeckSlot", 2},
-        {"CharacterShoulderSlot", 3},
-        {"CharacterBackSlot", 15},
-        {"CharacterChestSlot", 5},
-        {"CharacterWristSlot", 9},
-        {"CharacterHandsSlot", 10},
-        {"CharacterWaistSlot", 6},
-        {"CharacterLegsSlot", 7},
-        {"CharacterFeetSlot", 8},
-        {"CharacterFinger0Slot", 11},
-        {"CharacterFinger1Slot", 12},
-        {"CharacterTrinket0Slot", 13},
-        {"CharacterTrinket1Slot", 14},
-        {"CharacterMainHandSlot", 16},
-        {"CharacterSecondaryHandSlot", 17},
-    }
-
-    local eventFrame = CreateFrame("Frame")
-    eventFrame:RegisterEvent("PLAYER_EQUIPMENT_CHANGED")
-    eventFrame:RegisterEvent("PLAYER_ENTERING_WORLD")
-    eventFrame:RegisterEvent("UPDATE_INVENTORY_DURABILITY")
-    eventFrame:RegisterEvent("MERCHANT_CLOSED")  -- After repair
-
-    eventFrame:SetScript("OnEvent", function(_, event)
-        HideBlizzardDurability()
-        for _, slotData in ipairs(slots) do
-            CreateSlotOverlay(slotData[1], slotData[2])
-            UpdateSlotInfo(slotData[1], slotData[2])
-        end
-    end)
-
-    -- Hook CharacterFrame show
-    if CharacterFrame then
-        CharacterFrame:HookScript("OnShow", function()
-            HideBlizzardDurability()
-            for _, slotData in ipairs(slots) do
-                CreateSlotOverlay(slotData[1], slotData[2])
-                UpdateSlotInfo(slotData[1], slotData[2])
-            end
+-- The floating durability figure is made invisible with alpha only: Hide /
+-- SetPoint on an Edit Mode frame would run Blizzard's layout chain under our
+-- taint (flood of "Auras cannot be accessed when secret" errors on 12.1).
+function QoL:ApplyDurabilityFrame()
+    local frame = _G.DurabilityFrame
+    if not frame then return end
+    if not frame.jugoHooked then
+        frame.jugoHooked = true
+        frame:HookScript("OnShow", function(f)
+            if self.hideDurability then f:SetAlpha(0) end
         end)
     end
+    self.hideDurability = self.active and self:GetSetting("showItemLevel") and true or false
+    frame:SetAlpha(self.hideDurability and 0 or 1)
+end
 
-    -- Also hide durability on PaperDollFrame show
-    if PaperDollFrame then
-        PaperDollFrame:HookScript("OnShow", function()
-            HideBlizzardDurability()
-        end)
-    end
-
-    -- Also update on a timer when character frame is visible (for live durability)
-    local updateTimer = CreateFrame("Frame")
-    updateTimer.elapsed = 0
-    updateTimer:SetScript("OnUpdate", function(self, elapsed)
-        self.elapsed = self.elapsed + elapsed
-        if self.elapsed >= 1 then
-            self.elapsed = 0
-            if CharacterFrame and CharacterFrame:IsShown() then
-                for _, slotData in ipairs(slots) do
-                    UpdateSlotInfo(slotData[1], slotData[2])
-                end
+function QoL:UpdateOverlays()
+    local show = self.active and self:GetSetting("showItemLevel")
+    for _, entry in ipairs(OVERLAY_SLOTS) do
+        local slotFrame = _G[entry[1]]
+        if slotFrame then
+            if show then
+                BuildOverlay(slotFrame, entry[2])
+                UpdateOverlay(slotFrame, entry[2])
+            elseif slotFrame.jugoIlvl then
+                slotFrame.jugoIlvl:Hide()
+                if slotFrame.jugoDur then slotFrame.jugoDur:Hide() end
             end
         end
+    end
+    self:ApplyDurabilityFrame()
+end
+
+function QoL:OnGearChanged()
+    if self.active and self:GetSetting("showItemLevel") and _G.CharacterFrame and _G.CharacterFrame:IsShown() then
+        self:UpdateOverlays()
+    end
+end
+
+function QoL:HookCharacterFrame()
+    local frame = _G.CharacterFrame
+    if not frame or self.characterHooked then return end
+    self.characterHooked = true
+    frame:HookScript("OnShow", function()
+        if self.active then self:UpdateOverlays() end
     end)
 end
 
--- Enhanced tradeskill (auto-confirm on craft)
-function QoL:SetupEnhancedTradeSkill()
-    if not self.db.enhancedTradeskill then return end
+-- ---- lifecycle ----------------------------------------------------------------------------------------
+function QoL:ApplyAll()
+    self:ApplyCamera()
+    self:ApplyErrorFrame()
+    self:ApplyTalkingHead()
+    self:ApplySounds()
+    self:ApplyMoveFrames()
+    self:HookCharacterFrame()
+    self:UpdateOverlays()
+end
 
-    -- Skip the "Create All" confirmation
-    local craftFrame = CreateFrame("Frame")
-    craftFrame:RegisterEvent("TRADE_SKILL_SHOW")
+function QoL:OnEnable()
+    self.active = true
 
-    craftFrame:SetScript("OnEvent", function()
-        if StaticPopupDialogs and StaticPopupDialogs["CRAFTING_QUEUE_FULL"] then
-            StaticPopupDialogs["CRAFTING_QUEUE_FULL"].OnAccept = function()
-                -- Auto accept
-            end
-        end
-    end)
+    self:RegisterEventSafe("MERCHANT_SHOW", "OnMerchantShow")
+    self:RegisterEventSafe("LOOT_READY", "OnLootReady")
+    self:RegisterEventSafe("DELETE_ITEM_CONFIRM", "OnDeleteConfirm")
+    self:RegisterEventSafe("RESURRECT_REQUEST", "OnResurrectRequest")
+    self:RegisterEventSafe("CONFIRM_SUMMON", "OnConfirmSummon")
+    self:RegisterEventSafe("PARTY_INVITE_REQUEST", "OnPartyInvite")
+    self:RegisterEventSafe("DUEL_REQUESTED", "OnDuelRequested")
+    self:RegisterEventSafe("PLAYER_DEAD", "OnPlayerDead")
+    self:RegisterEventSafe("CHAT_MSG_WHISPER", "OnWhisper")
+    self:RegisterEventSafe("QUEST_DETAIL", "OnQuestDetail")
+    self:RegisterEventSafe("QUEST_PROGRESS", "OnQuestProgress")
+    self:RegisterEventSafe("QUEST_COMPLETE", "OnQuestComplete")
+    self:RegisterEventSafe("GOSSIP_SHOW", "OnGossipShow")
+    self:RegisterEventSafe("CINEMATIC_START", "OnCinematicStart")
+    self:RegisterEventSafe("PLAY_MOVIE", "OnPlayMovie")
+    self:RegisterEventSafe("ACHIEVEMENT_EARNED", "OnAchievement")
+    self:RegisterEventSafe("ADDON_LOADED", "OnAddonLoaded")
+    self:RegisterEventSafe("PLAYER_EQUIPMENT_CHANGED", "OnGearChanged")
+    self:RegisterEventSafe("UPDATE_INVENTORY_DURABILITY", "OnGearChanged")
+    self:RegisterEventSafe("MERCHANT_CLOSED", "OnGearChanged")
+    self:RegisterEventSafe("PLAYER_ENTERING_WORLD", "ApplyAll")
+
+    self:ApplyAll()
+    Util.Debug("QoL module enabled")
+end
+
+function QoL:OnDisable()
+    self.active = false
+    self:ApplyCamera()
+    self:ApplyErrorFrame()
+    self:ApplySounds()
+    self:UpdateOverlays()
+    Util.Debug("QoL module disabled")
+end
+
+function QoL:OnUpdate()
+    if self.active then self:ApplyAll() end
+end
+
+-- Called by the config widgets that change something visible at once.
+function QoL:ApplySettings()
+    if self:Sync() then self:ApplyAll() end
 end

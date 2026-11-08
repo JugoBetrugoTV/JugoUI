@@ -5,6 +5,86 @@ Jede Version trägt einen Namen: `vX.Y.Z "Name"`.
 
 ---
 
+## v1.2.2 "Mittelmodule" (2026-11-08)
+
+Neubau Phase 3: Tooltip, Minimap, Bags und QoL von Grund auf neu geschrieben.
+Gespeicherte Einstellungen bleiben kompatibel; die Methoden, die Config und
+Skins aufrufen (`ApplySettings`, `SetScale`, `SetAlpha`, `SetOneBag`,
+`UpdateAllButtons`), sind unveraendert.
+
+### Changed
+- **Alle vier Module laufen ueber den Core** (`CreateModule(name, true)`) und
+  lassen sich in der Config sofort ein- und ausschalten. Ausgeschaltet entfernen
+  sie ihre Anpassungen wieder: Tooltip-Farben/Skalierung, Bags-Skin, JugoUI-Leisten
+  der Minimap, Kamera-CVars und Fehlerrahmen von QoL.
+- **Haken werden nur einmal gesetzt** (Tooltip, Bags, Minimap, QoL): jeder prueft
+  `active` und die aktuelle Einstellung, statt sie bei jedem Start neu zu
+  verdrahten; Optionen wirken ohne Reload.
+- **QoL** registriert alle Events, solange das Modul laeuft, und prueft die
+  jeweilige Option erst beim Ereignis. Vorher mussten Duell-, Quest-,
+  Fluester-, Auto-Release- und Easy-Delete-Haken beim Login aktiv sein.
+- **Bags**: Item-Level wird synchron ueber `ItemLocation` gelesen statt mit einer
+  Async-Closure pro Update; Updates nach Oeffnen/BAG_UPDATE_DELAYED werden
+  zusammengefasst. "Eine Tasche" greift nur ein, wenn das Profil einen Wert dafuer
+  hat (vorher setzte ein frisches Profil Blizzards Einstellung auf "aus").
+- **Minimap**: `HookScript` statt `SetScript` -- Blizzards Linksklick-Ping und
+  Rechtsklick-Menue bleiben erhalten. Das gespeicherte Position-Format bekommt
+  den Namen des Ankers als fuenften Eintrag, alte Positionen laden weiter.
+  Theme-Wechsel faerbt jetzt auch Glow, Ecken und Verlauf um.
+
+### Fixed
+- **Tooltip**: "Im Kampf ausblenden" funktioniert jetzt auch beim Kampfstart
+  (`OnCombatStart` wurde nie aufgerufen). "Gilde zeigen" haengt den Gildenrang
+  an Blizzards Gildenzeile an (die Option hatte keine Wirkung). Doppelte
+  Zeilen werden per Daten-Identitaet und Zeilenzahl vermieden statt per
+  0,5-s-Zeitfenster; ein neu aufgebauter Tooltip bekommt seine Zeilen wieder.
+  "Am Cursor verankern" ist jetzt live schaltbar.
+- **Minimap**: das Post-Symbol wurde bei "nicht ausblenden" immer angezeigt,
+  auch ohne neue Post; Garnison-/Kalender-Buttons kommen nur zurueck, wenn
+  Blizzard sie zeigte. Die Position wurde relativ zu `UIParent` gespeichert,
+  obwohl Blizzard die Minimap am Cluster verankert (falsche Lage nach Reload).
+  Koordinaten sind bei secret/fehlender Position `--` statt Fehler.
+- **Bags**: Skalierung im Kampf wird bis zum Kampfende zurueckgestellt statt
+  einen geschuetzten Frame anzufassen.
+- **QoL**: "Schnelles Plündern" tat bei Standard-Autoloot nichts (falsch
+  verglichenes Event-Argument). Einladungen automatisch annehmen pruefte
+  Freunde mit dem Namen statt der GUID (griff praktisch nie); Gilde und
+  Battle.net-Freunde zaehlen jetzt auch. Fluester-Einladung entfernte den
+  Realm und scheiterte realmuebergreifend; sie prueft jetzt auch, dass man
+  Leiter/Assistent ist. Gilden-Reparatur faellt auf eigenes Gold zurueck, wenn
+  die Gildenbank leer ist. Auto-Quest nimmt pro Gespraech nur noch eine Quest
+  (die naechste folgt mit dem naechsten Fenster) und laesst sich mit Shift
+  umgehen. Verkaufen ueberspringt Items ohne Wert und gesperrte Items und
+  schliesst das Reagenzientaschen-Fach ein.
+
+### Removed
+- **QoL "Verbessertes Handwerk"**: ersetzte `OnAccept` eines vermutlich
+  nicht existierenden Dialogs durch eine leere Funktion (taintet
+  `StaticPopupDialogs`) und hatte nie eine Wirkung.
+- **QoL "Koordinaten zeigen"**: ohne Funktion (die Minimap zeigt Koordinaten
+  ueber ihre eigene Option). Beide Checkboxen sind aus der Config entfernt; die
+  gespeicherten Werte bleiben harmlos im Profil.
+- Dauer-Ticker der Charakterblatt-Anzeige (1 s, immer): Aktualisierung jetzt
+  per Ereignis und beim Oeffnen des Charakterfensters.
+
+### Changed behaviour -- bitte beachten
+- **QoL "Blizzard-Frames verschiebbar"** ist jetzt eine Option (Standard: aus).
+  Vorher machte QoL Spieler-/Ziel-/Fokus-Frame und MinimapCluster immer per
+  Ziehen verschiebbar und ersetzte deren `OnDragStart`/`OnDragStop`.
+- Beim Abschalten von Minimap kommen die quadratische Maske und die
+  Legacy-Chrome-Elemente erst nach `/reload` zurueck (Blizzard bietet kein
+  Zuruecklesen).
+- Tooltip-"Ausblenden (Fade)" hat weiterhin keine Wirkung (Option bleibt in der
+  Config, bis die Config neu gebaut wird).
+
+### Getestet
+- Lua 5.1 mit gestubbter WoW-API: Syntax aller 102 Dateien; 40 Kern-, 128
+  Kleinmodul- und 215 Mittelmodul-Tests (Config-Umschalten, Events, Secret-Werte,
+  Kampf, Aus-/Einschalten ohne doppelte Haken, Profilwechsel, Aufraeumen).
+- NICHT im WoW-Client getestet; Optik und Zusammenspiel mit Blizzards Frames
+  (Tooltip-NineSlice, Container-Frames, Minimap-Cluster) sind nur ueber den
+  Quelltext gegengelesen.
+
 ## v1.2.1 "Kleinmodule" (2026-11-08)
 
 Neubau Phase 2: die acht kleinen Module von Grund auf neu geschrieben

@@ -1,19 +1,18 @@
--- JugoUI Minimap
--- Clean square minimap with modern styling
+-- JugoUI Minimap -- clean square minimap with a zone bar above and a
+-- coordinates / clock bar below. We restyle Blizzard's Minimap frame instead of
+-- replacing it, so pings, tracking and queue status keep working.
+--
+-- Switching the module off hides everything JugoUI added and brings the
+-- toggleable Blizzard buttons back. The square mask and the legacy chrome we
+-- hid return only after a /reload (Blizzard offers no way to read them back).
 
 local ADDON_NAME, JugoUI = ...
+local Util = JugoUI.Util
 
-local MinimapMod = JugoUI.Core:CreateModule("Minimap")
+local MinimapMod = JugoUI.Core:CreateModule("Minimap", true)
 JugoUI.Minimap = MinimapMod
 
--- Register module immediately
-JugoUI.Core:RegisterModule("Minimap", MinimapMod)
-
--- Get theme color (uses centralized utility)
-local function GetThemeColor() return JugoUI.Util.GetThemeColor() end
-
--- Default settings
-local defaults = {
+MinimapMod.defaults = {
     enabled = true,
     size = 180,
     scale = 1.0,
@@ -22,544 +21,147 @@ local defaults = {
     showZone = true,
     showCoords = true,
     showRealTime = false,
-    squareShape = true,
     hideTracking = true,
     hideMail = false,
     hideCalendar = true,
     hideGarrison = true,
-    position = nil,
 }
 
--- Initialize the module
-function MinimapMod:OnInitialize()
-    -- Ensure db table exists with defaults
-    if not JugoUI.db.profile.minimap or type(JugoUI.db.profile.minimap) ~= "table" then
-        JugoUI.db.profile.minimap = {}
-    end
+local FONT = "Fonts\\FRIZQT__.TTF"
+local WHITE = "Interface\\Buttons\\WHITE8X8"
+local SQUARE_MASK = "Interface\\ChatFrame\\ChatFrameBackground"
+local BAR_H = 18
+local INFO_INTERVAL = 0.2
 
-    -- Apply defaults for missing keys
-    for key, value in pairs(defaults) do
-        if JugoUI.db.profile.minimap[key] == nil then
-            JugoUI.db.profile.minimap[key] = value
-        end
-    end
+-- Legacy chrome the square skin always replaces (most only exist on older clients).
+local CHROME = {
+    "MinimapBorder", "MinimapBorderTop", "MinimapZoomIn", "MinimapZoomOut",
+    "MiniMapWorldMapButton", "MinimapNorthTag", "MinimapZoneTextButton",
+    "MinimapZoneText", "MiniMapMailBorder", "MinimapBackdrop",
+    "MiniMapInstanceDifficulty", "GuildInstanceDifficulty", "MiniMapChallengeMode",
+    "TimeManagerClockButton",
+}
 
-    self.db = JugoUI.db.profile.minimap
+local function Map()
+    return _G.Minimap
 end
 
--- Enable the module
-function MinimapMod:OnEnable()
-    self.enabled = true
-    self:SetupMinimap()
+local function Media()
+    return (JugoUI.Media and JugoUI.Media.textures) or {}
 end
 
--- Disable the module
-function MinimapMod:OnDisable()
-    self.enabled = false
-end
-
--- Apply settings (called when settings change) - REALTIME
-function MinimapMod:ApplySettings()
-    if not self.enabled then return end
-
-    local minimap = _G.Minimap
-    if not minimap then return end
-
-    -- Re-read db in case it changed
-    self.db = JugoUI.db.profile.minimap
-
-    -- Apply size
-    local size = self.db.size or 180
-    minimap:SetSize(size, size)
-
-    -- Apply scale
-    local scale = self.db.scale or 1.0
-    minimap:SetScale(scale)
-
-    -- Always square shape
-    minimap:SetMaskTexture("Interface\\ChatFrame\\ChatFrameBackground")
-
-    -- Get theme color for borders
-    local tr, tg, tb, ta = GetThemeColor()
-
-    -- Border visibility and color
-    if minimap.JugoBorder then
-        if self.db.hideBorder then
-            minimap.JugoBorder:Hide()
-            if minimap.JugoGlow then minimap.JugoGlow:Hide() end
-        else
-            minimap.JugoBorder:Show()
-            minimap.JugoBorder:SetBackdropBorderColor(tr * 0.5, tg * 0.5, tb * 0.5, 1)
-            if minimap.JugoGlow then
-                minimap.JugoGlow:Show()
-                minimap.JugoGlow:SetBackdropBorderColor(tr, tg, tb, 0.4)
-            end
-        end
-    end
-
-    -- Apply theme color to info bar and zone frame
-    if self.infoBar then
-        self.infoBar:SetBackdropBorderColor(tr * 0.5, tg * 0.5, tb * 0.5, 1)
-    end
-    if self.zoneFrame then
-        self.zoneFrame:SetBackdropBorderColor(tr * 0.5, tg * 0.5, tb * 0.5, 1)
-    end
-
-    -- Zone text visibility
-    if self.zoneFrame then
-        if self.db.showZone then
-            self.zoneFrame:Show()
-        else
-            self.zoneFrame:Hide()
-        end
-    end
-
-    -- Info bar (coordinates + clock)
-    if self.infoBar then
-        local showBar = self.db.showCoords or self.db.showClock
-        if showBar then
-            self.infoBar:Show()
-        else
-            self.infoBar:Hide()
-        end
-
-        -- Coords visibility
-        if self.coordsText then
-            if self.db.showCoords then
-                self.coordsText:Show()
-            else
-                self.coordsText:Hide()
-            end
-        end
-
-        -- Clock visibility
-        if self.clockText then
-            if self.db.showClock then
-                self.clockText:Show()
-            else
-                self.clockText:Hide()
-            end
-        end
-
-        -- Separator visibility
-        if self.separator then
-            if self.db.showCoords and self.db.showClock then
-                self.separator:Show()
-            else
-                self.separator:Hide()
-            end
-        end
-    end
-
-    -- Update info bar and zone frame sizes to match minimap
-    if self.infoBar then
-        self.infoBar:SetWidth(size)
-    end
-    if self.zoneFrame then
-        self.zoneFrame:SetWidth(size)
-        if self.zoneText then
-            self.zoneText:SetWidth(size - 10)
-        end
-    end
-
-    -- Re-apply the per-element toggles (tracking / calendar / garrison / mail),
-    -- otherwise those checkboxes would only take effect after a reload.
-    if self.minimapSetup then
-        self:HideBlizzardElements()
-    end
-
-    -- Update minimap button position
-    if JugoUI.MinimapButton then
-        JugoUI.MinimapButton:UpdatePosition()
-    end
-end
-
--- Setup minimap
-function MinimapMod:SetupMinimap()
-    local minimap = _G.Minimap
-    if not minimap then return end
-
-    -- Apply initial size
-    local size = self.db.size or 180
-    minimap:SetSize(size, size)
-
-    -- Make it movable with shift+drag
-    minimap:SetMovable(true)
-    minimap:EnableMouse(true)
-    minimap:RegisterForDrag("LeftButton")
-
-    minimap:SetScript("OnDragStart", function(self)
-        if IsShiftKeyDown() and not InCombatLockdown() then
-            self:StartMoving()
-        end
-    end)
-
-    minimap:SetScript("OnDragStop", function(self)
-        self:StopMovingOrSizing()
-        local point, _, relPoint, x, y = self:GetPoint()
-        JugoUI.db.profile.minimap.position = {point, relPoint, x, y}
-    end)
-
-    -- Restore position
-    local pos = self.db.position
-    if pos then
-        minimap:ClearAllPoints()
-        minimap:SetPoint(pos[1], UIParent, pos[2], pos[3], pos[4])
-    end
-
-    -- Apply scale
-    local scale = self.db.scale or 1.0
-    minimap:SetScale(scale)
-
-    -- Always square shape
-    minimap:SetMaskTexture("Interface\\ChatFrame\\ChatFrameBackground")
-
-    -- Get theme color
-    local tr, tg, tb, ta = GetThemeColor()
-
-    -- Create custom styling with soft shadows (no hard borders)
-    if not minimap.JugoBorder then
-        -- Soft outer shadow
-        local shadowTex = minimap:CreateTexture(nil, "BACKGROUND", nil, -3)
-        shadowTex:SetPoint("TOPLEFT", -10, 10)
-        shadowTex:SetPoint("BOTTOMRIGHT", 10, -10)
-        shadowTex:SetTexture(JugoUI.Media.textures.hqShadow or JugoUI.Media.textures.glow)
-        shadowTex:SetVertexColor(0, 0, 0, 0.6)
-        minimap.JugoShadowTex = shadowTex
-
-        -- Theme glow (subtle)
-        local glowTex = minimap:CreateTexture(nil, "BACKGROUND", nil, -2)
-        glowTex:SetPoint("TOPLEFT", -5, 5)
-        glowTex:SetPoint("BOTTOMRIGHT", 5, -5)
-        glowTex:SetTexture(JugoUI.Media.textures.hqGlow or JugoUI.Media.textures.glow)
-        glowTex:SetVertexColor(tr, tg, tb, 0.2)
-        minimap.JugoGlowTex = glowTex
-
-        -- Clean backdrop (no border)
-        local border = CreateFrame("Frame", nil, minimap, "BackdropTemplate")
-        border:SetPoint("TOPLEFT", -2, 2)
-        border:SetPoint("BOTTOMRIGHT", 2, -2)
-        border:SetFrameLevel(math.max(1, minimap:GetFrameLevel() - 1))
-        border:SetBackdrop({
-            bgFile = JugoUI.Media.textures.hqPanelBG or "Interface\\Buttons\\WHITE8X8",
-        })
-        border:SetBackdropColor(0.02, 0.02, 0.04, 0.9)
-        minimap.JugoBorder = border
-
-        -- Top gradient accent
-        local topGrad = border:CreateTexture(nil, "OVERLAY", nil, 7)
-        topGrad:SetHeight(3)
-        topGrad:SetPoint("TOPLEFT", 0, 0)
-        topGrad:SetPoint("TOPRIGHT", 0, 0)
-        topGrad:SetTexture("Interface\\Buttons\\WHITE8X8")
-        JugoUI.Util.SetGradient(topGrad, "VERTICAL", tr, tg, tb, 0.5, tr, tg, tb, 0)
-
-        -- Corner accents (subtle)
-        local corners = {"TOPLEFT", "TOPRIGHT", "BOTTOMLEFT", "BOTTOMRIGHT"}
-        for _, corner in ipairs(corners) do
-            local cornerTex = border:CreateTexture(nil, "OVERLAY", nil, 6)
-            cornerTex:SetSize(10, 10)
-            local xOff = corner:find("LEFT") and 0 or 0
-            local yOff = corner:find("TOP") and 0 or 0
-            cornerTex:SetPoint(corner, xOff, yOff)
-            cornerTex:SetTexture(JugoUI.Media.textures.hqCorner or "Interface\\Buttons\\WHITE8X8")
-            cornerTex:SetVertexColor(tr, tg, tb, 0.3)
-        end
-
-        minimap.JugoGlow = border -- For compatibility with ApplySettings
-    end
-
-    -- Apply border visibility
-    if self.db.hideBorder then
-        minimap.JugoBorder:Hide()
-        if minimap.JugoGlow then minimap.JugoGlow:Hide() end
-    end
-
-    -- Hide Blizzard elements
-    self.minimapSetup = true
-    self:HideBlizzardElements()
-
-    -- Enable mouse wheel zoom
-    minimap:EnableMouseWheel(true)
-    minimap:SetScript("OnMouseWheel", function(self, delta)
-        if delta > 0 then
-            Minimap_ZoomIn()
-        else
-            Minimap_ZoomOut()
-        end
-    end)
-
-    -- Right-click for tracking
-    minimap:SetScript("OnMouseUp", function(self, button)
-        if button == "RightButton" then
-            if MiniMapTrackingDropDown then
-                ToggleDropDownMenu(1, nil, MiniMapTrackingDropDown, self, 0, 0)
-            end
-        elseif button == "MiddleButton" then
-            if ToggleCalendar then ToggleCalendar() end
-        end
-    end)
-
-    -- Create info bar below minimap (coordinates + clock in one bar)
-    self:CreateInfoBar()
-
-    -- Create zone text above minimap
-    self:CreateZoneText()
-
-    -- Position addon buttons along square edge
-    self:RepositionAddonButtons()
-
-    -- Apply all settings after creation
-    self:ApplySettings()
-end
-
--- Reposition addon buttons to follow square minimap edge
-function MinimapMod:RepositionAddonButtons()
-    local minimap = _G.Minimap
-    if not minimap then return end
-
-    local size = self.db.size or 180
-    local buttonSize = 24
-    local padding = 2
-
-    -- Collect all addon buttons around minimap
-    local buttons = {}
-    for _, child in ipairs({minimap:GetChildren()}) do
-        if child:IsObjectType("Button") and child ~= self.hideButton then
-            local name = child:GetName()
-            -- Skip our own elements and Blizzard elements we hide
-            if name and not name:find("JugoUI") and not name:find("Minimap") then
-                table.insert(buttons, child)
-            end
-        end
-    end
-
-    -- Also check for LibDBIcon buttons
-    if LibStub then
-        local LDB = LibStub:GetLibrary("LibDataBroker-1.1", true)
-        local LDBIcon = LibStub:GetLibrary("LibDBIcon-1.0", true)
-        if LDBIcon then
-            local iconList = LDBIcon:GetButtonList()
-            if iconList then
-                for _, name in ipairs(iconList) do
-                    local btn = LDBIcon:GetMinimapButton(name)
-                    if btn and not tContains(buttons, btn) then
-                        table.insert(buttons, btn)
-                    end
-                end
-            end
-        end
-    end
-
-    -- Position buttons along the top edge of the minimap
-    local startX = -size/2 + buttonSize/2 + padding
-    local topY = size/2 - buttonSize/2 - padding
-
-    for i, btn in ipairs(buttons) do
-        btn:ClearAllPoints()
-        -- Position along top edge, then right edge, then bottom, then left
-        local index = i - 1
-        local perSide = math.floor(size / (buttonSize + padding))
-
-        if index < perSide then
-            -- Top edge (left to right)
-            btn:SetPoint("CENTER", minimap, "CENTER", startX + index * (buttonSize + padding), topY)
-        elseif index < perSide * 2 then
-            -- Right edge (top to bottom)
-            local rightIndex = index - perSide
-            btn:SetPoint("CENTER", minimap, "CENTER", size/2 - buttonSize/2 - padding, topY - rightIndex * (buttonSize + padding))
-        elseif index < perSide * 3 then
-            -- Bottom edge (right to left)
-            local bottomIndex = index - perSide * 2
-            btn:SetPoint("CENTER", minimap, "CENTER", size/2 - buttonSize/2 - padding - bottomIndex * (buttonSize + padding), -size/2 + buttonSize/2 + padding)
-        else
-            -- Left edge (bottom to top)
-            local leftIndex = index - perSide * 3
-            btn:SetPoint("CENTER", minimap, "CENTER", -size/2 + buttonSize/2 + padding, -size/2 + buttonSize/2 + padding + leftIndex * (buttonSize + padding))
-        end
-    end
-end
-
--- Hide Blizzard elements
--- Resolve the first frame that exists -- the minimap children were renamed in
--- Retail 10.0 (MinimapCluster.*), while Classic still uses the old globals.
-local function ResolveFrame(...)
+-- First existing frame of the given global names (the children were renamed in
+-- Retail 10.0, Classic still uses the old globals).
+local function Resolve(...)
     for i = 1, select("#", ...) do
-        local ref = select(i, ...)
-        if type(ref) == "string" then
-            local f = _G[ref]
-            if f then return f end
-        elseif ref then
-            return ref
-        end
+        local f = _G[(select(i, ...))]
+        if f then return f end
     end
 end
 
--- Show/hide without touching events. HideBlizzardElements used to call
--- UnregisterAllEvents on everything, which cannot be undone without a reload --
--- fatal for anything the user is allowed to toggle back on.
+-- Hide / show a Blizzard element without touching its events. Remembers whether
+-- Blizzard had it shown, so bringing it back never forces a button that Blizzard
+-- keeps hidden (landing page not unlocked, no new mail) onto the screen.
 local function SetElementShown(frame, shown)
     if not frame then return end
     if shown then
         frame:SetAlpha(1)
-        frame:Show()
+        if frame.jugoSize then frame:SetSize(frame.jugoSize[1], frame.jugoSize[2]) end
+        if frame.jugoWasShown then frame:Show() end
     else
+        if frame.jugoWasShown == nil then
+            frame.jugoWasShown = frame:IsShown() and true or false
+            local w, h = frame:GetSize()
+            if w and h and w > 1 then frame.jugoSize = { w, h } end
+        end
         frame:SetAlpha(0)
         frame:Hide()
     end
 end
 
-function MinimapMod:HideBlizzardElements()
-    local db = self.db or JugoUI.db.profile.minimap or {}
+local function MakeBar(parent, point, relPoint, y)
+    local bar = CreateFrame("Frame", nil, parent, "BackdropTemplate")
+    bar:SetHeight(BAR_H)
+    bar:SetPoint(point, parent, relPoint, 0, y)
+    bar:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
+    bar:SetBackdropColor(0.05, 0.05, 0.08, 0.95)
+    bar:SetBackdropBorderColor(0.1, 0.1, 0.1, 1)
+    return bar
+end
 
-    -- Chrome that the square skin always replaces (never user-toggleable).
-    local elements = {
-        "MinimapBorder",
-        "MinimapBorderTop",
-        "MinimapZoomIn",
-        "MinimapZoomOut",
-        "MiniMapWorldMapButton",
-        "MinimapNorthTag",
-        "MinimapZoneTextButton",
-        "MinimapZoneText",
-        "MiniMapMailBorder",
-        "MinimapBackdrop",
-        "MiniMapInstanceDifficulty",
-        "GuildInstanceDifficulty",
-        "MiniMapChallengeMode",
-        "TimeManagerClockButton",
-    }
+-- ---- construction (once) ---------------------------------------------------------------
+function MinimapMod:BuildDecor()
+    local minimap = Map()
+    local tex = Media()
+    local decor = {}
+    self.decor = decor
 
-    for _, name in ipairs(elements) do
-        local frame = _G[name]
-        if frame then
-            frame:SetAlpha(0)
-            frame:Hide()
-            if frame.UnregisterAllEvents then
-                frame:UnregisterAllEvents()
-            end
-        end
-    end
+    decor.shadow = minimap:CreateTexture(nil, "BACKGROUND", nil, -3)
+    decor.shadow:SetPoint("TOPLEFT", -10, 10)
+    decor.shadow:SetPoint("BOTTOMRIGHT", 10, -10)
+    decor.shadow:SetTexture(tex.hqShadow or tex.glow)
+    decor.shadow:SetVertexColor(0, 0, 0, 0.6)
 
-    -- Tracking button
-    local tracking = ResolveFrame("MiniMapTracking", "MinimapCluster")
-    if tracking == _G.MinimapCluster then tracking = MinimapCluster.Tracking end
-    SetElementShown(tracking, not db.hideTracking)
+    decor.glow = minimap:CreateTexture(nil, "BACKGROUND", nil, -2)
+    decor.glow:SetPoint("TOPLEFT", -5, 5)
+    decor.glow:SetPoint("BOTTOMRIGHT", 5, -5)
+    decor.glow:SetTexture(tex.hqGlow or tex.glow)
 
-    -- Calendar
-    SetElementShown(ResolveFrame("GameTimeFrame"), not db.hideCalendar)
+    local border = CreateFrame("Frame", nil, minimap, "BackdropTemplate")
+    border:SetPoint("TOPLEFT", -2, 2)
+    border:SetPoint("BOTTOMRIGHT", 2, -2)
+    border:SetFrameLevel(math.max(1, minimap:GetFrameLevel() - 1))
+    border:SetBackdrop({ bgFile = tex.hqPanelBG or WHITE })
+    border:SetBackdropColor(0.02, 0.02, 0.04, 0.9)
+    decor.border = border
 
-    -- Garrison / expansion landing page button
-    local garrison = ResolveFrame("ExpansionLandingPageMinimapButton")
-    if garrison then
-        if db.hideGarrison then
-            garrison:SetAlpha(0)
-            garrison:SetSize(1, 1)
-            garrison:Hide()
-        else
-            garrison:SetAlpha(1)
-            garrison:SetSize(36, 36)
-            garrison:Show()
-        end
-    end
+    decor.topGrad = border:CreateTexture(nil, "OVERLAY", nil, 7)
+    decor.topGrad:SetHeight(3)
+    decor.topGrad:SetPoint("TOPLEFT")
+    decor.topGrad:SetPoint("TOPRIGHT")
+    decor.topGrad:SetTexture(WHITE)
 
-    -- Reposition queue status button to bottom of minimap
-    if QueueStatusMinimapButton then
-        QueueStatusMinimapButton:ClearAllPoints()
-        QueueStatusMinimapButton:SetPoint("BOTTOMLEFT", Minimap, "BOTTOMLEFT", 2, 2)
-        QueueStatusMinimapButton:SetScale(0.8)
-    end
-
-    -- Mail icon: repositioned into the minimap corner, shown unless hidden.
-    local mail = ResolveFrame("MiniMapMailFrame")
-    if not mail and MinimapCluster and MinimapCluster.IndicatorFrame then
-        mail = MinimapCluster.IndicatorFrame.MailFrame
-    end
-    if mail then
-        mail:ClearAllPoints()
-        mail:SetPoint("BOTTOMRIGHT", Minimap, "BOTTOMRIGHT", -2, 2)
-        mail:SetScale(0.9)
-        SetElementShown(mail, not db.hideMail)
+    decor.corners = {}
+    for _, corner in ipairs({ "TOPLEFT", "TOPRIGHT", "BOTTOMLEFT", "BOTTOMRIGHT" }) do
+        local c = border:CreateTexture(nil, "OVERLAY", nil, 6)
+        c:SetSize(10, 10)
+        c:SetPoint(corner)
+        c:SetTexture(tex.hqCorner or WHITE)
+        decor.corners[#decor.corners + 1] = c
     end
 end
 
--- Create combined info bar (coordinates and clock side by side)
-function MinimapMod:CreateInfoBar()
-    if self.infoBar then return end
+function MinimapMod:BuildInfoBar()
+    local bar = MakeBar(Map(), "TOP", "BOTTOM", -4)
+    self.infoBar = bar
 
-    local size = self.db.size or 180
+    self.coordsText = bar:CreateFontString(nil, "OVERLAY")
+    self.coordsText:SetFont(FONT, 10, "OUTLINE")
+    self.coordsText:SetPoint("LEFT", 6, 0)
+    self.coordsText:SetTextColor(0.7, 0.9, 0.7)
 
-    local infoBar = CreateFrame("Frame", nil, Minimap, "BackdropTemplate")
-    infoBar:SetSize(size, 18)
-    infoBar:SetPoint("TOP", Minimap, "BOTTOM", 0, -4)
-    infoBar:SetBackdrop({
-        bgFile = "Interface\\Buttons\\WHITE8X8",
-        edgeFile = "Interface\\Buttons\\WHITE8X8",
-        edgeSize = 1,
-    })
-    infoBar:SetBackdropColor(0.05, 0.05, 0.08, 0.95)
-    infoBar:SetBackdropBorderColor(0.1, 0.1, 0.1, 1)
-    self.infoBar = infoBar
+    self.separator = bar:CreateTexture(nil, "OVERLAY")
+    self.separator:SetSize(1, 12)
+    self.separator:SetPoint("CENTER")
+    self.separator:SetColorTexture(0.3, 0.3, 0.3, 0.5)
 
-    -- Coordinates on the left
-    local coordsText = infoBar:CreateFontString(nil, "OVERLAY")
-    coordsText:SetFont("Fonts\\FRIZQT__.TTF", 10, "OUTLINE")
-    coordsText:SetPoint("LEFT", 6, 0)
-    coordsText:SetTextColor(0.7, 0.9, 0.7)
-    self.coordsText = coordsText
+    self.clockText = bar:CreateFontString(nil, "OVERLAY")
+    self.clockText:SetFont(FONT, 10, "OUTLINE")
+    self.clockText:SetPoint("RIGHT", -6, 0)
+    self.clockText:SetTextColor(0.9, 0.9, 0.9)
 
-    -- Separator
-    local sep = infoBar:CreateTexture(nil, "OVERLAY")
-    sep:SetSize(1, 12)
-    sep:SetPoint("CENTER", 0, 0)
-    sep:SetColorTexture(0.3, 0.3, 0.3, 0.5)
-    self.separator = sep
-
-    -- Clock on the right
-    local clockText = infoBar:CreateFontString(nil, "OVERLAY")
-    clockText:SetFont("Fonts\\FRIZQT__.TTF", 10, "OUTLINE")
-    clockText:SetPoint("RIGHT", -6, 0)
-    clockText:SetTextColor(0.9, 0.9, 0.9)
-    self.clockText = clockText
-
-    -- Update function
-    infoBar:SetScript("OnUpdate", function(self, elapsed)
-        self.elapsed = (self.elapsed or 0) + elapsed
-        if self.elapsed >= 0.2 then
-            self.elapsed = 0
-
-            -- Update coordinates
-            if MinimapMod.db.showCoords and MinimapMod.coordsText:IsShown() then
-                local map = C_Map.GetBestMapForUnit("player")
-                if map then
-                    local pos = C_Map.GetPlayerMapPosition(map, "player")
-                    if pos then
-                        MinimapMod.coordsText:SetFormattedText("%.1f, %.1f", pos.x * 100, pos.y * 100)
-                    else
-                        MinimapMod.coordsText:SetText("--")
-                    end
-                else
-                    MinimapMod.coordsText:SetText("--")
-                end
-            end
-
-            -- Update clock. "showRealTime" switches from server/game time to the
-            -- computer's local clock.
-            if MinimapMod.db.showClock and MinimapMod.clockText:IsShown() then
-                if MinimapMod.db.showRealTime then
-                    MinimapMod.clockText:SetText(date("%H:%M"))
-                else
-                    local hour, minute = GetGameTime()
-                    MinimapMod.clockText:SetFormattedText("%02d:%02d", hour, minute)
-                end
-            end
-        end
+    -- Only runs while the bar is shown; throttled.
+    local acc = 0
+    bar:SetScript("OnUpdate", function(_, elapsed)
+        acc = acc + elapsed
+        if acc < INFO_INTERVAL then return end
+        acc = 0
+        self:UpdateInfo()
     end)
 
-    -- Tooltip
-    infoBar:EnableMouse(true)
-    infoBar:SetScript("OnEnter", function(self)
-        GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+    bar:EnableMouse(true)
+    bar:SetScript("OnEnter", function(frame)
+        GameTooltip:SetOwner(frame, "ANCHOR_BOTTOM")
         GameTooltip:AddLine("|cff00ff00JugoUI Minimap|r", 1, 1, 1)
         GameTooltip:AddLine(" ")
         GameTooltip:AddLine("|cffffffffReal Time:|r " .. date("%H:%M:%S"), 0.8, 0.8, 0.8)
@@ -568,114 +170,320 @@ function MinimapMod:CreateInfoBar()
         GameTooltip:AddLine("|cff888888Shift+Drag minimap to move|r", 0.6, 0.6, 0.6)
         GameTooltip:Show()
     end)
-
-    infoBar:SetScript("OnLeave", function()
-        GameTooltip:Hide()
+    bar:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    bar:SetScript("OnMouseUp", function(_, button)
+        if button == "LeftButton" and ToggleCalendar then ToggleCalendar() end
     end)
-
-    -- Click to open calendar
-    infoBar:SetScript("OnMouseUp", function(self, button)
-        if button == "LeftButton" then
-            if ToggleCalendar then ToggleCalendar() end
-        end
-    end)
-
-    -- Apply initial visibility
-    if not self.db.showCoords then
-        coordsText:Hide()
-    end
-    if not self.db.showClock then
-        clockText:Hide()
-    end
-    if not (self.db.showCoords and self.db.showClock) then
-        sep:Hide()
-    end
-    if not self.db.showCoords and not self.db.showClock then
-        infoBar:Hide()
-    end
 end
 
--- Create zone text
-function MinimapMod:CreateZoneText()
-    if self.zoneFrame then return end
+function MinimapMod:BuildZoneBar()
+    local bar = MakeBar(Map(), "BOTTOM", "TOP", 4)
+    self.zoneFrame = bar
 
-    local size = self.db.size or 180
+    self.zoneText = bar:CreateFontString(nil, "OVERLAY")
+    self.zoneText:SetFont(FONT, 11, "OUTLINE")
+    self.zoneText:SetPoint("CENTER")
+    self.zoneText:SetJustifyH("CENTER")
 
-    local zoneFrame = CreateFrame("Frame", nil, Minimap, "BackdropTemplate")
-    zoneFrame:SetSize(size, 18)
-    zoneFrame:SetPoint("BOTTOM", Minimap, "TOP", 0, 4)
-    zoneFrame:SetBackdrop({
-        bgFile = "Interface\\Buttons\\WHITE8X8",
-        edgeFile = "Interface\\Buttons\\WHITE8X8",
-        edgeSize = 1,
-    })
-    zoneFrame:SetBackdropColor(0.05, 0.05, 0.08, 0.95)
-    zoneFrame:SetBackdropBorderColor(0.1, 0.1, 0.1, 1)
-    self.zoneFrame = zoneFrame
-
-    local text = zoneFrame:CreateFontString(nil, "OVERLAY")
-    text:SetFont("Fonts\\FRIZQT__.TTF", 11, "OUTLINE")
-    text:SetPoint("CENTER")
-    text:SetWidth(size - 10)
-    text:SetJustifyH("CENTER")
-    self.zoneText = text
-
-    -- Update zone text
-    local function UpdateZone()
-        local zone = GetMinimapZoneText()
-        local pvpType = GetZonePVPInfo()
-
-        if pvpType == "sanctuary" then
-            MinimapMod.zoneText:SetTextColor(0.4, 0.8, 0.94)
-        elseif pvpType == "arena" or pvpType == "hostile" then
-            MinimapMod.zoneText:SetTextColor(1, 0.1, 0.1)
-        elseif pvpType == "contested" then
-            MinimapMod.zoneText:SetTextColor(1, 0.7, 0)
-        elseif pvpType == "friendly" then
-            MinimapMod.zoneText:SetTextColor(0.1, 1, 0.1)
-        else
-            MinimapMod.zoneText:SetTextColor(1, 0.82, 0)
-        end
-
-        MinimapMod.zoneText:SetText(zone)
-    end
-
-    zoneFrame:RegisterEvent("ZONE_CHANGED")
-    zoneFrame:RegisterEvent("ZONE_CHANGED_INDOORS")
-    zoneFrame:RegisterEvent("ZONE_CHANGED_NEW_AREA")
-    zoneFrame:RegisterEvent("PLAYER_ENTERING_WORLD")
-    zoneFrame:SetScript("OnEvent", UpdateZone)
-
-    UpdateZone()
-
-    -- Make zone text clickable to show world map
-    zoneFrame:EnableMouse(true)
-    zoneFrame:SetScript("OnMouseUp", function(self, button)
-        if button == "LeftButton" then
-            ToggleWorldMap()
-        end
+    bar:EnableMouse(true)
+    bar:SetScript("OnMouseUp", function(_, button)
+        if button == "LeftButton" and ToggleWorldMap then ToggleWorldMap() end
     end)
-
-    zoneFrame:SetScript("OnEnter", function(self)
-        GameTooltip:SetOwner(self, "ANCHOR_TOP")
-        GameTooltip:AddLine(GetRealZoneText(), 1, 1, 1)
+    bar:SetScript("OnEnter", function(frame)
+        GameTooltip:SetOwner(frame, "ANCHOR_TOP")
+        GameTooltip:AddLine(GetRealZoneText() or "", 1, 1, 1)
         GameTooltip:AddLine("|cff888888Click to open World Map|r", 0.6, 0.6, 0.6)
         GameTooltip:Show()
     end)
+    bar:SetScript("OnLeave", function() GameTooltip:Hide() end)
+end
 
-    zoneFrame:SetScript("OnLeave", function()
-        GameTooltip:Hide()
+-- Mouse handling on Blizzard's frame. HookScript keeps Blizzard's own handlers
+-- (left-click ping, right-click tracking); every hook checks `active` because it
+-- can't be removed.
+function MinimapMod:HookInput()
+    local minimap = Map()
+    minimap:SetMovable(true)
+    minimap:EnableMouse(true)
+    minimap:RegisterForDrag("LeftButton")
+
+    minimap:HookScript("OnDragStart", function(frame)
+        if self.active and IsShiftKeyDown() and not InCombatLockdown() then
+            self.moving = true
+            frame:StartMoving()
+        end
+    end)
+    minimap:HookScript("OnDragStop", function(frame)
+        if not self.moving then return end
+        self.moving = false
+        frame:StopMovingOrSizing()
+        local point, relativeTo, relPoint, x, y = frame:GetPoint()
+        local relName = relativeTo and relativeTo.GetName and relativeTo:GetName() or nil
+        self:SetSetting("position", { point, relPoint, x, y, relName })
+    end)
+    minimap:HookScript("OnMouseUp", function(_, button)
+        if self.active and button == "MiddleButton" and ToggleCalendar then ToggleCalendar() end
     end)
 
-    -- Apply initial visibility
-    if not self.db.showZone then
-        zoneFrame:Hide()
+    -- Blizzard zooms on the wheel already; only add it where it's missing.
+    if not minimap:GetScript("OnMouseWheel") then
+        minimap:EnableMouseWheel(true)
+        minimap:SetScript("OnMouseWheel", function(_, delta)
+            if not self.active then return end
+            if delta > 0 then
+                if Minimap_ZoomIn then Minimap_ZoomIn() end
+            elseif Minimap_ZoomOut then
+                Minimap_ZoomOut()
+            end
+        end)
     end
 end
 
--- JugoUI: the minimap is square. Addon minimap buttons (LibDBIcon & friends)
--- honour the GetMinimapShape() convention -- declaring SQUARE makes them slide
--- along the rectangular edge instead of orbiting an imaginary circle.
-function GetMinimapShape()
-    return "SQUARE"
+-- ---- layout / theme / visibility -----------------------------------------------------
+function MinimapMod:ApplyLayout()
+    local minimap = Map()
+    local size = self:GetSetting("size") or 180
+    minimap:SetSize(size, size)
+    minimap:SetScale(self:GetSetting("scale") or 1)
+    minimap:SetMaskTexture(SQUARE_MASK)
+
+    local pos = self:GetSetting("position")
+    if type(pos) == "table" and pos[1] then
+        local relativeTo = (pos[5] and _G[pos[5]]) or UIParent
+        minimap:ClearAllPoints()
+        minimap:SetPoint(pos[1], relativeTo, pos[2], pos[3], pos[4])
+    end
+
+    self.infoBar:SetWidth(size)
+    self.zoneFrame:SetWidth(size)
+    self.zoneText:SetWidth(size - 10)
+end
+
+function MinimapMod:ApplyTheme()
+    local tr, tg, tb = Util.GetThemeColor()
+    local d = self.decor
+    d.glow:SetVertexColor(tr, tg, tb, 0.2)
+    Util.SetGradient(d.topGrad, "VERTICAL", tr, tg, tb, 0.5, tr, tg, tb, 0)
+    for _, c in ipairs(d.corners) do c:SetVertexColor(tr, tg, tb, 0.3) end
+    self.infoBar:SetBackdropBorderColor(tr * 0.5, tg * 0.5, tb * 0.5, 1)
+    self.zoneFrame:SetBackdropBorderColor(tr * 0.5, tg * 0.5, tb * 0.5, 1)
+end
+
+function MinimapMod:ApplyVisibility()
+    local d = self.decor
+    d.shadow:Show()
+    d.glow:Show()
+    d.border:SetShown(not self:GetSetting("hideBorder"))
+
+    local coords, clock = self:GetSetting("showCoords"), self:GetSetting("showClock")
+    self.zoneFrame:SetShown(self:GetSetting("showZone") and true or false)
+    self.infoBar:SetShown((coords or clock) and true or false)
+    self.coordsText:SetShown(coords and true or false)
+    self.clockText:SetShown(clock and true or false)
+    self.separator:SetShown((coords and clock) and true or false)
+end
+
+-- Blizzard buttons. `restore` brings the toggleable ones back (module off).
+function MinimapMod:ApplyElements(restore)
+    for _, name in ipairs(CHROME) do
+        local frame = _G[name]
+        if frame and not restore then
+            frame:SetAlpha(0)
+            frame:Hide()
+            -- Once: keeps the frame from re-showing itself. Not undoable without a reload.
+            if frame.UnregisterAllEvents and not frame.jugoSilenced then
+                frame.jugoSilenced = true
+                frame:UnregisterAllEvents()
+            end
+        end
+    end
+
+    local function hide(setting) return not restore and self:GetSetting(setting) end
+
+    local tracking = Resolve("MiniMapTracking")
+    if not tracking and _G.MinimapCluster then tracking = _G.MinimapCluster.Tracking end
+    SetElementShown(tracking, not hide("hideTracking"))
+    SetElementShown(Resolve("GameTimeFrame"), not hide("hideCalendar"))
+    SetElementShown(Resolve("ExpansionLandingPageMinimapButton"), not hide("hideGarrison"))
+
+    local mail = Resolve("MiniMapMailFrame")
+    if not mail and _G.MinimapCluster and _G.MinimapCluster.IndicatorFrame then
+        mail = _G.MinimapCluster.IndicatorFrame.MailFrame
+    end
+    if mail then
+        if not restore then
+            mail:ClearAllPoints()
+            mail:SetPoint("BOTTOMRIGHT", Map(), "BOTTOMRIGHT", -2, 2)
+            mail:SetScale(0.9)
+        end
+        if hide("hideMail") then
+            SetElementShown(mail, false)
+        else
+            mail:SetAlpha(1)        -- Blizzard decides whether there is mail to show
+            if HasNewMail and HasNewMail() then mail:Show() end
+        end
+    end
+
+    local queue = _G.QueueStatusMinimapButton
+    if queue and not restore then
+        queue:ClearAllPoints()
+        queue:SetPoint("BOTTOMLEFT", Map(), "BOTTOMLEFT", 2, 2)
+        queue:SetScale(0.8)
+    end
+end
+
+-- Addon buttons (LibDBIcon & friends) follow the square edge.
+function MinimapMod:RepositionAddonButtons()
+    local minimap = Map()
+    local size = self:GetSetting("size") or 180
+    local buttonSize, padding = 24, 2
+    local step = buttonSize + padding
+
+    local buttons = {}
+    for _, child in ipairs({ minimap:GetChildren() }) do
+        if child:IsObjectType("Button") then
+            local name = child:GetName()
+            if name and not name:find("JugoUI") and not name:find("Minimap") then
+                buttons[#buttons + 1] = child
+            end
+        end
+    end
+    local LDBIcon = LibStub and LibStub:GetLibrary("LibDBIcon-1.0", true)
+    local list = LDBIcon and LDBIcon:GetButtonList()
+    if list then
+        for _, name in ipairs(list) do
+            local btn = LDBIcon:GetMinimapButton(name)
+            if btn and not tContains(buttons, btn) then buttons[#buttons + 1] = btn end
+        end
+    end
+
+    local half = size / 2 - buttonSize / 2 - padding
+    local perSide = math.max(1, math.floor(size / step))
+    for i, btn in ipairs(buttons) do
+        local index = i - 1
+        local side, n = math.floor(index / perSide), index % perSide
+        local x, y
+        if side == 0 then x, y = -half + n * step, half             -- top, left to right
+        elseif side == 1 then x, y = half, half - n * step          -- right, top to bottom
+        elseif side == 2 then x, y = half - n * step, -half         -- bottom, right to left
+        else x, y = -half, -half + n * step end                     -- left, bottom to top
+        btn:ClearAllPoints()
+        btn:SetPoint("CENTER", minimap, "CENTER", x, y)
+    end
+end
+
+-- Late-registering addons: look again shortly after login, coalesced.
+function MinimapMod:QueueReposition(delay)
+    if self.repositionQueued then return end
+    self.repositionQueued = true
+    C_Timer.After(delay or 2, function()
+        self.repositionQueued = false
+        if self.active then self:RepositionAddonButtons() end
+    end)
+end
+
+-- ---- live info -----------------------------------------------------------------------------
+function MinimapMod:UpdateInfo()
+    if self:GetSetting("showCoords") then
+        local text = "--"
+        local map = C_Map and C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit("player")
+        local pos = map and C_Map.GetPlayerMapPosition(map, "player")
+        -- Position is restricted (nil / secret) inside some instances.
+        local x, y = pos and Util.Plain(pos.x), pos and Util.Plain(pos.y)
+        if x and y then text = ("%.1f, %.1f"):format(x * 100, y * 100) end
+        self.coordsText:SetText(text)
+    end
+    if self:GetSetting("showClock") then
+        if self:GetSetting("showRealTime") then
+            self.clockText:SetText(date("%H:%M"))
+        else
+            local hour, minute = GetGameTime()
+            self.clockText:SetText(("%02d:%02d"):format(hour or 0, minute or 0))
+        end
+    end
+end
+
+local ZONE_COLORS = {
+    sanctuary = { 0.4, 0.8, 0.94 },
+    arena = { 1, 0.1, 0.1 },
+    hostile = { 1, 0.1, 0.1 },
+    contested = { 1, 0.7, 0 },
+    friendly = { 0.1, 1, 0.1 },
+}
+
+function MinimapMod:UpdateZone()
+    if not self.zoneText then return end
+    local pvpType = GetZonePVPInfo and GetZonePVPInfo()
+    local c = ZONE_COLORS[pvpType] or { 1, 0.82, 0 }
+    self.zoneText:SetTextColor(c[1], c[2], c[3])
+    self.zoneText:SetText(GetMinimapZoneText() or "")
+end
+
+-- ---- lifecycle ---------------------------------------------------------------------------------
+function MinimapMod:Refresh()
+    if not (self.active and self.decor) then return end
+    self:ApplyLayout()
+    self:ApplyTheme()
+    self:ApplyVisibility()
+    self:ApplyElements(false)
+    self:UpdateZone()
+    self:UpdateInfo()
+    if JugoUI.MinimapButton and JugoUI.MinimapButton.UpdatePosition then
+        JugoUI.MinimapButton:UpdatePosition()
+    end
+end
+
+function MinimapMod:OnEnable()
+    local minimap = Map()
+    if not minimap then return end
+
+    if not self.decor then
+        self:BuildDecor()
+        self:BuildInfoBar()
+        self:BuildZoneBar()
+        self:HookInput()
+    end
+    self.active = true
+
+    self:RegisterEvent("ZONE_CHANGED", "UpdateZone")
+    self:RegisterEvent("ZONE_CHANGED_INDOORS", "UpdateZone")
+    self:RegisterEvent("ZONE_CHANGED_NEW_AREA", "UpdateZone")
+    self:RegisterEvent("PLAYER_ENTERING_WORLD", "OnEnteringWorld")
+
+    self:Refresh()
+    self:QueueReposition(1)
+end
+
+function MinimapMod:OnEnteringWorld()
+    self:UpdateZone()
+    self:QueueReposition(2)
+end
+
+function MinimapMod:OnDisable()
+    self.active = false
+    self.moving = false
+    if self.decor then
+        self.decor.shadow:Hide()
+        self.decor.glow:Hide()
+        self.decor.border:Hide()
+    end
+    if self.infoBar then self.infoBar:Hide() end
+    if self.zoneFrame then self.zoneFrame:Hide() end
+    if Map() then self:ApplyElements(true) end
+end
+
+function MinimapMod:OnUpdate()
+    self:Refresh()
+end
+
+-- Called by the config widgets and by the theme change in Skins.
+function MinimapMod:ApplySettings()
+    if self:Sync() then self:Refresh() end
+end
+
+-- The minimap is square. Addon minimap buttons (LibDBIcon & friends) honour the
+-- GetMinimapShape() convention: declaring SQUARE makes them slide along the
+-- rectangular edge instead of orbiting an imaginary circle.
+function _G.GetMinimapShape()
+    return MinimapMod.active and "SQUARE" or "ROUND"
 end
