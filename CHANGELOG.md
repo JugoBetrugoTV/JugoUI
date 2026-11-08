@@ -5,6 +5,52 @@ Jede Version trägt einen Namen: `vX.Y.Z "Name"`.
 
 ---
 
+## v1.2.9 "Nameplates" (2026-11-08)
+
+Neubau Phase 10: Nameplates von Grund auf neu. Gespeicherte Einstellungen
+bleiben kompatibel (`nameplates`); alle bisherigen Optionen wirken weiter,
+ausser der toten "Ziel-Markierung zeigen" (siehe Removed).
+
+### Changed
+- **Laeuft ueber den Core** (`CreateModule(name, true)`): Ein- und Ausschalten im
+  Spiel, kein eigener Login-Timer. Beim Einschalten werden bereits sichtbare
+  Plates sofort uebernommen.
+- **Events pro Plate**: jede Plate hoert per `RegisterUnitEvent` nur auf ihr
+  eigenes Token (`nameplateN`) und wird beim Wiederverwenden umgehaengt. Vorher
+  liefen Health / Aura / Cast / Threat fuer jede Einheit im Spiel durch den
+  Verteiler. Jedes Ereignis aktualisiert nur den passenden Teil der Plate.
+- **Blizzards Plate-Grafik** wird per Alpha-Pin versteckt und beim Ausschalten
+  wieder freigegeben (die Pins sind danach wirkungslos).
+- **CVars** (Stacking, Distanz, Insets, Zielalpha, Minions / Pets / Totems je nach
+  Instanztyp): die urspruenglichen Werte des Spielers werden gemerkt und beim
+  Ausschalten zurueckgesetzt; im Kampf wartet das bis zum Kampfende
+  (`Util.AfterCombat`).
+- Quest-Symbole (!/?) werden pro Plate zwischengespeichert und nur beim
+  Aendern des Questlogs neu gelesen.
+- Castbar: bei 12.x laeuft die Leiste ueber `SetTimerDuration`; Kickbarkeit
+  (auch als geheimer Wert) steuert Farbe und Schild ohne Vergleich im Lua-Code.
+  Ein neuer Cast ersetzt den alten sofort; schon laufende Casts werden beim
+  Erscheinen der Plate uebernommen.
+- CC-Icons laufen ueber den Filter `HARMFUL|CROWD_CONTROL`; DoTs ueber die
+  Aura-Daten mit "nur eigene" beziehungsweise "alle Debuffs".
+- Ein unlesbarer Angriffsstatus (Arena) zaehlt als Gegner.
+
+### Fixed
+- Plates behielten nach dem Ausschalten Blizzards versteckte Grafik und die
+  geaenderten CVars.
+- Geheime Namen / Lebenswerte konnten bei Kuerzung oder Vergleich Lua-Fehler
+  ausloesen; es werden nur noch lesbare Werte gemessen.
+
+### Removed
+- Die tote Einstellung "Ziel-Markierung zeigen" (`showTargetIndicator`) im Config
+  (wurde nie ausgewertet; der gespeicherte Wert bleibt in der Datenbank).
+
+### Hinweise
+- Nur mit simulierten WoW-Funktionen getestet (98 Pruefungen fuer Nameplates,
+  alle 9 Suites gruen), noch nicht im Spiel. Im Spiel pruefen: Plates in
+  offener Welt / Dungeon / Arena, Ziel-/Focus-Hervorhebung, Castbar-Farben,
+  CC- und DoT-Icons, Ein-/Ausschalten (CVars und Blizzard-Plates zurueck).
+
 ## v1.2.8 "RaidFrames" (2026-11-08)
 
 Neubau Phase 9: RaidFrames von Grund auf neu. Gespeicherte Einstellungen
