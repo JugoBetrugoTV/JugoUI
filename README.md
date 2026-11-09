@@ -4,7 +4,7 @@ A modern, minimal UI for World of Warcraft: unit frames, raid frames, nameplates
 action bars, chat, minimap, tooltips, bags and a set of PvP and PvE helpers, all in one flat, matte
 dark style with a single accent colour and one settings window.
 
-Current version: **1.6.0 "Neighbours"** – see [CHANGELOG.md](CHANGELOG.md) (German) for the
+Current version: **1.6.1 "Forever Fix"** – see [CHANGELOG.md](CHANGELOG.md) (German) for the
 history.
 
 ## Supported clients
@@ -100,6 +100,7 @@ JugoUI* (also a JugoUI button below the game menu).
 | `/jugo status` | list the modules and their state |
 | `/jugo enable` / `disable` / `toggle <module>` | switch a module |
 | `/jugo reset` | reset to defaults |
+| `/jugo taint on` / `off` | write Blizzard's taint log (`Logs/taint.log`) to find what tainted a Blizzard frame |
 | `/jugo restrict on` / `off` | force Midnight's secret-value restrictions for testing (Retail), then `/reload` |
 | `/jugo version`, `/jugo debug` | client / version info, debug mode |
 | `/pull <seconds>` (`/jugopull`) | pull countdown, `/pull 0` cancels |

@@ -5,6 +5,7 @@
 -- exact lockout of your own kick spell are used (small tolerance window).
 
 local ADDON_NAME, JugoUI = ...
+local C_Spell = JugoUI.CSpell   -- never the global: see Core/Compat.lua
 local Util = JugoUI.Util
 local Kit = JugoUI.PvPKit
 

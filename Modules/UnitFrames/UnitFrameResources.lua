@@ -22,7 +22,7 @@ local CLASS_POWER_COLOR = {
     EVOKER = { 0.25, 0.86, 0.93 }, DEATHKNIGHT = { 0.83, 0.22, 0.27 },
 }
 
-local function Spec() return GetSpecialization and GetSpecialization() or nil end
+local function Spec() return JugoUI.API.GetSpecialization() end
 
 local function PowerType(name) return Enum and Enum.PowerType and Enum.PowerType[name] end
 

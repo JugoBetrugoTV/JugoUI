@@ -4,6 +4,7 @@
 -- the C_PvP duration objects.
 
 local ADDON_NAME, JugoUI = ...
+local C_Spell = JugoUI.CSpell   -- never the global: see Core/Compat.lua
 local Util = JugoUI.Util
 local Kit = JugoUI.PvPKit
 

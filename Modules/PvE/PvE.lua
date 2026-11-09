@@ -10,6 +10,7 @@
 -- built and shown outside combat.
 
 local ADDON_NAME, JugoUI = ...
+local C_Spell = JugoUI.CSpell   -- never the global: see Core/Compat.lua
 -- 12.1: aura queries throw when restricted -> pcall-wrapped proxy (Core/Utilities.lua)
 local C_UnitAuras = JugoUI.SafeAuras
 local Util = JugoUI.Util

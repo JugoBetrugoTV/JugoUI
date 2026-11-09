@@ -2,6 +2,7 @@
 -- Helper functions and utility methods
 
 local ADDON_NAME, JugoUI = ...
+local C_Spell = JugoUI.CSpell   -- never the global: see Core/Compat.lua
 
 JugoUI.Util = {}
 local Util = JugoUI.Util
@@ -97,6 +98,7 @@ do
         __index = function(proxy, key)
             local real = _G.C_UnitAuras
             local fn = real and real[key]
+            if type(fn) ~= "function" and JugoUI.AuraShims then fn = JugoUI.AuraShims[key] end   -- classic polyfills (Compat.lua)
             if type(fn) ~= "function" then return fn end
             local call = function(...) return passResults(pcall(fn, ...)) end
             rawset(proxy, key, call)   -- the API table does not change after load

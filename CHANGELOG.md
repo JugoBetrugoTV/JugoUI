@@ -5,6 +5,44 @@ Jede Version trägt einen Namen: `vX.Y.Z "Name"`.
 
 ---
 
+## v1.6.1 "Forever Fix" (2026-11-09)
+
+Fehlerberichte aus WoW Forever (1.60): Taint-Fehler in Blizzards Gruppen-Frames und Gamepad-Leiste,
+ein unbekanntes Event in LibRangeCheck und kaputte Schriftpfade in den Einstellungen.
+
+### Fixed
+- **Taint durch Compat** (wahrscheinlichste Ursache von "attempt to compare local 'oldR' (a secret
+  number value, while execution tainted by 'JugoUI')" in `CompactUnitFrame_UpdateHealthColor` und
+  von `ADDON_ACTION_FORBIDDEN ... SetPreferredGamepadInteractTarget()`): auf Nicht-Retail-Clients
+  hat `Core/Compat.lua` Funktionen in Blizzards Tabellen und Globals geschrieben
+  (`C_Spell.*`, `C_UnitAuras.*`, `GetSpecialization`, `GetSpecializationInfo`). Blizzards eigener
+  Code findet und ruft solche unsicheren Funktionen, laeuft danach "tainted" und scheitert beim
+  Vergleichen geheimer Werte bzw. beim Aufruf geschuetzter Funktionen. Compat schreibt jetzt nirgends
+  mehr in fremde Tabellen: die Ersatzfunktionen liegen in `JugoUI.SpellShims` / `JugoUI.AuraShims`,
+  die Module greifen ueber `JugoUI.CSpell`, `JugoUI.SafeAuras` und `JugoUI.API` darauf zu.
+  Ein Test (`Tools/tests/compat_test.py`) stellt sicher, dass dabei weder Tabellen noch Globals
+  veraendert werden.
+- **LibRangeCheck**: `Attempt to register unknown event "LEARNED_SPELL_IN_TAB"` (Forever kennt das
+  Event nicht): alle Events der Bibliothek werden jetzt einzeln und geschuetzt registriert.
+- **Einstellungs-Panels** (Buffs, Minimap, Skins, Credits): `FontString:SetFont(): Invalid font asset
+  (FontsFRIZQT__.TTF): file not found`. Ein einzelner Backslash im Pfad faellt in Lua weg
+  ("Fonts\FRIZQT__.TTF" wird zu "FontsFRIZQT__.TTF"); 17 Pfade in `Panels1/2` und `Credits`
+  nutzen jetzt `/`.
+
+### Added
+- **`/jugo taint on|off`**: schaltet Blizzards Taint-Log (`taintLog` = 2, Datei `Logs/taint.log`).
+  Falls die Gruppen-Frame-Fehler nach diesem Update noch auftreten, nennt das Log die genaue
+  Stelle, die den Pfad tainted hat.
+- **API-Lint**: neue Pruefungen auf Schreibzugriffe in Blizzard-Tabellen/Globals (Taint) und auf
+  einzelne Backslashes in Pfaden; beide Fehlerarten waeren damit sofort aufgefallen.
+
+### Hinweise
+- Die Taint-Ursache ist aus den Fehlerberichten abgeleitet, nicht im Spiel nachgestellt. Treten
+  "tainted by 'JugoUI'"-Fehler weiter auf: `/jugo taint on`, `/reload`, Fehler ausloesen, `Logs/taint.log`
+  schicken.
+
+---
+
 ## v1.6.0 "Neighbours" (2026-11-09)
 
 Verbesserungen nach dem Vergleich mit anderen Midnight-Addons (Cell, MidnightSimpleUnitFrames,

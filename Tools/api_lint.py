@@ -9,6 +9,11 @@ Checks
   2. Secret-value hazards: arithmetic or comparison directly on a unit-state call.
   3. Aura queries that do not go through JugoUI.SafeAuras.
   4. Writes that are blocked in combat (SetCVar of protected cvars, secure attributes) outside a guard.
+  5. Taint: code that writes into Blizzard's tables or globals (C_*.X = ..., _G.GetX = ...). Blizzard's
+     own secure code finds and calls such a function and then runs tainted ("attempt to compare ... a
+     secret number value, while execution tainted by 'JugoUI'"). Polyfills belong in JugoUI.* tables.
+  6. Paths with a lone backslash (a font path written with a single backslash is, in Lua source,
+     the name without it: the file is not found). Use forward slashes, or double every backslash.
 """
 import glob, os, re, sys
 
@@ -38,6 +43,7 @@ def files():
             continue
         yield rel, open(p, encoding="utf-8", errors="replace").read()
 
+NL = chr(10)
 found = []
 removed_re = re.compile(r"(?<![\w.:])(" + "|".join(map(re.escape, REMOVED_1215)) + r")\s*\(")
 removed_ref = re.compile(r"\)\s+or\s+(" + "|".join(map(re.escape, REMOVED_1215)) + r")\b")
@@ -63,6 +69,55 @@ for rel, src in files():
         if aura_re.search(code) and not shadows and rel not in ("Core/Utilities.lua", "Core/Compat.lua")                 and "LibActionButton" not in rel:
             if "PrivateAuraAnchor" not in code and "AuraContainer" not in rel:
                 found.append((rel, i, "aura query without JugoUI.SafeAuras", code.strip()))
+
+# 5. writes into Blizzard's namespaces
+write_re = re.compile(r"^\s*(?:_G\.|_G\[[\"'])?(C_[A-Za-z]+)[\"']?\]?\.?[A-Za-z_]*\s*=[^=]")
+glob_re = re.compile(r"^\s*_G\.(?!JugoUI|GetMinimapShape|ClickCastFrames)([A-Za-z_][A-Za-z0-9_]*)\s*=[^=]")
+for rel, src in files():
+    if rel.startswith("Libs/") or rel.startswith("Tools/"):
+        continue
+    for i, line in enumerate(src.split(NL), 1):
+        code = line.split("--")[0]
+        if write_re.match(code) and "local " not in code.split("=")[0]:
+            found.append((rel, i, "writes into a Blizzard C_ namespace (taint)", code.strip()))
+        m = glob_re.match(code)
+        if m and not m.group(1).startswith("JugoUI") and "local " not in code.split("=")[0]:
+            found.append((rel, i, "assigns the global " + m.group(1) + " (taint if Blizzard code calls it)", code.strip()))
+
+# 6. lone backslashes in path-like strings
+B = chr(92)
+path_re = re.compile(r"Interface|Fonts|AddOns|\.ttf|\.tga|\.blp|\.ogg|Textures", re.I)
+for rel, src in files():
+    if rel.startswith("Libs/") and "LibActionButton" not in rel:
+        continue
+    pos, line_no, n = 0, 1, len(src)
+    while pos < n:
+        c = src[pos]
+        if c == NL:
+            line_no += 1; pos += 1; continue
+        if src.startswith("--", pos):
+            if src.startswith("--[[", pos):
+                end = src.find("]]", pos); end = n if end < 0 else end + 2
+                line_no += src.count(NL, pos, end); pos = end; continue
+            end = src.find(NL, pos); pos = n if end < 0 else end; continue
+        if c in (chr(34), chr(39)):
+            end = pos + 1
+            while end < n and src[end] != c and src[end] != NL:
+                end += 2 if src[end] == B else 1
+            lit = src[pos + 1:end]
+            if path_re.search(lit):
+                k = 0
+                while k < len(lit):
+                    if lit[k] == B:
+                        if k + 1 < len(lit) and lit[k + 1] in (B, '"', "'"):
+                            k += 2; continue
+                        if k + 1 < len(lit) and lit[k + 1] in "n":
+                            break           # an escaped newline in a message, not a path
+                        found.append((rel, line_no, "lone backslash in a path (use / or double it)", lit[:60]))
+                        break
+                    k += 1
+            pos = end + 1; continue
+        pos += 1
 
 for rel, i, why, text in found:
     print("%s:%d  %s\n    %s" % (rel, i, why, text[:140]))

@@ -53,7 +53,7 @@ Config:RegisterPanel("credits", function(P)
         pulse:Play()
 
         local title = Text(logo, 32, "OUTLINE", string.format("%sJugo|r|cffffffffUI|r |cffb3b3bcv%s|r", Hex(r, g, b), JugoUI.VERSION or "1.0.0"), "CENTER", 0, 8)
-        title:SetFont("Fonts\MORPHEUS.TTF", 32, "OUTLINE")
+        title:SetFont("Fonts/MORPHEUS.TTF", 32, "OUTLINE")
         Text(logo, 10, "", "|cffb3b3bcModern • Minimal • Powerful|r", "BOTTOM", 0, 8)
     end)
 

@@ -4591,28 +4591,38 @@ end
 -- << load-time initialization
 
 function lib:activate()
+  -- JugoUI patch: a client that does not know one of these events (WoW Forever has no
+  -- LEARNED_SPELL_IN_TAB) must not abort activation; register each event defensively.
+  local function register(frame, event, ...)
+    local ok = pcall(frame.RegisterEvent, frame, event, ...)
+    return ok
+  end
+  local function registerUnit(frame, event, ...)
+    local ok = pcall(frame.RegisterUnitEvent, frame, event, ...)
+    return ok
+  end
   if not self.frame then
     local frame = CreateFrame("Frame")
     self.frame = frame
 
     if not (isMidnight or isTBC) then
-      frame:RegisterEvent("LEARNED_SPELL_IN_TAB")
+      register(frame, "LEARNED_SPELL_IN_TAB")
     end
-    frame:RegisterEvent("CHARACTER_POINTS_CHANGED")
-    frame:RegisterEvent("SPELLS_CHANGED")
+    register(frame, "CHARACTER_POINTS_CHANGED")
+    register(frame, "SPELLS_CHANGED")
 
     if isEra or isCata then
-      frame:RegisterEvent("CVAR_UPDATE")
+      register(frame, "CVAR_UPDATE")
     end
 
     if isRetail or isCata then
-      frame:RegisterEvent("PLAYER_TALENT_UPDATE")
+      register(frame, "PLAYER_TALENT_UPDATE")
     end
 
     local _, playerClass = UnitClass("player")
     if playerClass == "MAGE" or playerClass == "SHAMAN" then
       -- Mage and Shaman gladiator gloves modify spell ranges
-      frame:RegisterUnitEvent("UNIT_INVENTORY_CHANGED", "player")
+      registerUnit(frame, "UNIT_INVENTORY_CHANGED", "player")
     end
   end
 

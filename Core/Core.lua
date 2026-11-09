@@ -549,6 +549,25 @@ function Core:SlashCommand(input)
         else
             Print("Restrictions " .. want .. ". /reload so every module re-reads the state.")
         end
+    elseif cmd == "taint" then
+        -- Blizzard's own taint log: names the exact addon call that tainted a secure code path
+        -- ("... while execution tainted by 'JugoUI'"). Written to Logs	aint.log in the WoW folder.
+        local want = arg:lower()
+        local ok, cur = pcall(GetCVar, "taintLog")
+        if not ok or cur == nil then
+            Print("This client has no taintLog CVar.")
+        else
+            if want == "on" or want == "off" then
+                cur = want == "on" and "2" or "0"
+                pcall(SetCVar, "taintLog", cur)
+            end
+            Print("taintLog = " .. tostring(cur) .. "  (2 = full log in Logs/taint.log)")
+            if want ~= "on" and want ~= "off" then
+                Print("Usage: /jugo taint on | off   then /reload, reproduce the error, send Logs/taint.log")
+            elseif want == "on" then
+                Print("Taint logging is on. /reload, reproduce the error, then send Logs/taint.log.")
+            end
+        end
     elseif cmd == "debug" then
         JugoUI.DEBUG = not JugoUI.DEBUG
         Print("Debug mode:", JugoUI.DEBUG and "enabled" or "disabled")
@@ -560,6 +579,7 @@ function Core:SlashCommand(input)
         Print("  /jugo enable|disable|toggle <module>")
         Print("  /jugo version - Show version / client")
         Print("  /jugo restrict on|off - Force Midnight's secret-value restrictions for testing (Retail)")
+        Print("  /jugo taint on|off - Write Blizzard's taint log (Logs/taint.log) to find what tainted a Blizzard frame")
         Print("  /jugo debug - Toggle debug mode")
     end
 end

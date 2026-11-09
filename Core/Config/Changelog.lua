@@ -7,6 +7,11 @@ local ADDON_NAME, JugoUI = ...
 local Config = JugoUI.Config
 
 Config.CHANGELOG = {
+    {"|cffffcc00v1.6.1|r - Forever Fix", true},
+    {"  |cffff5555*|r Taint-Fehler in Blizzards Gruppen-Frames / Gamepad-Leiste (Compat schrieb in C_Spell, C_UnitAuras, GetSpecialization)", false},
+    {"  |cffff5555*|r LibRangeCheck: unbekanntes Event auf Forever; Einstellungs-Panels: kaputte Schriftpfade", false},
+    {"  |cff55ff55+|r /jugo taint on|off schreibt Blizzards Taint-Log (Logs/taint.log)", false},
+    {"", false},
     {"|cffffcc00v1.6.0|r - Neighbours", true},
     {"  |cff55ff55+|r Addon-Compartment-Eintrag (Retail); /jugo restrict on|off zum Testen der Midnight-Restriktionen", false},
     {"  |cff55ff55+|r Frame-Positionen werden auf ganze Pixel gerundet; Raid-Frame-Gesundheitsfarbe per Farbkurve (geheimen Werten sicher)", false},

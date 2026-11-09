@@ -12,6 +12,7 @@
 -- feature); the module's own on/off flag is `partycooldowns.enabled`.
 
 local ADDON_NAME, JugoUI = ...
+local C_Spell = JugoUI.CSpell   -- never the global: see Core/Compat.lua
 local Util = JugoUI.Util
 
 local PartyCD = JugoUI.Core:CreateModule("PartyCooldowns", true)

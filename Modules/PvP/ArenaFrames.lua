@@ -12,6 +12,7 @@
 --     active (module on)  x  unlocked (test mode)  x  prep (spec known, unit not yet)
 
 local ADDON_NAME, JugoUI = ...
+local C_Spell = JugoUI.CSpell   -- never the global: see Core/Compat.lua
 local Util = JugoUI.Util
 local Kit = JugoUI.PvPKit
 

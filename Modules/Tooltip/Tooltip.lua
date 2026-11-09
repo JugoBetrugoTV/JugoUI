@@ -188,9 +188,9 @@ function Tooltip:AddSelfInfo(tooltip)
     end
 
     if self:GetSetting("showSpec") then
-        local index = GetSpecialization and GetSpecialization()
+        local index = JugoUI.API.GetSpecialization()
         if index then
-            local _, name = GetSpecializationInfo(index)
+            local _, name = JugoUI.API.GetSpecializationInfo(index)
             if name then tooltip:AddLine((JugoUI.T("Spec: |cff00ff00%s|r")):format(name)) end
         end
     end

@@ -117,6 +117,14 @@ printed = {}
 cv = {}
 J.Core:SlashCommand("restrict on")
 check("no such CVars: says so, sets nothing", next(cv) == nil)
+cv = { taintLog = "0" }
+J.Core:SlashCommand("taint on")
+check("taint on sets taintLog 2", cv.taintLog == "2")
+J.Core:SlashCommand("taint off")
+check("taint off sets taintLog 0", cv.taintLog == "0")
+cv = {}
+J.Core:SlashCommand("taint on")
+check("no taintLog CVar: nothing set", next(cv) == nil)
 Util.Print = oldPrint
 _G.print = oldGPrint
 
