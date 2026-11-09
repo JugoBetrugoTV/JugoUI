@@ -4,7 +4,7 @@ A modern, minimal UI for World of Warcraft: unit frames, raid frames, nameplates
 action bars, chat, minimap, tooltips, bags and a set of PvP and PvE helpers, all in one flat, matte
 dark style with a single accent colour and one settings window.
 
-Current version: **1.3.3 "Flat 2"** – see [CHANGELOG.md](CHANGELOG.md) (German) for the
+Current version: **1.4.0 "Modern"** – see [CHANGELOG.md](CHANGELOG.md) (German) for the
 history.
 
 ## Supported clients
@@ -134,6 +134,13 @@ Modules/         one folder per module
 Libs/            embedded libraries
 ```
 
+## Look
+
+"Flat Dark Minimal": matte surfaces in three brightness steps, 1px hairline borders, no glow,
+gradient or drop shadow, and the theme colour as the only accent. The font is Arial Narrow
+(CJK clients keep Blizzard's font). Colours, fonts and surfaces are defined once in
+`Core/Design.lua`; modules read them from there.
+
 ## Libraries
 
 Ace3 (AceAddon, AceEvent, AceDB, AceConsole, AceHook, …), LibActionButton-1.0,
@@ -142,7 +149,7 @@ CallbackHandler-1.0, LibStub.
 
 ## License
 
-MIT
+MIT, see [LICENSE](LICENSE).
 
 ## Author
 

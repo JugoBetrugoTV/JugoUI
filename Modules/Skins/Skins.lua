@@ -240,7 +240,7 @@ function Skins:CreateStyledButton(parent, text, width, height)
     btn:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
 
     local label = btn:CreateFontString(nil, "OVERLAY")
-    label:SetFont("Fonts\\FRIZQT__.TTF", 11, "OUTLINE")
+    label:SetFont((JugoUI.Design and JugoUI.Design.font.normal or "Fonts/ARIALN.TTF"), 11, "OUTLINE")
     label:SetPoint("CENTER")
     label:SetText(text or "")
     label:SetTextColor(1, 1, 1)

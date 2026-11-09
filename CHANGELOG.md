@@ -5,6 +5,37 @@ Jede Version trägt einen Namen: `vX.Y.Z "Name"`.
 
 ---
 
+## v1.4.0 "Modern" (2026-11-09)
+
+Abschluss des Redesigns und Pruefung gegen Patch 12.1.5.
+
+### Changed
+- **Unit-Frames, Layout**: der Textblock sitzt jetzt vertikal mittig im Balken: Name links
+  und Leben rechts auf einer Zeile, Stufe und kleine Lebenszeile darunter (statt oben
+  festgeklebt). Niedrige Frames (unter 40 px) behalten eine einzelne Zeile in der Mitte.
+- **Einrichtungs-Assistent**: gleiche Schrift und flache Akzentlinie; die Stilwahl heisst
+  "Flat" (Standard) und "Classic" (aelterer Balken-Look, soweit noch vorhanden).
+- **Aura-Container, Objective-Tracker, PvP-Hinweistexte, Verlust der Kontrolle, Skins**:
+  nutzen die gemeinsame Schrift.
+
+### Added
+- `LICENSE` (MIT, wie in den TOCs angegeben).
+- README-Abschnitt "Look".
+
+### Geprueft (kein Aenderungsbedarf)
+- `GetArenaOpponentSpec` liefert in 12.1.5 Secret-Werte: alle sechs Aufrufstellen (Arena-Frames,
+  Arena-Alerts, Nameplates, Unit-Frames) filtern mit `Util.Plain` und zeigen das Fragezeichen,
+  solange die Spezialisierung unbekannt ist.
+- Die geaenderten Aura-Container-Methoden (`AddDispelTypeTexture` gibt keinen Index mehr zurueck)
+  werden nur ohne Rueckgabewert benutzt. Die entfernten PvP-Funktionen und
+  Deprecated-Addons kommen im Code nicht vor.
+- Ein Syntax-Check ueber alle Lua-Dateien meldet keine Fehler.
+
+### Hinweise
+- Nichts davon wurde im Spiel gesehen oder getestet.
+
+---
+
 ## v1.3.3 "Flat 2" (2026-11-09)
 
 ### Changed

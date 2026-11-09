@@ -106,7 +106,7 @@ function Objectives:Unlock()
         a.overlay:SetAllPoints()
         a.overlay:SetColorTexture(0, 0.5, 0.25, 0.4)
         local label = a:CreateFontString(nil, "OVERLAY")
-        label:SetFont(FONT, 12, "OUTLINE")
+        label:SetFont(FONT, 13, "OUTLINE")
         label:SetPoint("CENTER")
         label:SetText("Quest-Tracker")
     end

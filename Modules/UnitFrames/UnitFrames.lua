@@ -434,8 +434,18 @@ function UF:Layout(frame, width, height)
     local pwFS = math.min(11, math.max(9, math.floor(height * 0.17) + 1))
     frame.nameText:SetFont(FONT, nameFS + 1, "")
     frame.levelText:SetFont(FONT, levelFS + 1, "")
+    -- The text block sits vertically centred in the bar: name (left) and health (right)
+    -- share one line, level and the small health line hang underneath. Frames too low
+    -- for two lines keep a single centred line.
+    local twoLine = height >= 40
+    local up = twoLine and math.floor((levelFS + 2) / 2) or 0
+    frame.healthText:ClearAllPoints()
+    frame.healthText:SetPoint("RIGHT", frame.healthBar, "RIGHT", -8, up)
+    frame.nameText:ClearAllPoints()
+    frame.nameText:SetPoint("LEFT", frame.healthBar, "LEFT", 6, up)
+    frame.nameText:SetPoint("RIGHT", frame.healthText, "LEFT", -8, 0)
     frame.levelText:ClearAllPoints()
-    frame.levelText:SetPoint("TOPLEFT", 6, -(4 + nameFS + 3))
+    frame.levelText:SetPoint("TOPLEFT", frame.nameText, "BOTTOMLEFT", 0, -1)
     frame.healthText:SetFont(FONT, hpFS, "")
     frame.healthSubText:SetFont(FONT, math.max(10, hpFS - 5), "")
     frame.powerText:SetFont(FONT, pwFS, "")

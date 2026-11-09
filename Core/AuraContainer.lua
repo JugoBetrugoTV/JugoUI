@@ -20,7 +20,7 @@ local AC = {}
 JugoUI.AuraContainer = AC
 
 local TEMPLATE = "CustomAuraContainerTemplate"
-local FONT = "Fonts\\FRIZQT__.TTF"
+local FONT = (JugoUI.Design and JugoUI.Design.font.normal) or "Fonts/ARIALN.TTF"
 local available
 
 function AC.IsAvailable()

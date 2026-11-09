@@ -11,7 +11,7 @@ local Setup = {}
 JugoUI.Setup = Setup
 
 local WHITE = "Interface\\Buttons\\WHITE8X8"
-local FONT  = "Fonts\\FRIZQT__.TTF"
+local FONT  = (JugoUI.Design and JugoUI.Design.font.normal) or "Fonts/ARIALN.TTF"
 local D  = JugoUI.Design
 local DC = D.colors
 local function rgba(c, a) return c[1], c[2], c[3], a or c[4] or 1 end
@@ -29,7 +29,7 @@ local function Header(c, y, text)
     bar:SetPoint("TOPLEFT", 2, y); bar:SetSize(3, 16)
     bar:SetColorTexture(tr, tg, tb, 1)
     local fs = c:CreateFontString(nil, "OVERLAY")
-    fs:SetFont(FONT, 14, "OUTLINE")
+    fs:SetFont(FONT, 15, "")
     fs:SetPoint("TOPLEFT", 12, y - 1)
     fs:SetText(text); fs:SetTextColor(1, 1, 1)
     return y - 26
@@ -130,7 +130,7 @@ local function Choice(c, y, opts, get, set)
         b:SetSize(w, 50); b:SetPoint("TOPLEFT", x, y)
         b:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
         b.value = o.value
-        local l = b:CreateFontString(nil, "OVERLAY"); l:SetFont(FONT, 13, "OUTLINE"); l:SetPoint("TOP", 0, -8); l:SetText(o.label); l:SetTextColor(1,1,1)
+        local l = b:CreateFontString(nil, "OVERLAY"); l:SetFont(FONT, 14, ""); l:SetPoint("TOP", 0, -8); l:SetText(o.label); l:SetTextColor(1,1,1)
         local d = b:CreateFontString(nil, "OVERLAY"); d:SetFont(FONT, 10, ""); d:SetPoint("TOP", 0, -26); d:SetWidth(w-8); d:SetJustifyH("CENTER"); d:SetText(o.desc or ""); d:SetTextColor(rgba(DC.textMute))
         b:SetScript("OnClick", function() set(o.value); repaint() end)
         btns[#btns+1] = b; x = x + w + 8
@@ -156,10 +156,10 @@ local function Swatches(c, y)
         sw:SetSize(82, 40); sw:SetPoint("TOPLEFT", x, y)
         sw:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 2 })
         sw:SetBackdropColor(r*0.28, g*0.28, b*0.28, 1); sw:SetBackdropBorderColor(r, g, b, 1)
-        local t = sw:CreateFontString(nil, "OVERLAY"); t:SetFont(FONT, 10, "OUTLINE"); t:SetPoint("CENTER"); t:SetText(def.name); t:SetTextColor(r,g,b)
+        local t = sw:CreateFontString(nil, "OVERLAY"); t:SetFont(FONT, 11, ""); t:SetPoint("CENTER"); t:SetText(def.name); t:SetTextColor(r,g,b)
         sw:SetScript("OnClick", function()
             JugoUI.db.profile.theme = { r=r, g=g, b=b, a=0.8 }
-            if Setup.frame and Setup.frame.accentLine then JugoUI.Util.SetGradient(Setup.frame.accentLine, "HORIZONTAL", r,g,b,1, r,g,b,0.1) end
+            if Setup.frame and Setup.frame.accentLine then Setup.frame.accentLine:SetColorTexture(r, g, b, 0.9) end
         end)
         x = x + 86
     end
@@ -195,7 +195,7 @@ Setup.pages = {
     y = Header(c, y, "Accent Colour")
     y = Swatches(c, y)
     y = Header(c, y, "Visual Style")
-    y = Choice(c, y, {{label="Flat",desc="Clean ElvUI look",value=true},{label="Glossy",desc="Signature gradient",value=false}},
+    y = Choice(c, y, {{label="Flat",desc="Matte, hairline borders (default)",value=true},{label="Classic",desc="Older bar look where available",value=false}},
         function() return g.flatStyle ~= false end, function(v) g.flatStyle = v end)
 end },
 
@@ -358,7 +358,7 @@ function Setup:CreateFrame()
     sideLine:SetPoint("TOPRIGHT", 0, 0); sideLine:SetPoint("BOTTOMRIGHT", 0, 0); sideLine:SetWidth(1); sideLine:SetColorTexture(tr, tg, tb, 0.4)
 
     local logo = side:CreateFontString(nil, "OVERLAY")
-    logo:SetFont(FONT, 20, "OUTLINE"); logo:SetPoint("TOPLEFT", 18, -18)
+    logo:SetFont(FONT, 21, ""); logo:SetPoint("TOPLEFT", 18, -18)
     logo:SetText("|cff00cc66Jugo|r|cffffffffUI|r")
     local sub = side:CreateFontString(nil, "OVERLAY")
     sub:SetFont(FONT, 10, ""); sub:SetPoint("TOPLEFT", 20, -42); sub:SetText("Setup"); sub:SetTextColor(rgba(DC.textMute))
@@ -379,13 +379,13 @@ function Setup:CreateFrame()
 
     -- Right header
     local title = f:CreateFontString(nil, "OVERLAY")
-    title:SetFont(FONT, 17, "OUTLINE"); title:SetPoint("TOPLEFT", side, "TOPRIGHT", 22, -20)
+    title:SetFont(FONT, 18, ""); title:SetPoint("TOPLEFT", side, "TOPRIGHT", 22, -20)
     f.pageTitle = title
     local step = f:CreateFontString(nil, "OVERLAY")
     step:SetFont(FONT, 11, ""); step:SetPoint("TOPRIGHT", -22, -24); step:SetTextColor(rgba(DC.textMute)); f.stepText = step
     local accentLine = f:CreateTexture(nil, "ARTWORK")
     accentLine:SetPoint("TOPLEFT", side, "TOPRIGHT", 22, -46); accentLine:SetPoint("TOPRIGHT", -22, -46); accentLine:SetHeight(2)
-    accentLine:SetTexture(WHITE); JugoUI.Util.SetGradient(accentLine, "HORIZONTAL", tr,tg,tb,1, tr,tg,tb,0.1); f.accentLine = accentLine
+    accentLine:SetTexture(WHITE); accentLine:SetColorTexture(tr, tg, tb, 0.9); f.accentLine = accentLine
 
     -- Content sits in a defined dark panel (so text/cards never float on black).
     local panel = CreateFrame("Frame", nil, f, "BackdropTemplate")
@@ -410,7 +410,7 @@ function Setup:CreateFrame()
         b:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
         b:SetBackdropColor(acc and tr*0.22 or DC.card[1], acc and tg*0.22 or DC.card[2], acc and tb*0.22 or DC.card[3], 1)
         b:SetBackdropBorderColor(acc and tr or 0, acc and tg or 0, acc and tb or 0, 0.9)
-        local t = b:CreateFontString(nil, "OVERLAY"); t:SetFont(FONT, 13, "OUTLINE"); t:SetPoint("CENTER"); t:SetText(label); t:SetTextColor(1,1,1); b.text = t
+        local t = b:CreateFontString(nil, "OVERLAY"); t:SetFont(FONT, 14, ""); t:SetPoint("CENTER"); t:SetText(label); t:SetTextColor(1,1,1); b.text = t
         b:SetScript("OnEnter", function() b:SetBackdropBorderColor(tr,tg,tb,1) end)
         b:SetScript("OnLeave", function() b:SetBackdropBorderColor(acc and tr or 0, acc and tg or 0, acc and tb or 0, 0.9) end)
         return b

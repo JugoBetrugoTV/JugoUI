@@ -7,6 +7,11 @@ local ADDON_NAME, JugoUI = ...
 local Config = JugoUI.Config
 
 Config.CHANGELOG = {
+    {"|cffffcc00v1.4.0|r - Modern", true},
+    {"  |cffffa500~|r Unit-Frames: Name/Leben vertikal mittig im Balken, Stufe darunter", false},
+    {"  |cffffa500~|r Assistent, Aura-Container, Tracker und Warntexte mit gemeinsamer Schrift", false},
+    {"  |cff55ff55+|r LICENSE (MIT); gegen Patch 12.1.5 geprueft (Secret-Werte der Arena-Specs sind abgefangen)", false},
+    {"", false},
     {"|cffffcc00v1.3.3|r - Flat 2", true},
     {"  |cffffa500~|r Arena-Frames, PvE-Panels, Taschen und XP-Leiste im flachen Stil", false},
     {"", false},
