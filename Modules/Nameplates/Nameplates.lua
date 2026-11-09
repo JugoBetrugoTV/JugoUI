@@ -1027,7 +1027,13 @@ function NP:UpdatePlate(f, unit)
     self:UpdateCast(f, unit)
 end
 
+-- Nameplates can be forbidden (protected) frames; addon code may not touch them at all.
+local function Forbidden(plate)
+    return plate and plate.IsForbidden and plate:IsForbidden() or false
+end
+
 function NP:OnCreated(_, plate)
+    if Forbidden(plate) then return end
     if not self.plates[plate] then
         self.plates[plate] = self:BuildPlate(plate)
     end
@@ -1036,9 +1042,10 @@ end
 
 function NP:OnAdded(_, unit)
     local plate = C_NamePlate.GetNamePlateForUnit(unit)
-    if not plate then return end
+    if not plate or Forbidden(plate) then return end
     if not self.plates[plate] then self:OnCreated(nil, plate) end
     local f = self.plates[plate]
+    if not f then return end
     f.unit = unit
     self:SuppressBlizzard(plate)
     self:BindEvents(f, unit)

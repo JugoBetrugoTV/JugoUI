@@ -213,6 +213,7 @@ end
 
 function XPBar:SavePosition()
     local point, _, relativePoint, x, y = self.mainFrame:GetPoint()
+    x, y = JugoUI.Util.SnapOffset(x), JugoUI.Util.SnapOffset(y)
     self:SetSetting("position", { point = point, relativePoint = relativePoint, x = x, y = y })
 end
 

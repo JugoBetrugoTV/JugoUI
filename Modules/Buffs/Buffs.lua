@@ -166,6 +166,7 @@ end
 function Buffs:SavePosition(kind, mover)
     local def = KINDS[kind]
     local point, _, relPoint, x, y = mover:GetPoint()
+    x, y = JugoUI.Util.SnapOffset(x), JugoUI.Util.SnapOffset(y)
     local positions = self:GetSetting("positions")
     if type(positions) ~= "table" then positions = {} end
     positions[def.posKey] = { point, relPoint, x, y }

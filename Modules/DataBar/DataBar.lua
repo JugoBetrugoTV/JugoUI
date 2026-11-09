@@ -181,6 +181,7 @@ function DataBar:Build()
     bar:SetScript("OnDragStop", function(frame)
         frame:StopMovingOrSizing()
         local point, _, relativePoint, x, y = frame:GetPoint()
+        x, y = JugoUI.Util.SnapOffset(x), JugoUI.Util.SnapOffset(y)
         DataBar:SetSetting("position", { point, relativePoint, x, y })
     end)
 

@@ -524,6 +524,31 @@ function Core:SlashCommand(input)
         Print(("v%s \"%s\" (%s, interface %s)"):format(
             JugoUI.VERSION, JugoUI.VERSION_NAME or "", JugoUI.FLAVOR or "?",
             tostring(JugoUI.WOW_VERSION)))
+    elseif cmd == "restrict" then
+        -- Test aid: Blizzard can force the Midnight restrictions (secret values) on outside real
+        -- instances. With this on, arena / M+ / encounter behaviour can be tried on a training dummy.
+        local names = { "secretCombatRestrictionsForced", "secretEncounterRestrictionsForced",
+                        "secretChallengeModeRestrictionsForced", "secretPvPMatchRestrictionsForced" }
+        local want = arg:lower()
+        local known = 0
+        for _, name in ipairs(names) do
+            local ok, cur = pcall(GetCVar, name)
+            if ok and cur ~= nil then
+                known = known + 1
+                if want == "on" or want == "off" then
+                    pcall(SetCVar, name, want == "on" and "1" or "0")
+                    cur = want == "on" and "1" or "0"
+                end
+                Print("  " .. name .. " = " .. tostring(cur))
+            end
+        end
+        if known == 0 then
+            Print("This client has no forced-restriction CVars (Retail 12.x only).")
+        elseif want ~= "on" and want ~= "off" then
+            Print("Usage: /jugo restrict on | off   (shows the state above; then /reload)")
+        else
+            Print("Restrictions " .. want .. ". /reload so every module re-reads the state.")
+        end
     elseif cmd == "debug" then
         JugoUI.DEBUG = not JugoUI.DEBUG
         Print("Debug mode:", JugoUI.DEBUG and "enabled" or "disabled")
@@ -534,6 +559,7 @@ function Core:SlashCommand(input)
         Print("  /jugo status - Show module status")
         Print("  /jugo enable|disable|toggle <module>")
         Print("  /jugo version - Show version / client")
+        Print("  /jugo restrict on|off - Force Midnight's secret-value restrictions for testing (Retail)")
         Print("  /jugo debug - Toggle debug mode")
     end
 end

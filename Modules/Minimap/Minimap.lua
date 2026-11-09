@@ -220,6 +220,7 @@ function MinimapMod:HookInput()
         self.moving = false
         frame:StopMovingOrSizing()
         local point, relativeTo, relPoint, x, y = frame:GetPoint()
+        x, y = JugoUI.Util.SnapOffset(x), JugoUI.Util.SnapOffset(y)
         local relName = relativeTo and relativeTo.GetName and relativeTo:GetName() or nil
         self:SetSetting("position", { point, relPoint, x, y, relName })
     end)

@@ -375,6 +375,7 @@ function UF:BuildFrame(unit)
     frame:SetScript("OnDragStop", function(f)
         f:StopMovingOrSizing()
         local point, _, relPoint, x, y = f:GetPoint()
+        x, y = JugoUI.Util.SnapOffset(x), JugoUI.Util.SnapOffset(y)
         local positions = UF:GetSetting("positions")
         if type(positions) ~= "table" then positions = {} end
         positions[unit] = { point, relPoint, x, y }

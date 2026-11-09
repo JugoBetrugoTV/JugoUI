@@ -4,7 +4,7 @@ A modern, minimal UI for World of Warcraft: unit frames, raid frames, nameplates
 action bars, chat, minimap, tooltips, bags and a set of PvP and PvE helpers, all in one flat, matte
 dark style with a single accent colour and one settings window.
 
-Current version: **1.5.1 "Crisp 2"** – see [CHANGELOG.md](CHANGELOG.md) (German) for the
+Current version: **1.6.0 "Neighbours"** – see [CHANGELOG.md](CHANGELOG.md) (German) for the
 history.
 
 ## Supported clients
@@ -78,7 +78,7 @@ missing APIs.
 
 ## Settings
 
-Open the settings with `/jugo`, a click on the minimap button, or *ESC → Options → AddOns →
+Open the settings with `/jugo`, a click on the minimap button, the JugoUI entry in the Addon Compartment (Retail; right click = unlock / lock all), or *ESC → Options → AddOns →
 JugoUI* (also a JugoUI button below the game menu).
 
 - Every setting can be found with the **search box** – it looks through the names and
@@ -100,6 +100,7 @@ JugoUI* (also a JugoUI button below the game menu).
 | `/jugo status` | list the modules and their state |
 | `/jugo enable` / `disable` / `toggle <module>` | switch a module |
 | `/jugo reset` | reset to defaults |
+| `/jugo restrict on` / `off` | force Midnight's secret-value restrictions for testing (Retail), then `/reload` |
 | `/jugo version`, `/jugo debug` | client / version info, debug mode |
 | `/pull <seconds>` (`/jugopull`) | pull countdown, `/pull 0` cancels |
 | `/jugovault`, `/jugomplus` | Great Vault preview, Mythic+ dashboard preview |

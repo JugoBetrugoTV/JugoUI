@@ -313,6 +313,7 @@ end
 function Chat:SaveWindow()
     local win = self.win
     local point, _, relPoint, x, y = win:GetPoint()
+    x, y = JugoUI.Util.SnapOffset(x), JugoUI.Util.SnapOffset(y)
     self:SetSetting("win", { point = point, relPoint = relPoint, x = x, y = y, w = win:GetWidth(), h = win:GetHeight() })
 end
 

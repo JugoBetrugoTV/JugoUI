@@ -19,6 +19,43 @@ function Util.Px(n)
 end
 JugoUI.Px = Util.Px
 
+-- Red -> yellow -> green by health percent, secret-safe: the colour is evaluated by the engine
+-- (UnitHealthPercent with a colour curve) and goes straight into SetStatusBarColor, so it works
+-- while the health numbers are secret. Returns nil on clients without the API; callers then
+-- fall back to a fraction they can compute (or a fixed colour).
+local healthCurve
+function Util.HealthColorCurve(unit)
+    if healthCurve == nil then
+        healthCurve = false
+        if C_CurveUtil and C_CurveUtil.CreateColorCurve and Enum and Enum.LuaCurveType and CreateColor then
+            local ok, curve = pcall(function()
+                local c = C_CurveUtil.CreateColorCurve()
+                c:SetType(Enum.LuaCurveType.Linear)
+                c:AddPoint(0.0, CreateColor(0.90, 0.20, 0.20, 1))
+                c:AddPoint(0.5, CreateColor(0.95, 0.75, 0.20, 1))
+                c:AddPoint(1.0, CreateColor(0.25, 0.80, 0.30, 1))
+                return c
+            end)
+            if ok and curve then healthCurve = curve end
+        end
+    end
+    if not healthCurve or not UnitHealthPercent then return nil end
+    local ok, color = pcall(UnitHealthPercent, unit, true, healthCurve)
+    if not (ok and color and color.GetRGB) then return nil end
+    local ok2, r, g, b = pcall(color.GetRGB, color)
+    if ok2 then return r, g, b end
+    return nil
+end
+
+-- Round a frame offset to a whole screen pixel. A frame dragged to x = 143.37 renders its text
+-- and borders half a pixel off (blurry); positions saved through this land on the pixel grid.
+function Util.SnapOffset(v)
+    if type(v) ~= "number" then return v end
+    local px = Util.Px(1)
+    if px <= 0 then return v end
+    return math.floor(v / px + 0.5) * px
+end
+
 -- Surfaces every frame-like module shares (unit / raid / arena frames, cast bars, panels, bags).
 -- One place to restyle them; Design.lua re-exports the table as Design.surface.
 Util.Surface = {

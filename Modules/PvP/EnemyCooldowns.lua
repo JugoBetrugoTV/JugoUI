@@ -131,6 +131,7 @@ function EnemyCD:CreateWindow()
     win:SetScript("OnDragStop", function(s)
         s:StopMovingOrSizing()
         local point, _, _, x, y = s:GetPoint()
+        x, y = JugoUI.Util.SnapOffset(x), JugoUI.Util.SnapOffset(y)
         EnemyCD:SetSetting("position", { point = point, x = x, y = y })
     end)
     win.icons = {}

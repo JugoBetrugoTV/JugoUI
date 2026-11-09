@@ -126,6 +126,7 @@ function CF:Build()
     a:SetScript("OnDragStop", function(frame)
         frame:StopMovingOrSizing()
         local point, _, _, x, y = frame:GetPoint()
+        x, y = JugoUI.Util.SnapOffset(x), JugoUI.Util.SnapOffset(y)
         self:SetSetting("position", { point = point, x = x, y = y })
     end)
 

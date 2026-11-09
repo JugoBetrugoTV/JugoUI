@@ -154,6 +154,7 @@ function PvE:SavePosition(key, frame)
         self:SetSetting("positions", positions)
     end
     local point, _, relPoint, x, y = frame:GetPoint()
+    x, y = JugoUI.Util.SnapOffset(x), JugoUI.Util.SnapOffset(y)
     positions[key] = { point, relPoint, x, y }
 end
 

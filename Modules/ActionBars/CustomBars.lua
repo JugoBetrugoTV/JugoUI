@@ -93,6 +93,7 @@ end
 
 function CB:SavePosition(key, frame)
     local point, _, relPoint, x, y = frame:GetPoint()
+    x, y = JugoUI.Util.SnapOffset(x), JugoUI.Util.SnapOffset(y)
     self:Positions()[key] = { point = point, relPoint = relPoint, x = x, y = y }
     self:SetSetting("positions", self:Positions())
 end

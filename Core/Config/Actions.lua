@@ -123,6 +123,7 @@ end
 local function CapturePoint(frame)
     if not (frame and frame.GetPoint) then return nil end
     local point, _, relPoint, x, y = frame:GetPoint()
+    x, y = JugoUI.Util.SnapOffset(x), JugoUI.Util.SnapOffset(y)
     if not point then return nil end
     return { point = point, relativePoint = relPoint or point, x = x or 0, y = y or 0 }
 end

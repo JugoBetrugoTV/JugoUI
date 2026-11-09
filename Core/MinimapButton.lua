@@ -205,3 +205,31 @@ initFrame:SetScript("OnEvent", function()
         MinimapButton:Initialize()
     end)
 end)
+
+-- ---------------------------------------------------------------------------
+-- Addon Compartment (the addon menu next to the minimap, Retail): the TOC names these globals.
+-- Left click opens the settings, right click toggles "Unlock All".
+-- ---------------------------------------------------------------------------
+function _G.JugoUI_OnAddonCompartmentClick(_, buttonName)
+    local Config = JugoUI.Config
+    if not Config then return end
+    if buttonName == "RightButton" and Config.UnlockAll and Config.LockAll then
+        if JugoUI.allUnlocked then Config:LockAll() else Config:UnlockAll() end
+        JugoUI.allUnlocked = not JugoUI.allUnlocked
+    elseif Config.Toggle then
+        Config:Toggle()
+    end
+end
+
+function _G.JugoUI_OnAddonCompartmentEnter(_, menuButtonFrame)
+    if not (GameTooltip and menuButtonFrame) then return end
+    GameTooltip:SetOwner(menuButtonFrame, "ANCHOR_LEFT")
+    GameTooltip:AddLine("|cff00ff00JugoUI|r  v" .. tostring(JugoUI.VERSION or "?"))
+    GameTooltip:AddLine(JugoUI.T and JugoUI.T("Linksklick: Einstellungen") or "Left click: settings", 1, 1, 1)
+    GameTooltip:AddLine(JugoUI.T and JugoUI.T("Rechtsklick: Alle entsperren / sperren") or "Right click: unlock / lock all", 0.7, 0.7, 0.7)
+    GameTooltip:Show()
+end
+
+function _G.JugoUI_OnAddonCompartmentLeave()
+    if GameTooltip then GameTooltip:Hide() end
+end

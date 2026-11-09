@@ -361,6 +361,14 @@ check("profile change enables", S.Nameplates == true and f:IsShown())
 check("old self-bootstrap is gone", NP.Initialize == nil and NP.SetupCVars == nil)
 noErrors("integration")
 
+step("== forbidden plate")
+__units.nameplate2 = { name = "Protected", hostile = true, hp = 1000, hpmax = 1000, reaction = 2 }
+local fplate = __mkplate("nameplate2")
+fplate.IsForbidden = function() return true end
+local okc = pcall(fire, "NAME_PLATE_CREATED", fplate)
+local oka = pcall(fire, "NAME_PLATE_UNIT_ADDED", "nameplate2")
+check("a forbidden plate is neither built nor touched, and nothing raises", okc and oka and NP.plates[fplate] == nil)
+check("Blizzard's art on it is left alone", fplate.UnitFrame.__alpha == nil or fplate.UnitFrame.__alpha == 1)
 io.stdout:write(string.format("[nameplates] %d passed, %d failed", passes, fails), string.char(10))
 __fails = fails
 """)

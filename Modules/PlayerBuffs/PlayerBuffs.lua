@@ -106,6 +106,7 @@ function PB:BuildContainer(kind)
     container:SetScript("OnDragStop", function(frame)
         frame:StopMovingOrSizing()
         local point, _, relPoint, x, y = frame:GetPoint()
+        x, y = JugoUI.Util.SnapOffset(x), JugoUI.Util.SnapOffset(y)
         PB:SetSetting(def.posKey, { point, relPoint, x, y })
     end)
 

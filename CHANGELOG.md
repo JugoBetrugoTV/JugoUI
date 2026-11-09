@@ -5,6 +5,44 @@ Jede Version trägt einen Namen: `vX.Y.Z "Name"`.
 
 ---
 
+## v1.6.0 "Neighbours" (2026-11-09)
+
+Verbesserungen nach dem Vergleich mit anderen Midnight-Addons (Cell, MidnightSimpleUnitFrames,
+Orbit, EllesmereUI, QUI und der Liste auf vranx.com/compilations.htm) und den Entwickler-Leitfaeden
+zu den 12.x-Restriktionen. Ergebnis des Vergleichs: JugoUI nutzt die von Blizzard vorgesehenen
+Wege bereits durchgehend (`StatusBar:SetTimerDuration` fuer Casts, `SetAlphaFromBoolean`,
+`Cooldown:SetCooldownFromDurationObject`, Farbkurven fuer Dispel-Typen, `UnitHealthPercent` mit
+Kurve, `SafeAuras` fuer Aura-Abfragen, kein Combat-Log). Luecken gab es bei folgenden Punkten.
+
+### Added
+- **Addon-Compartment-Eintrag** (Retail): das Menue neben der Minimap oeffnet mit Linksklick die
+  Einstellungen, Rechtsklick entsperrt / sperrt alle Elemente; Tooltip mit Version.
+- **`/jugo restrict on|off`**: schaltet Blizzards vier Test-CVars (`secretCombatRestrictionsForced`,
+  `secretEncounterRestrictionsForced`, `secretChallengeModeRestrictionsForced`,
+  `secretPvPMatchRestrictionsForced`) und zeigt ihren Stand. So lassen sich Arena-, M+- und
+  Boss-Einschraenkungen an einer Puppe ausprobieren (danach `/reload`). Auf Clients ohne diese
+  CVars meldet der Befehl das.
+- **Pixelgenaue Positionen**: gespeicherte Frame-Positionen werden beim Loslassen auf ganze
+  Bildschirmpixel gerundet (21 Stellen); vorher konnten Text und Linien um einen halben Pixel
+  versetzt und damit unscharf sein.
+- **Gesundheitsfarbe mit Farbkurve** (Raid-Frames, wenn keine Klassenfarbe): rot - gelb - gruen
+  wird von der Engine ausgewertet (`UnitHealthPercent` + `C_CurveUtil.CreateColorCurve`) und
+  funktioniert deshalb auch bei geheimen Lebenswerten; vorher gab es dort nur ein festes Gruen.
+
+### Fixed
+- **Nameplates**: geschuetzte ("forbidden") Plates werden nicht mehr angefasst. Zugriffe darauf
+  loesen aus Addon-Code Fehler aus.
+
+### Hinweise
+- Nichts davon wurde im Spiel gesehen oder getestet. Die Seite vranx.com listet nur Namen und
+  Links (CurseForge) der UIs fuer WoW Forever, keine Beschreibungen; verglichen wurde deshalb
+  mit den frei einsehbaren Midnight-Leitfaeden und Pull-Requests der genannten Addons.
+- Nicht uebernommen: Optionen als nachladbares Zusatz-Addon (Cell-/MSUF-Stil) und eigene
+  Edit-Mode-Anbindung. Beides wuerde die Struktur stark aendern, ohne eine bekannte Restriktion
+  zu loesen.
+
+---
+
 ## v1.5.1 "Crisp 2" (2026-11-09)
 
 Fehlerkorrekturen aus einer Bug-Suche (Bytecode-Scan, Typ-Fuzz, Test-Exit-Codes).

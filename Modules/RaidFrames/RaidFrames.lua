@@ -413,6 +413,7 @@ function RF:EnsureAnchor()
     anchor:SetScript("OnDragStop", function(f)
         f:StopMovingOrSizing()
         local point, _, relPoint, x, y = f:GetPoint()
+        x, y = JugoUI.Util.SnapOffset(x), JugoUI.Util.SnapOffset(y)
         if _G.JugoUICharDB then
             _G.JugoUICharDB[CHAR_POSITION_KEY] = { point = point, relPoint = relPoint, x = x, y = y }
         end
@@ -561,10 +562,15 @@ function RF:UpdateBars(frame)
 
     if self:GetSetting("classColorHealth") and UnitIsPlayer(unit) then
         frame.health:SetStatusBarColor(ClassColor(unit))
-    elseif frac then
-        frame.health:SetStatusBarColor(1 - frac, frac, 0.2)
     else
-        frame.health:SetStatusBarColor(0.2, 0.8, 0.2)
+        local cr, cg, cb = Util.HealthColorCurve(unit)     -- engine-evaluated: fine with secret health
+        if cr then
+            frame.health:SetStatusBarColor(cr, cg, cb)
+        elseif frac then
+            frame.health:SetStatusBarColor(1 - frac, frac, 0.2)
+        else
+            frame.health:SetStatusBarColor(0.2, 0.8, 0.2)
+        end
     end
 
     -- power bar

@@ -7,6 +7,7 @@ head = re.sub(r'MODULES = \[.*?\]', 'MODULES = []', head, count=1, flags=re.S)
 head = head.replace('"Core/Utilities.lua",', '"Core/Utilities.lua", "Core/Design.lua",', 1)
 
 TESTS = r'''
+load("Core/MinimapButton.lua", ns)
 lua.execute(r"""
 local J = JugoUI
 local Util = J.Util
@@ -68,6 +69,70 @@ check("JugoUI.Px is exported", J.Px == Util.Px)
 local S = J.Surface
 check("surface tokens exist and are 4-number colours", S and #S.frame == 4 and #S.border == 4 and #S.barBg == 4 and #S.powerBg == 4)
 check("Design re-exports them", J.Design and J.Design.surface == S)
+-- pixel snapping of saved offsets
+_G.GetPhysicalScreenSize = function() return 1920, 1080 end
+UIParent.GetHeight = function() return 768 end
+local px = 768 / 1080
+local snapped = Util.SnapOffset(143.37)
+check("SnapOffset lands on the pixel grid", math.abs(snapped / px - math.floor(snapped / px + 0.5)) < 1e-6, snapped)
+check("SnapOffset keeps nil and non-numbers", Util.SnapOffset(nil) == nil and Util.SnapOffset("x") == "x")
+check("SnapOffset moves by at most half a pixel", math.abs(snapped - 143.37) <= px / 2 + 1e-9)
+_G.GetPhysicalScreenSize = nil
+check("SnapOffset without the API: unchanged grid of 1", Util.SnapOffset(2.4) == 2)
+
+-- health colour curve
+local pts = {}
+_G.CreateColor = function(r, g, b, a) return { r = r, g = g, b = b, a = a, GetRGB = function(self) return self.r, self.g, self.b end } end
+_G.Enum = { LuaCurveType = { Linear = 1 } }
+_G.C_CurveUtil = { CreateColorCurve = function()
+  local c = {}
+  function c:SetType(t) self.t = t end
+  function c:AddPoint(x, col) pts[#pts + 1] = x end
+  return c
+end }
+_G.UnitHealthPercent = nil
+check("no UnitHealthPercent: nil", Util.HealthColorCurve("target") == nil)
+_G.UnitHealthPercent = function(unit, predicted, curve) return CreateColor(0.1, 0.9, 0.3, 1) end
+local cr, cg, cb = Util.HealthColorCurve("target")
+check("curve colour returned (3 points built once)", cr == 0.1 and cg == 0.9 and cb == 0.3 and #pts == 3, #pts)
+Util.HealthColorCurve("target")
+check("the curve is built only once", #pts == 3)
+_G.UnitHealthPercent = function() error("restricted") end
+check("an error inside UnitHealthPercent gives nil, not an error", Util.HealthColorCurve("target") == nil)
+
+-- /jugo restrict
+local cv = { secretCombatRestrictionsForced = "0", secretEncounterRestrictionsForced = "0" }
+_G.GetCVar = function(n) return cv[n] end
+_G.SetCVar = function(n, v) cv[n] = v end
+local printed = {}
+local oldPrint = Util.Print
+Util.Print = function(...) printed[#printed + 1] = table.concat({ ... }, " ") end
+local oldGPrint = _G.print
+_G.print = function(...) printed[#printed + 1] = table.concat({ ... }, " ") end
+J.Core:SlashCommand("restrict on")
+check("restrict on sets the known CVars", cv.secretCombatRestrictionsForced == "1" and cv.secretEncounterRestrictionsForced == "1")
+J.Core:SlashCommand("restrict off")
+check("restrict off clears them", cv.secretCombatRestrictionsForced == "0" and cv.secretEncounterRestrictionsForced == "0")
+printed = {}
+cv = {}
+J.Core:SlashCommand("restrict on")
+check("no such CVars: says so, sets nothing", next(cv) == nil)
+Util.Print = oldPrint
+_G.print = oldGPrint
+
+-- Addon Compartment entry points named in the TOC
+local opened = 0
+J.Config = { Toggle = function() opened = opened + 1 end, UnlockAll = function() J.__un = true end, LockAll = function() J.__un = false end }
+JugoUI_OnAddonCompartmentClick("JugoUI", "LeftButton", {})
+check("compartment left click opens the settings", opened == 1)
+JugoUI_OnAddonCompartmentClick("JugoUI", "RightButton", {})
+check("compartment right click unlocks", J.__un == true and opened == 1)
+JugoUI_OnAddonCompartmentClick("JugoUI", "RightButton", {})
+check("and locks again", J.__un == false)
+check("enter / leave exist", type(JugoUI_OnAddonCompartmentEnter) == "function" and type(JugoUI_OnAddonCompartmentLeave) == "function")
+local ok = pcall(JugoUI_OnAddonCompartmentEnter, "JugoUI", nil)
+check("enter without a button does not raise", ok)
+
 print(string.format("[smooth] %d passed, %d failed", passes, fails))
 __fails = fails
 """)

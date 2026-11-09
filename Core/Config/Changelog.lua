@@ -7,6 +7,11 @@ local ADDON_NAME, JugoUI = ...
 local Config = JugoUI.Config
 
 Config.CHANGELOG = {
+    {"|cffffcc00v1.6.0|r - Neighbours", true},
+    {"  |cff55ff55+|r Addon-Compartment-Eintrag (Retail); /jugo restrict on|off zum Testen der Midnight-Restriktionen", false},
+    {"  |cff55ff55+|r Frame-Positionen werden auf ganze Pixel gerundet; Raid-Frame-Gesundheitsfarbe per Farbkurve (geheimen Werten sicher)", false},
+    {"  |cffff5555*|r Nameplates: geschuetzte Plates werden nicht mehr angefasst", false},
+    {"", false},
     {"|cffffcc00v1.5.1|r - Crisp 2", true},
     {"  |cffff5555*|r Datenleiste: Gilde auf englischen Clients wieder englisch; Aura-Tooltips ohne Fehler in eingeschraenktem Inhalt", false},
     {"  |cffff5555*|r Falsch gespeicherte Einstellungs-Typen loesen keine Lua-Fehler mehr aus; Taschen starten auch ohne BAG_OPEN", false},
