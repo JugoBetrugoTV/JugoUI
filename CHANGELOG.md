@@ -5,6 +5,31 @@ Jede Version trägt einen Namen: `vX.Y.Z "Name"`.
 
 ---
 
+## v1.2.16 "Midnight 12.1.5" (2026-11-09)
+
+Anpassung an den Stand vom 09.11.2026: Retail 12.1.5 (Interface 120105), WoW Forever 1.60.1,
+Mists 5.5.4, TBC Anniversary 2.5.6, Classic Era 1.15.9 sowie Cataclysm und Wrath/Titan Reforged.
+
+### Added
+- **`JugoUI_Cata.toc`** (40402) und **`JugoUI_Wrath.toc`** (30405, 38002): beide laden das
+  gemeinsame Classic-Modulset. Ohne diese Dateien wurde das Addon dort gar nicht geladen.
+- Retail-TOC traegt jetzt `120105, 120107` (Live + PTR).
+
+### Changed
+- `JugoUI_Camelot.toc` heisst jetzt **`JugoUI_Forever.toc`** (Blizzard dokumentiert `Forever`
+  als Alias und kuendigt an, `Camelot` zu ersetzen).
+
+### Fixed
+- Patch 12.1.5 hat 74 veraltete globale Funktionen entfernt. JugoUI benutzte noch
+  `GetItemInfo`, `GetItemInfoInstant` (Tooltip), `GetZonePVPInfo` (Minimap), `tContains`
+  (Minimap) und `GetItemCooldown` (LibActionButton, Spielzeug-Cooldowns): jetzt `C_Item` bzw.
+  `C_PvP`, mit Rueckfall fuer aeltere Clients.
+
+### Hinweise
+- Nichts davon wurde im Spiel getestet; die Tests laufen mit simulierter WoW-API.
+
+---
+
 ## v1.2.15 "Startprofil" (2026-11-09)
 
 Die empfohlene Startkonfiguration (`Core/DefaultProfile.lua`) wird jetzt wirklich

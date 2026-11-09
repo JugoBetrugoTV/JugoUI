@@ -4,8 +4,8 @@
 local ADDON_NAME, JugoUI = ...
 
 -- Version info (jede Version traegt einen Namen; Details in CHANGELOG.md)
-JugoUI.VERSION = "1.2.15"
-JugoUI.VERSION_NAME = "Startprofil"
+JugoUI.VERSION = "1.2.16"
+JugoUI.VERSION_NAME = "Midnight 12.1.5"
 JugoUI.ADDON_NAME = ADDON_NAME
 JugoUI.WOW_VERSION = select(4, GetBuildInfo())
 JugoUI.IS_RETAIL = JugoUI.WOW_VERSION >= 110000
@@ -24,7 +24,7 @@ JugoUI.IS_TBC = (PID ~= nil) and (PID == rawget(_G, "WOW_PROJECT_BURNING_CRUSADE
 JugoUI.IS_WRATH = (PID ~= nil) and (PID == rawget(_G, "WOW_PROJECT_WRATH_CLASSIC"))
 JugoUI.IS_CATA = (PID ~= nil) and (PID == rawget(_G, "WOW_PROJECT_CATACLYSM_CLASSIC"))
 JugoUI.IS_MISTS = (PID ~= nil) and (PID == rawget(_G, "WOW_PROJECT_MISTS_CLASSIC"))
--- World of Warcraft: Forever (Classic+, patch 1.60+, TOC suffix "_Camelot"):
+-- World of Warcraft: Forever (Classic+, patch 1.60+, TOC suffix "_Forever" (alias "_Camelot")):
 -- Vanilla content on the modern client. Its WOW_PROJECT_ID constant is not
 -- documented yet and it may or may not reuse WOW_PROJECT_CLASSIC, so identify
 -- it by version instead -- any 1.x client at 1.60 or newer is Forever

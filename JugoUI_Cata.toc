@@ -1,10 +1,10 @@
-## Interface: 16001
+## Interface: 40402
 ## Title: |cff00ff00JugoUI|r
 ## Notes: A modern, minimal and powerful UI replacement for World of Warcraft.
 ## Notes-deDE: Ein modernes, minimalistisches und leistungsstarkes UI für World of Warcraft.
 ## Author: JugoBetrugoTV
-## Version: 1.2.15
-## X-Version-Name: Startprofil
+## Version: 1.2.16
+## X-Version-Name: Midnight 12.1.5
 ## SavedVariables: JugoUIDB
 ## SavedVariablesPerCharacter: JugoUICharDB
 ## IconTexture: Interface\AddOns\JugoUI\Textures\Logo
@@ -22,6 +22,5 @@ Locales\load.xml
 # Core (must load before modules)
 Core\load.xml
 
-# Modules -- Forever is Vanilla content on the modern client, so the
-# Vanilla module set applies (no arena, no specs, no Edit Mode).
-Modules\load_vanilla.xml
+# Modules -- Cataclysm Classic: shared Classic module set
+Modules\load_classic.xml

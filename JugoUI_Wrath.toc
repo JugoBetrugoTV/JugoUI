@@ -1,0 +1,26 @@
+## Interface: 30405, 38002
+## Title: |cff00ff00JugoUI|r
+## Notes: A modern, minimal and powerful UI replacement for World of Warcraft.
+## Notes-deDE: Ein modernes, minimalistisches und leistungsstarkes UI für World of Warcraft.
+## Author: JugoBetrugoTV
+## Version: 1.2.16
+## X-Version-Name: Midnight 12.1.5
+## SavedVariables: JugoUIDB
+## SavedVariablesPerCharacter: JugoUICharDB
+## IconTexture: Interface\AddOns\JugoUI\Textures\Logo
+## X-Category: Interface Enhancements
+## X-License: MIT
+## X-Curse-Project-ID:
+## X-Wago-ID:
+
+# Libraries (load first)
+Libs\load.xml
+
+# Locales
+Locales\load.xml
+
+# Core (must load before modules)
+Core\load.xml
+
+# Modules -- Wrath Classic and Titan Reforged: shared Classic module set
+Modules\load_classic.xml

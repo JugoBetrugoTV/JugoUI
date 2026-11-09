@@ -353,7 +353,13 @@ function MinimapMod:RepositionAddonButtons()
     if list then
         for _, name in ipairs(list) do
             local btn = LDBIcon:GetMinimapButton(name)
-            if btn and not tContains(buttons, btn) then buttons[#buttons + 1] = btn end
+            if btn then
+                local known = false
+                for _, b in ipairs(buttons) do
+                    if b == btn then known = true break end
+                end
+                if not known then buttons[#buttons + 1] = btn end
+            end
         end
     end
 
@@ -413,7 +419,8 @@ local ZONE_COLORS = {
 
 function MinimapMod:UpdateZone()
     if not self.zoneText then return end
-    local pvpType = GetZonePVPInfo and GetZonePVPInfo()
+    local getZonePvP = (C_PvP and C_PvP.GetZonePVPInfo) or GetZonePVPInfo
+    local pvpType = getZonePvP and getZonePvP()
     local c = ZONE_COLORS[pvpType] or { 1, 0.82, 0 }
     self.zoneText:SetTextColor(c[1], c[2], c[3])
     self.zoneText:SetText(GetMinimapZoneText() or "")

@@ -7,6 +7,11 @@ local ADDON_NAME, JugoUI = ...
 local Config = JugoUI.Config
 
 Config.CHANGELOG = {
+    {"|cffffcc00v1.2.16|r - Midnight 12.1.5", true},
+    {"  |cff55ff55+|r Cataclysm- und Wrath-Classic (inkl. Titan Reforged) werden jetzt geladen; Retail-Interface 120105", false},
+    {"  |cffffa500~|r Forever-TOC heisst jetzt JugoUI_Forever.toc", false},
+    {"  |cffff5555*|r Von Patch 12.1.5 entfernte Funktionen (GetItemInfo, GetZonePVPInfo, tContains ...) ersetzt", false},
+    {"", false},
     {"|cffffcc00v1.2.15|r - Startprofil", true},
     {"  |cffff5555*|r Die empfohlene Startkonfiguration wird jetzt fuer neue Charaktere wirklich eingespielt (vorher nie)", false},
     {"", false},

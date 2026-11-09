@@ -4,22 +4,24 @@ A modern, minimal UI for World of Warcraft: unit frames, raid frames, nameplates
 action bars, chat, minimap, tooltips, bags and a set of PvP and PvE helpers, all in one dark
 "glossy" style with a single theme colour and one settings window.
 
-Current version: **1.2.15 "Startprofil"** – see [CHANGELOG.md](CHANGELOG.md) (German) for the
+Current version: **1.2.16 "Midnight 12.1.5"** – see [CHANGELOG.md](CHANGELOG.md) (German) for the
 history.
 
 ## Supported clients
 
 | Client | Interface | TOC |
 |---|---|---|
-| Retail – Midnight 12.1 | 120100 | `JugoUI.toc` |
+| Retail – Midnight 12.1.5 | 120105 (PTR 120107) | `JugoUI.toc` |
 | Mists of Pandaria Classic 5.5 | 50504 | `JugoUI_Mists.toc` |
+| Cataclysm Classic 4.4 | 40402 | `JugoUI_Cata.toc` |
+| Wrath Classic 3.4 / Titan Reforged | 30405 / 38002 | `JugoUI_Wrath.toc` |
 | Burning Crusade Classic (Anniversary) 2.5 | 20506 | `JugoUI_TBC.toc` |
 | Classic Era 1.15 | 11509 | `JugoUI_Vanilla.toc` |
-| WoW Forever 1.60 | 16001 | `JugoUI_Camelot.toc` |
+| WoW Forever 1.60 | 16001 | `JugoUI_Forever.toc` |
 
-Retail is the main target. The classic clients load a reduced module set (arena modules only on
-Retail and TBC, the PvE module only on Retail and Mists) and use compatibility shims for missing
-APIs.
+Retail is the main target. The classic clients load a reduced module set (no arena modules on
+Classic Era and Forever, the PvE module only on Retail and Mists) and use compatibility shims for
+missing APIs.
 
 ## What it does
 

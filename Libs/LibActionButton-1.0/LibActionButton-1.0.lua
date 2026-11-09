@@ -3321,7 +3321,8 @@ Toy.GetActionText           = function(self) return "" end
 Toy.GetTexture              = function(self) return select(3, C_ToyBox.GetToyInfo(self._state_action)) end
 Toy.GetCharges              = function(self) return nil end
 Toy.GetCount                = function(self) return 0 end
-Toy.GetCooldown             = function(self) return GetItemCooldown(self._state_action) end
+-- 12.1.5 removed the global GetItemCooldown; C_Item is the replacement.
+Toy.GetCooldown             = function(self) return (C_Item and C_Item.GetItemCooldown or GetItemCooldown)(self._state_action) end
 Toy.IsAttack                = function(self) return nil end
 Toy.IsEquipped              = function(self) return nil end
 Toy.IsCurrentlyActive       = function(self) return nil end

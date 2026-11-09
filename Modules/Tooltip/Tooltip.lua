@@ -271,8 +271,12 @@ function Tooltip:OnItemTooltip(tooltip)
     local _, link = tooltip:GetItem()
     if not link then return end
 
+    -- 12.1.5 removed the global item functions; C_Item is the only source there.
+    local getInfo = (C_Item and C_Item.GetItemInfo) or GetItemInfo
+    local getInstant = (C_Item and C_Item.GetItemInfoInstant) or GetItemInfoInstant
+
     if self:GetSetting("itemBorder") ~= false then
-        local quality = select(3, GetItemInfo(link))
+        local quality = select(3, getInfo(link))
         if quality and quality > 1 then
             SetBorder(tooltip, QualityColor(quality))
         end
@@ -280,11 +284,11 @@ function Tooltip:OnItemTooltip(tooltip)
 
     if not self:GetSetting("showIlvl") then return end
     -- Only real equipment: weapons (class 2) and armor (class 4) with a valid slot.
-    local _, _, _, equipLoc, _, classID = GetItemInfoInstant(link)
+    local _, _, _, equipLoc, _, classID = getInstant(link)
     if not ((classID == 2 or classID == 4) and equipLoc and EQUIP_SLOTS[equipLoc]) then return end
 
     local level = C_Item and C_Item.GetDetailedItemLevelInfo and C_Item.GetDetailedItemLevelInfo(link)
-    level = level or select(4, GetItemInfo(link))
+    level = level or select(4, getInfo(link))
     if level and level > 1 and not ItemLevelShown(tooltip) then
         tooltip:AddLine((JugoUI.T("|cff00ff00Item Level:|r %d")):format(level), 1, 1, 1)
     end
