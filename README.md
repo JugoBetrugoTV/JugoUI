@@ -4,7 +4,7 @@ A modern, minimal UI for World of Warcraft: unit frames, raid frames, nameplates
 action bars, chat, minimap, tooltips, bags and a set of PvP and PvE helpers, all in one flat, matte
 dark style with a single accent colour and one settings window.
 
-Current version: **1.7.0 "Cells"** – see [CHANGELOG.md](CHANGELOG.md) (German) for the
+Current version: **1.7.1 "Unblocked"** – see [CHANGELOG.md](CHANGELOG.md) (German) for the
 history.
 
 ## Supported clients

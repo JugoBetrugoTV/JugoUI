@@ -5,6 +5,43 @@ Jede Version trägt einen Namen: `vX.Y.Z "Name"`.
 
 ---
 
+## v1.7.1 "Unblocked" (2026-11-09)
+
+Meldung von CurseForge: "JugoUI has been blocked from an action only available to the Blizzard UI"
+bei jedem Mausklick und jeder Taste, die ein Fenster oeffnet oder eine Aktionsleiste ausloest; nur
+WASD ging noch. Auch nach Update und Zuruecksetzen der Einstellungen.
+
+### Fixed
+- **Ursache: `Core/Midnight.lua` ersetzte `UIErrorsFrame.AddMessage`** (auf jedem Retail-12.x-Client,
+  unabhaengig von den Einstellungen) durch eine eigene Funktion, um Zeilen mit "tainted by JugoUI" aus
+  der Fehleranzeige zu filtern. Blizzards eigener, gesicherter Code ruft `UIErrorsFrame:AddMessage`
+  nach fast jedem fehlgeschlagenen Klick oder Tastendruck ("Zauber noch nicht bereit", "zu weit
+  weg" ...). Dabei lief unsere unsichere Funktion, und jeder geschuetzte Aufruf danach im selben
+  Ablauf wurde blockiert. Die Ersetzung ist entfernt; es wird nichts mehr in Blizzards Frames oder
+  Tabellen geschrieben.
+- **`Modules/CombatFade`**: die Option "Fehlertext filtern" hat dieselbe Methode ersetzt. Sie
+  nimmt jetzt `UIErrorsFrame` vom Event `UI_ERROR_MESSAGE` und leitet die nicht unterdrueckten
+  Meldungen ueber einen eigenen Listener durch einen *Aufruf* von `AddMessage` weiter (nichts wird
+  ersetzt). Beim Ausschalten bekommt Blizzards Frame das Event zurueck; die QoL-Option "Fehlerfenster
+  ausblenden" bleibt dabei erhalten.
+
+### Added
+- **Blockierte Aktionen werden protokolliert statt verschluckt**: `ADDON_ACTION_BLOCKED` /
+  `ADDON_ACTION_FORBIDDEN` von JugoUI landen mit dem Namen der geschuetzten Funktion im Fehlerprotokoll
+  (Einstellungen -> Debug). Blizzards eigenes Popup bleibt unangetastet.
+- **API-Lint, neue Pruefung 7**: findet Zuweisungen an Widget-Methoden (`frame.AddMessage = function`,
+  `Show`, `SetPoint`, `SetScript` ...). Neuer Test `Tools/tests/taint_test.py` (14 Pruefungen); er
+  schlaegt mit dem alten Code fehl und besteht mit dem neuen.
+
+### Hinweise
+- Wer noch eine aeltere Version installiert hat (die Meldung kam nach dem "Update" weiter), muss
+  diese Version einspielen. Treten blockierte Aktionen weiter auf: `/jugo taint on`, `/reload`,
+  Fehler ausloesen, `Logs/taint.log` schicken (nennt die genaue Stelle).
+- Nichts davon wurde im Spiel nachgestellt; die Ursache ist aus dem Code und dem Fehlerbild
+  abgeleitet und im Test mit einem simulierten Frame bestaetigt.
+
+---
+
 ## v1.7.0 "Cells" (2026-11-09)
 
 Buffs, Debuffs und Unit-Frames sind komplett nach dem Vorbild der Action-Bars neu aufgebaut: ein

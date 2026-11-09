@@ -37,47 +37,15 @@ function Midnight:IsInRestrictedContent()
 end
 
 -- ============================================================================
--- ERROR / TAINT WARNING SUPPRESSION
+-- (no taint "suppression")
 -- ============================================================================
--- These warnings ("... tainted by JugoUI", secret-value access) are cosmetic in
--- 12.0 -- the secret-safe rewrites already keep the addon working. This stops
--- the on-screen red error spam without hiding genuine Lua errors from error logs.
-
-local function SuppressTaintWarnings()
-    -- Consume the action-blocked/forbidden events attributed to JugoUI.
-    local f = CreateFrame("Frame")
-    f:RegisterEvent("ADDON_ACTION_BLOCKED")
-    f:RegisterEvent("ADDON_ACTION_FORBIDDEN")
-    f:SetScript("OnEvent", function(_, _, addon)
-        if addon and (addon == ADDON_NAME or tostring(addon):find("JugoUI")) then
-            return -- swallow
-        end
-    end)
-
-    -- Filter the on-screen UIErrorsFrame taint lines that mention JugoUI.
-    if UIErrorsFrame and not UIErrorsFrame._jugoFiltered then
-        UIErrorsFrame._jugoFiltered = true
-        local orig = UIErrorsFrame.AddMessage
-        UIErrorsFrame.AddMessage = function(self, text, ...)
-            if type(text) == "string"
-               and (text:find("JugoUI") or text:find("tainted by")
-                    or text:find("secret value")) then
-                return
-            end
-            return orig(self, text, ...)
-        end
-    end
-end
-
--- ============================================================================
--- INIT
--- ============================================================================
-
-C_Timer.After(0.5, function()
-    if Midnight.isMidnight then
-        SuppressTaintWarnings()
-    end
-end)
+-- Older versions replaced UIErrorsFrame.AddMessage with a filtering function to hide
+-- "... tainted by JugoUI" lines. That is itself a taint source: Blizzard's secure code calls
+-- UIErrorsFrame:AddMessage after almost every failed click or key press, ran our insecure function,
+-- and every protected call after it in the same code path was then blocked
+-- ("JugoUI has been blocked from an action only available to the Blizzard UI" on each click and
+-- each key that opens a window or uses an action bar). Nothing is put into Blizzard's tables or
+-- frames any more; blocked-action events are only recorded (Core/ErrorLog.lua).
 
 -- Expose a convenience on Util so existing combat-log / restriction guards can
 -- use the reliable detector. CombatLogRestricted() previously relied on the

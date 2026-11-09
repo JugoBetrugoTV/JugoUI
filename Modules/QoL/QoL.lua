@@ -292,7 +292,8 @@ end
 function QoL:ApplyErrorFrame()
     local frame = _G.UIErrorsFrame
     if not frame then return end
-    if self.active and General("hideErrorFrame") then
+    self.errorsHidden = (self.active and General("hideErrorFrame")) and true or false
+    if self.errorsHidden then
         frame:UnregisterEvent("UI_ERROR_MESSAGE")
     else
         frame:RegisterEvent("UI_ERROR_MESSAGE")

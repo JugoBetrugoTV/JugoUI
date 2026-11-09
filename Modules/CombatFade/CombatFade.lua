@@ -133,18 +133,35 @@ local function IsSuppressedError(msg)
     return type(notReady) == "string" and msg:find(notReady, 1, true) ~= nil
 end
 
--- AddMessage can't be unhooked again, so the wrapper is installed once and
--- checks the live setting on every message.
-function CombatFade:InstallErrorFilter()
-    if self.errHooked then return end
+-- UIErrorsFrame shows the red errors it receives through UI_ERROR_MESSAGE. To hide some of them the
+-- frame is taken off that event and our own listener forwards the others by CALLING
+-- UIErrorsFrame:AddMessage. Never replace AddMessage itself: a function stored in a Blizzard frame
+-- is called by Blizzard's secure code, which then runs tainted (blocked actions on every click).
+function CombatFade:ApplyErrorFilter(forceOff)
     local frame = _G.UIErrorsFrame
-    if not frame or not frame.AddMessage then return end
-    self.errHooked = true
-
-    local original = frame.AddMessage
-    frame.AddMessage = function(this, msg, ...)
-        if CombatFade:GetSetting("hideErrors") and IsSuppressedError(msg) then return end
-        return original(this, msg, ...)
+    if not frame then return end
+    local want = (not forceOff) and self:GetSetting("hideErrors") and true or false
+    if want then
+        if not self.errListener then
+            local listener = CreateFrame("Frame")
+            listener:SetScript("OnEvent", function(_, _, a, b)
+                local text = b
+                if text == nil then text = a end            -- older clients pass the message alone
+                if IsSuppressedError(text) then return end
+                if type(text) == "string" then frame:AddMessage(text, 1.0, 0.1, 0.1, 1.0) end
+            end)
+            self.errListener = listener
+        end
+        pcall(frame.UnregisterEvent, frame, "UI_ERROR_MESSAGE")
+        pcall(self.errListener.RegisterEvent, self.errListener, "UI_ERROR_MESSAGE")
+        self.errFiltering = true
+    elseif self.errFiltering then
+        if self.errListener then self.errListener:UnregisterEvent("UI_ERROR_MESSAGE") end
+        -- the QoL option "hide the error frame" keeps the frame off the event on purpose
+        if not (JugoUI.QoL and JugoUI.QoL.errorsHidden) then
+            pcall(frame.RegisterEvent, frame, "UI_ERROR_MESSAGE")
+        end
+        self.errFiltering = false
     end
 end
 
@@ -152,7 +169,7 @@ end
 function CombatFade:Refresh()
     self:ResolveTargets()
     self:ApplyHitIndicator()
-    if self:GetSetting("hideErrors") then self:InstallErrorFilter() end
+    self:ApplyErrorFilter()
     self.faded = nil   -- force a re-evaluation
     self:Evaluate()
 end
@@ -183,6 +200,7 @@ function CombatFade:OnEnable()
 end
 
 function CombatFade:OnDisable()
+    self:ApplyErrorFilter(true)   -- give UI_ERROR_MESSAGE back to Blizzard's frame
     if self.poller then self.poller:Hide() end
     self:SetState(false)       -- bring everything back
     self.faded = nil

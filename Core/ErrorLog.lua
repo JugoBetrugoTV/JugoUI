@@ -34,3 +34,17 @@ function log:Clear()
     wipe(self.entries)
     self.count = 0
 end
+
+-- Blizzard shows its own "has been blocked from an action only available to the Blizzard UI" popup for
+-- ADDON_ACTION_BLOCKED / ADDON_ACTION_FORBIDDEN. We do not hide it (that would hide the bug); we
+-- only note which protected function was called, so Settings -> Debug can show it.
+do
+    local f = CreateFrame("Frame")
+    pcall(f.RegisterEvent, f, "ADDON_ACTION_BLOCKED")
+    pcall(f.RegisterEvent, f, "ADDON_ACTION_FORBIDDEN")
+    f:SetScript("OnEvent", function(_, event, addon, func)
+        if addon == ADDON_NAME then
+            pcall(capture, ("%s: JugoUI called the protected function %s"):format(event, tostring(func)))
+        end
+    end)
+end

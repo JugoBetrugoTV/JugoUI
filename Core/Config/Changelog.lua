@@ -7,6 +7,10 @@ local ADDON_NAME, JugoUI = ...
 local Config = JugoUI.Config
 
 Config.CHANGELOG = {
+    {"|cffffcc00v1.7.1|r - Unblocked", true},
+    {"  |cffff5555*|r Blockierte Aktionen bei jedem Klick/Tastendruck (\"blocked from an action only available to the Blizzard UI\"): UIErrorsFrame.AddMessage wird nicht mehr ersetzt", false},
+    {"  |cffff5555*|r CombatFade \"Fehlertext filtern\" filtert ueber einen Listener statt die Methode zu ersetzen; blockierte Aktionen landen im Debug-Protokoll", false},
+    {"", false},
     {"|cffffcc00v1.7.0|r - Cells", true},
     {"  |cffffa500~|r Buffs, Debuffs und Unit-Frames wie die Action-Bars: eine Zelle (mattes Feld + 1px-Ring), der Ring traegt den Zustand", false},
     {"  |cffffa500~|r Unit-Frames: kein Akzentstreifen/Trenner mehr, der Ring zeigt die Einheitenfarbe; schmaler Power-Balken mit Abstand", false},

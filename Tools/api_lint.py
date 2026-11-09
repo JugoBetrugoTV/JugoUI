@@ -119,6 +119,24 @@ for rel, src in files():
             pos = end + 1; continue
         pos += 1
 
+# 7. replacing a method of a frame/object (frame.AddMessage = function ...). If Blizzard code ever calls
+#    that method it runs our insecure function and everything after it in the call path is tainted
+#    (blocked protected actions on every click). Hook with hooksecurefunc / HookScript instead.
+method_re = re.compile(r"^\s*([A-Za-z_][A-Za-z0-9_]*)\.(Show|Hide|SetPoint|ClearAllPoints|SetAlpha|SetShown|SetParent|"
+                       r"SetScale|SetSize|SetWidth|SetHeight|AddMessage|OnEvent|RegisterEvent|UnregisterEvent|"
+                       r"SetScript|GetScript|Layout|Update[A-Za-z]*|Refresh[A-Za-z]*)\s*=\s*[A-Za-z_]")
+for rel, src in files():
+    if rel.startswith("Libs/") or rel.startswith("Tools/"):
+        continue
+    for i, line in enumerate(src.split(NL), 1):
+        code = line.split("--")[0]
+        m = method_re.match(code)
+        # our own module tables (JugoUI.X, local module vars) may define Update* / Refresh* freely
+        if m and m.group(2) in ("AddMessage", "Show", "Hide", "SetPoint", "ClearAllPoints", "SetAlpha", "SetShown",
+                                "SetParent", "SetScale", "SetSize", "SetWidth", "SetHeight", "OnEvent",
+                                "RegisterEvent", "UnregisterEvent", "SetScript", "GetScript"):
+            found.append((rel, i, "replaces the widget method " + m.group(2) + " (taint)", code.strip()))
+
 for rel, i, why, text in found:
     print("%s:%d  %s\n    %s" % (rel, i, why, text[:140]))
 print("\n%d finding(s)" % len(found))

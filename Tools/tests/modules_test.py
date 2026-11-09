@@ -197,7 +197,8 @@ _G.MainMenuBar = CreateFrame("Frame", "MainMenuBar")
 _G.MicroMenuContainer = CreateFrame("Frame", "MicroMenuContainer")
 _G.BagsBar = CreateFrame("Frame", "BagsBar")
 _G.LossOfControlFrame = CreateFrame("Frame", "LossOfControlFrame")
-_G.UIErrorsFrame = { AddMessage = function(self, m) __lastMsg = m end }
+_G.UIErrorsFrame = { __events = { UI_ERROR_MESSAGE = true }, AddMessage = function(self, m) __lastMsg = m end,
+  RegisterEvent = function(self, e) self.__events[e] = true end, UnregisterEvent = function(self, e) self.__events[e] = nil end }
 _G.PlayerFrame = nil
 """)
 for m in MODULES:
@@ -302,13 +303,16 @@ check("CombatFade hides after mouseover", MainMenuBar:GetAlpha() == 0.1)
 J.db.profile.combatfade.hideErrors = true
 _G.ERR_OUT_OF_RANGE = "Out of range."
 CF:ApplySettings()
-UIErrorsFrame:AddMessage("Out of range.")
+-- the filter works on the UI_ERROR_MESSAGE event; AddMessage itself is never replaced
+local errListener = CF.errListener
+check("CombatFade moves the event to its own listener", errListener and errListener.__events.UI_ERROR_MESSAGE and not UIErrorsFrame.__events.UI_ERROR_MESSAGE)
+errListener.__scripts.OnEvent(errListener, "UI_ERROR_MESSAGE", 0, "Out of range.")
 check("CombatFade swallows range error", __lastMsg == nil)
-UIErrorsFrame:AddMessage("Inventory full")
-check("CombatFade lets other errors through", __lastMsg == "Inventory full")
+errListener.__scripts.OnEvent(errListener, "UI_ERROR_MESSAGE", 0, "Inventory full")
+check("CombatFade lets other errors through (by calling AddMessage)", __lastMsg == "Inventory full")
 J.db.profile.combatfade.hideErrors = false
-__lastMsg = nil; UIErrorsFrame:AddMessage("Out of range.")
-check("CombatFade error filter respects setting", __lastMsg == "Out of range.")
+CF:ApplyErrorFilter()
+check("CombatFade error filter respects setting: the frame has its event back", UIErrorsFrame.__events.UI_ERROR_MESSAGE and not errListener.__events.UI_ERROR_MESSAGE)
 J.db.profile.combatfade.enabled = false
 CF:ApplySettings()
 check("CombatFade disable restores bars", S.CombatFade == false and MainMenuBar:GetAlpha() == 1 and not CF.poller:IsShown())
