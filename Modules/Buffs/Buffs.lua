@@ -381,7 +381,7 @@ function Buffs:StyleAuraButton(button, isDebuff)
     if isDebuff then
         button.jugoUIBorder:SetBackdropBorderColor(0.9, 0.2, 0.2, 1)
     else
-        button.jugoUIBorder:SetBackdropBorderColor(tr * 0.5, tg * 0.5, tb * 0.5, 1)
+        button.jugoUIBorder:SetBackdropBorderColor(0.26, 0.27, 0.31, 1)
     end
 
     if not button.jugoUIBg then

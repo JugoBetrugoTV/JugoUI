@@ -5,6 +5,27 @@ Jede Version trägt einen Namen: `vX.Y.Z "Name"`.
 
 ---
 
+## v1.3.1 "Flat 2" (2026-11-09)
+
+Der flache Stil aus 1.3.0 gilt jetzt auch fuer Nameplates, Tooltips, Action-Bars,
+Buffs und die Cast-Bar.
+
+### Changed
+- **Nameplates**: flache Balken (Textur `Flat`), kein Glanz/Verlauf, kein Schatten, kein
+  Spark an der Cast-Bar; Hintergrund mattgrau, schwarzer Rand bleibt (Lesbarkeit auf
+  wechselndem Untergrund). Ziel-/Execute-Leuchten und Cast-Warnung bleiben, sie sind Funktion.
+- **Tooltips**: Hintergrund `#0E0F11`-nah, neutrale Haarlinie statt Theme-Farbe; Klassen-,
+  Qualitaets- und Zauberfarben ueberschreiben sie wie bisher.
+- **Action-Bars**: Tasten mit mattem Hintergrund und 1px-Ring, kein Schatten, kein
+  Theme-Leuchten (der Theme-Ton bleibt beim "gedrueckt/aktiv"-Zustand).
+- **Buffs/Debuffs**: neutraler Rand fuer Buffs, Debuffs bleiben rot.
+- **Cast-Bar**: kein Schatten, neutraler Rand, 1px-Akzentlinie und 1px-Teiler.
+
+### Hinweise
+- Nichts davon wurde im Spiel gesehen; Farben und Abstaende sind Erstwerte.
+
+---
+
 ## v1.3.0 "Flat" (2026-11-09)
 
 Neues Erscheinungsbild: **Flat Dark Minimal**. Matte Flaechen ohne Glanz, Glow und

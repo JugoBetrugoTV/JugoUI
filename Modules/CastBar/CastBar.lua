@@ -147,18 +147,18 @@ function CastBar:CreateBar(unit)
     shadow:SetPoint("TOPLEFT", -6, 6)
     shadow:SetPoint("BOTTOMRIGHT", 6, -6)
     shadow:SetTexture(SkinTex("shadow"))
-    shadow:SetVertexColor(0, 0, 0, 0.6)
+    shadow:SetVertexColor(0, 0, 0, 0)   -- flat style: no shadow
     frame.dropShadow = shadow
 
     frame:SetBackdrop({ bgFile = SkinTex("panel"), edgeFile = WHITE, edgeSize = 1 })
-    frame:SetBackdropColor(0.05, 0.055, 0.065, 0.97)
-    frame:SetBackdropBorderColor(0, 0, 0, 0.9)
+    frame:SetBackdropColor(0.055, 0.060, 0.070, 0.96)
+    frame:SetBackdropBorderColor(1, 1, 1, 0.10)
 
     -- theme accent line across the top, fading right
     local accent = frame:CreateTexture(nil, "ARTWORK", nil, 4)
     accent:SetPoint("TOPLEFT", 1, -1)
     accent:SetPoint("TOPRIGHT", -1, -1)
-    accent:SetHeight(2)
+    accent:SetHeight(1)
     accent:SetTexture(WHITE)
     frame.glow = accent
 
@@ -177,7 +177,7 @@ function CastBar:CreateBar(unit)
     local divider = frame:CreateTexture(nil, "ARTWORK", nil, 4)
     divider:SetPoint("TOPLEFT", iconBg, "TOPRIGHT", 0, 0)
     divider:SetPoint("BOTTOMLEFT", iconBg, "BOTTOMRIGHT", 0, 0)
-    divider:SetWidth(2)
+    divider:SetWidth(1)
     divider:SetColorTexture(tr, tg, tb, 0.9)
     frame.iconDivider = divider
 

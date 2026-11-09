@@ -7,6 +7,9 @@ local ADDON_NAME, JugoUI = ...
 local Config = JugoUI.Config
 
 Config.CHANGELOG = {
+    {"|cffffcc00v1.3.1|r - Flat 2", true},
+    {"  |cffffa500~|r Flacher Stil auch fuer Nameplates, Tooltips, Action-Bars, Buffs und Cast-Bar", false},
+    {"", false},
     {"|cffffcc00v1.3.0|r - Flat", true},
     {"  |cffffa500~|r Neues Aussehen \"Flat Dark Minimal\": matte Flaechen, 1px-Linien, eine Akzentfarbe, kein Glanz/Glow/Schatten", false},
     {"  |cffffa500~|r Einstellungsfenster, Unit-Frames, Datenleiste, Chat und Minimap neu gestaltet; Schrift jetzt Arial Narrow", false},

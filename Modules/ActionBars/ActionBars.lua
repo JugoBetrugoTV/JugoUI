@@ -127,29 +127,27 @@ function AB:StyleButton(button)
     end
     local tr, tg, tb = Theme()
 
-    -- soft outer shadow, theme glow and dark background (all ours, hidden again on restore)
+    -- flat style: a hairline ring, a matte background (no shadow); all ours, hidden again on restore
     if not button.jugoUIShadow then
         local shadow = button:CreateTexture(nil, "BACKGROUND", nil, -2)
         shadow:SetPoint("TOPLEFT", -4, 4)
         shadow:SetPoint("BOTTOMRIGHT", 4, -4)
-        shadow:SetTexture(MediaTex("hqShadow") or MediaTex("glow"))
-        shadow:SetVertexColor(0, 0, 0, 0.5)
+        shadow:SetColorTexture(0, 0, 0, 0)
         button.jugoUIShadow = shadow
 
         local glow = button:CreateTexture(nil, "BACKGROUND", nil, -1)
-        glow:SetPoint("TOPLEFT", -2, 2)
-        glow:SetPoint("BOTTOMRIGHT", 2, -2)
-        glow:SetTexture(MediaTex("hqGlow") or MediaTex("glow"))
+        glow:SetPoint("TOPLEFT", -1, 1)
+        glow:SetPoint("BOTTOMRIGHT", 1, -1)
+        glow:SetColorTexture(1, 1, 1, 0.12)   -- the 1px ring around the button
         button.jugoUIGlow = glow
 
         local bg = button:CreateTexture(nil, "BACKGROUND", nil, 0)
         bg:SetAllPoints()
-        bg:SetTexture(MediaTex("abButtonNormalHQ") or MediaTex("hqButtonNormal") or "Interface\\Buttons\\WHITE8X8")
-        bg:SetVertexColor(0.06, 0.06, 0.09, 0.95)
+        bg:SetColorTexture(0.07, 0.075, 0.09, 0.95)
         button.jugoUIBg = bg
     end
     button.jugoUIShadow:Show(); button.jugoUIGlow:Show(); button.jugoUIBg:Show()
-    button.jugoUIGlow:SetVertexColor(tr, tg, tb, 0.15)
+    button.jugoUIGlow:SetVertexColor(1, 1, 1, 0.12)
 
     if parts.icon then
         parts.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
@@ -439,11 +437,11 @@ function AB:Restore()
     wipe(self.allButtons); wipe(self.stanceButtons); wipe(self.petButtons)
 end
 
--- Theme colour: the glow behind the buttons and the checked state.
+-- Theme colour: the checked state (the ring around the buttons stays neutral).
 function AB:ApplyThemeBorder()
     local tr, tg, tb = Theme()
     for button, s in pairs(self.styledButtons) do
-        if button.jugoUIGlow then button.jugoUIGlow:SetVertexColor(tr, tg, tb, 0.15) end
+        if button.jugoUIGlow then button.jugoUIGlow:SetVertexColor(1, 1, 1, 0.12) end
         if s.parts.checked then s.parts.checked:SetVertexColor(tr, tg, tb, 0.35) end
     end
 end

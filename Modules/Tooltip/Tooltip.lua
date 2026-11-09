@@ -37,7 +37,7 @@ local TOOLTIP_NAMES = {
 
 -- Blizzard's own look, restored when the module is switched off.
 local BLIZZ_BG = { 0.09, 0.09, 0.19, 0.9 }
-local JUGO_BG = { 0.02, 0.02, 0.05, 0.95 }
+local JUGO_BG = { 0.055, 0.058, 0.066, 0.97 }
 
 local EQUIP_SLOTS = {
     INVTYPE_HEAD = true, INVTYPE_NECK = true, INVTYPE_SHOULDER = true,
@@ -106,7 +106,8 @@ function Tooltip:Style(tooltip)
     local bg = self:GetSetting("darkBg") == false and BLIZZ_BG or JUGO_BG
     local tr, tg, tb = Util.GetThemeColor()
     slice:SetCenterColor(bg[1], bg[2], bg[3], bg[4])
-    slice:SetBorderColor(tr * 0.5, tg * 0.5, tb * 0.5, 1)
+    -- flat style: a neutral hairline (unit class / item quality override it per tooltip)
+    slice:SetBorderColor(0.24, 0.25, 0.29, 1)
 end
 
 function Tooltip:Restore(tooltip)
