@@ -176,8 +176,8 @@ function RF:BuildUnitFrame(unit, name)
     local frame = CreateFrame("Button", "JugoUI_RaidFrame" .. name, self.container, "SecureUnitButtonTemplate, BackdropTemplate")
     frame.unit = unit
     frame:SetBackdrop({ bgFile = TEXTURE, edgeFile = TEXTURE, edgeSize = 1 })
-    frame:SetBackdropColor(0.02, 0.02, 0.04, 0.95)
-    frame:SetBackdropBorderColor(0.1, 0.1, 0.12, 1)
+    frame:SetBackdropColor(0.055, 0.060, 0.070, 0.96)
+    frame:SetBackdropBorderColor(1, 1, 1, 0.10)
     frame:RegisterForClicks("AnyUp", "AnyDown")
     frame:SetAttribute("type1", "target")
     frame:SetAttribute("type2", "togglemenu")
@@ -194,13 +194,15 @@ function RF:BuildUnitFrame(unit, name)
     end
     local function text(parent, size)
         local fs = parent:CreateFontString(nil, "OVERLAY")
-        fs:SetFont(FONT, size, "OUTLINE")
+        fs:SetFont(FONT, size, "")   -- flat style: no outline, a one-pixel shadow instead
+        fs:SetShadowOffset(1, -1)
+        fs:SetShadowColor(0, 0, 0, 0.9)
         return fs
     end
 
     frame.healthBG = tex(frame, "BACKGROUND")
     frame.healthBG:SetTexture(TEXTURE)
-    frame.healthBG:SetVertexColor(0.1, 0.1, 0.12, 1)
+    frame.healthBG:SetVertexColor(0.095, 0.10, 0.115, 1)
 
     local health = CreateFrame("StatusBar", nil, frame)
     health:SetStatusBarTexture(TEXTURE)
@@ -335,7 +337,7 @@ function RF:BuildUnitFrame(unit, name)
     end)
     frame:SetScript("OnLeave", function(self)
         GameTooltip:Hide()
-        self:SetBackdropBorderColor(0.1, 0.1, 0.12, 1)
+        self:SetBackdropBorderColor(1, 1, 1, 0.10)
     end)
 
     frame:Hide()
@@ -363,10 +365,10 @@ function RF:LayoutUnitFrame(frame)
     frame.absorbBar:SetHeight(math.max(1, height - bottom - 1))
 
     local nameSize = self:GetSetting("nameSize")
-    frame.name:SetFont(FONT, nameSize, "OUTLINE")
+    frame.name:SetFont(FONT, nameSize + 1, "")
     frame.name:SetWidth(width - 20)
     frame.name:SetHeight(nameSize + 2)
-    frame.healthText:SetFont(FONT, self:GetSetting("healthSize"), "OUTLINE")
+    frame.healthText:SetFont(FONT, self:GetSetting("healthSize") + 1, "")
     frame.tankIcon:ClearAllPoints()
     frame.tankIcon:SetPoint("BOTTOMLEFT", 2, bottom)
 

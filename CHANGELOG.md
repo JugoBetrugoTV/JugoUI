@@ -5,6 +5,15 @@ Jede Version trägt einen Namen: `vX.Y.Z "Name"`.
 
 ---
 
+## v1.3.2 "Flat 2" (2026-11-09)
+
+### Changed
+- **Raid-Frames**: gleicher Look wie die Unit-Frames: matter Hintergrund, neutrale 1px-Linie
+  (beim Ueberfahren Theme-Farbe), Texte ohne Outline mit 1px-Schatten, Schrift eine Stufe
+  groesser (Arial Narrow wirkt kleiner). Ziel-, Bedrohungs- und Dispel-Hervorhebungen bleiben.
+
+---
+
 ## v1.3.1 "Flat 2" (2026-11-09)
 
 Der flache Stil aus 1.3.0 gilt jetzt auch fuer Nameplates, Tooltips, Action-Bars,

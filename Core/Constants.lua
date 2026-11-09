@@ -4,7 +4,7 @@
 local ADDON_NAME, JugoUI = ...
 
 -- Version info (jede Version traegt einen Namen; Details in CHANGELOG.md)
-JugoUI.VERSION = "1.3.1"
+JugoUI.VERSION = "1.3.2"
 JugoUI.VERSION_NAME = "Flat 2"
 JugoUI.ADDON_NAME = ADDON_NAME
 JugoUI.WOW_VERSION = select(4, GetBuildInfo())
