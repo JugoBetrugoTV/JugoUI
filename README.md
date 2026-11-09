@@ -1,122 +1,146 @@
 # JugoUI
 
-A modern, lightweight UI replacement addon for World of Warcraft Retail.
+A modern, minimal UI for World of Warcraft: unit frames, raid frames, nameplates, cast bars,
+action bars, chat, minimap, tooltips, bags and a set of PvP and PvE helpers, all in one dark
+"glossy" style with a single theme colour and one settings window.
 
-## Features
+Current version: **1.2.15 "Startprofil"** – see [CHANGELOG.md](CHANGELOG.md) (German) for the
+history.
 
-### Unit Frames
-- Custom player, target, focus, pet frames
-- Class-colored health bars
-- Smooth bar animations
-- Buff/debuff display
-- Configurable size and positioning
+## Supported clients
 
-### Cast Bars
-- Standalone cast bars for player, target, focus
-- Spell icons and timer display
-- Interruptible indicator
-- Draggable positioning
+| Client | Interface | TOC |
+|---|---|---|
+| Retail – Midnight 12.1 | 120100 | `JugoUI.toc` |
+| Mists of Pandaria Classic 5.5 | 50504 | `JugoUI_Mists.toc` |
+| Burning Crusade Classic (Anniversary) 2.5 | 20506 | `JugoUI_TBC.toc` |
+| Classic Era 1.15 | 11509 | `JugoUI_Vanilla.toc` |
+| WoW Forever 1.60 | 16001 | `JugoUI_Camelot.toc` |
 
-### Action Bars
-- Clean, modern button styling
-- Configurable button size and spacing
-- Optional hotkey and macro text
-- Combat fade option
-- Gryphon toggle
+Retail is the main target. The classic clients load a reduced module set (arena modules only on
+Retail and TBC, the PvE module only on Retail and Mists) and use compatibility shims for missing
+APIs.
 
-### Nameplates
-- Custom nameplate styling
-- Threat coloring
-- Class colors for players
-- Cast bar with interrupt indicator
-- DoT tracking icons
+## What it does
 
-### Minimap
-- Clean, square minimap design
-- Scrollwheel zoom
-- Addon button collector
-- Coordinates display
+**Combat UI**
+- **Unit frames** – player, target, focus, pet, target-of-target and boss frames with portrait
+  (2D / 3D / class icon), class resources, auras that can be moved separately, own cast bars,
+  heal prediction, threat and a "big debuffs" display for important crowd control.
+- **Raid frames** – optional party/raid frames with role/leader/ready-check/marker icons, dispel
+  highlighting, range fade and sorting. Blizzard's own frames stay the default and come back
+  untouched when the module is switched off.
+- **Nameplates** – restyled plates with stacking, target emphasis, execute glow, threat colours,
+  own DoTs, crowd-control icon, a cast bar that shows whether the cast can be kicked, quest
+  markers, arena numbers and a healer cross.
+- **Cast bars** – player, target and focus, latency zone, channel ticks, empower stages and an
+  interrupt flash.
+- **Action bars** – Blizzard's bars restyled, or fully custom bars (paging, forms, keybinds, proc
+  glow, range colouring) built on LibActionButton.
+- **Buffs, debuffs and private auras** – a movable buff/debuff display, plus anchors for Blizzard's
+  hidden encounter ("private") auras.
+- **Combat feedback** – incoming damage and healing floating over the player frame.
 
-### Chat
-- Enhanced chat frame styling
-- Copy chat functionality
-- Clickable URL links
-- Class-colored names
-- Short channel names
+**Interface**
+- **Chat** – styled frame, search/copy window, clickable links, class colours, own timestamps.
+- **Minimap**, **tooltips** (extra lines for health, target, item level, spec, M+ score),
+  **bags** (skinned stock bags with item level and junk marker), **XP / reputation bar**,
+  **data bar** (gold, durability, FPS, latency, bags, friends, guild, time, coordinates),
+  **objective tracker** skin, **cooldown numbers**, **cursor ring**, **combat fade** and a
+  cinematic **AFK screen**.
+- **Skins / theme** – one accent colour (presets for class, faction, expansions) repaints the
+  settings window and every module.
+- **Quality of life** – auto repair (guild funds optional), sell junk, fast loot, quests, invites,
+  summons, duels, cinematics, camera distance, easy delete.
 
-### Tooltip
-- Dark themed tooltips
-- Player item level and spec
-- Class-colored borders
-- Target of target display
+**PvP**
+- **Arena enemy frames** (spec, class-coloured health, trinket / racial / dispel cooldowns, cast
+  bar, target-of-target, Blizzard's own diminishing-returns tray) with a test mode.
+- **Trinket, immunity and kick-lockout** icons on the target and focus frame; **party trinkets**.
+- **Arena alerts** – healer in CC, stealth, feign death, precognition, queue countdown and pop sound.
+- **Smart tab** (Tab picks players only in arena and battlegrounds), low-health warning,
+  **buff reminder**, loss-of-control alert.
+- Offensive enemy-cooldown tracking is closed by Blizzard on Retail 12.0.7+ and stays inactive there.
 
-### Bags
-- All-in-one bag view
-- Item level display for equipment
-- Quality-colored borders
-- Junk item indicators
-- Search functionality
-
-### Floating Combat Text
-- Custom damage/healing numbers
-- Configurable colors and size
-- Critical hit emphasis
-- Icon display option
-
-### Info Bar
-- FPS and latency display
-- Memory usage
-- Gold tracker
-- Durability indicator
-- Location display
-
-### XP/Reputation Bar
-- Experience progress
-- Reputation tracking
-- Honor display
-- Azerite/Anima support
-
-### Quality of Life
-- Auto repair (guild funds option)
-- Auto sell junk
-- Fast loot
-- Auto accept resurrect
-- Auto accept summon
-- Max camera distance
-- Easy delete confirmation
-- Error message hiding
+**PvE**
+- **Mythic+ dashboard** (timer, enemy forces, bosses, deaths, affixes), **pull timer**
+  (`/pull 8`), **raid tools** (ready check, role poll, convert to raid, world markers), battle-rez
+  and Bloodlust status, combat/encounter timer, **Great Vault** preview.
 
 ## Installation
 
-1. Download and extract to `World of Warcraft/_retail_/Interface/AddOns/`
-2. Folder should be named `JugoUI`
-3. Restart WoW or type `/reload`
+1. Download and extract to `World of Warcraft/_retail_/Interface/AddOns/` (or the folder of your
+   classic client).
+2. The folder must be named `JugoUI`.
+3. Start the game or type `/reload`.
 
-## Configuration
+## Settings
 
-Access settings via:
-- Game Menu (ESC) -> JugoUI button
-- Minimap addon compartment
-- Type `/jugo` in chat
+Open the settings with `/jugo`, a click on the minimap button, or *ESC → Options → AddOns →
+JugoUI* (also a JugoUI button below the game menu).
 
-The settings panel includes a search box to quickly find options.
+- Every setting can be found with the **search box** – it looks through the names and
+  descriptions of all options and jumps to the one you pick.
+- **Unlock All** shows every movable element; drag it, then **Lock All**. Positions are saved.
+- Modules are switched on and off with the cards on the *General* page or the checkbox at the top
+  of their page – this takes effect at once for almost every module.
+- **Role profiles** (Tank / Healer / DPS) save and restore a complete layout.
+- **Profiles → Export / Import** copies the settings as text. The import reads data only; it never
+  runs code.
+- The interface language follows the game client (German client → German, everything else →
+  English) or can be set under *General → Language*.
 
-## Compatibility
+### Chat commands
 
-- **WoW Version**: 11.0+ (The War Within)
-- **Upcoming**: 12.0 (Midnight) ready
-- Uses modern secure API
-- No deprecated functions
+| Command | |
+|---|---|
+| `/jugo` | open the settings |
+| `/jugo status` | list the modules and their state |
+| `/jugo enable` / `disable` / `toggle <module>` | switch a module |
+| `/jugo reset` | reset to defaults |
+| `/jugo version`, `/jugo debug` | client / version info, debug mode |
+| `/pull <seconds>` (`/jugopull`) | pull countdown, `/pull 0` cancels |
+| `/jugovault`, `/jugomplus` | Great Vault preview, Mythic+ dashboard preview |
+| `/jugoarena test` / `lock` / `reset` | arena frame test mode, lock, reset position |
+| `/jugobuffs`, `/jugocastbar` | `unlock` / `lock` / `reset` the buff and cast bar positions |
 
-## Included Libraries
+## Settings are kept
 
-- Ace3 (AceAddon, AceDB, AceConfig, AceGUI)
-- LibSharedMedia-3.0
-- CallbackHandler-1.0
+Settings live in the SavedVariable `JugoUIDB`, one profile per character. Profiles from earlier
+versions are picked up unchanged; schema changes go through numbered migrations. A character
+without a saved profile starts from the recommended profile in `Core/DefaultProfile.lua`.
+
+## How it is built
+
+- **Core-managed modules.** Every module is created with `Core:CreateModule(name, true)`; the Core
+  starts and stops it, so switching it off removes its events, timers and frames' effects again.
+  Anything a module changes in Blizzard's UI (hidden frames, CVars, bar art) is restored on disable.
+- **Combat-safe.** Protected frames and CVars are only touched out of combat; a change requested in
+  combat is applied right after it (`Util.AfterCombat`).
+- **Midnight-ready.** Enemy health, casts and aura details are "secret values" in restricted
+  content: they are passed straight to the status bars, cooldown frames and filters that accept
+  them and never compared or computed.
+- **Events per unit.** Frames listen to the units they show, not to every unit in the game.
+- **One text system.** User-visible text goes through `JugoUI.T`; a language is one table in
+  `Locales/` (`JugoUI.Locale.Register`).
+
+```
+Core/            bootstrap, database, utilities, design tokens, skin art
+Core/Config/     the settings window (layout engine, panels, search, import/export)
+Locales/         translations
+Modules/         one folder per module
+Libs/            embedded libraries
+```
+
+## Libraries
+
+Ace3 (AceAddon, AceEvent, AceDB, AceConsole, AceHook, …), LibActionButton-1.0,
+LibSharedMedia-3.0, LibCustomGlow-1.0, LibDBIcon-1.0, LibDataBroker-1.1, LibRangeCheck-3.0,
+CallbackHandler-1.0, LibStub.
 
 ## License
 
-MIT License
+MIT
 
 ## Author
 
