@@ -162,7 +162,7 @@ function XPBar:Build()
         edgeSize = 1,
     })
     f:SetBackdropColor(unpack(COLORS.background))
-    f:SetBackdropBorderColor(0, 0, 0, 1)
+    f:SetBackdropBorderColor(1, 1, 1, 0.10)
 
     local media = JugoUI.Media and JugoUI.Media.textures or {}
 

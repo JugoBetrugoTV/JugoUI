@@ -56,8 +56,7 @@ local function NewFS(parent, size, flags)
     return fs
 end
 
--- "JugoUI Signature" card: soft shadow, glossy body, crisp 1px border, theme
--- accent that fades to the right and a faint gloss along the top.
+-- Flat card: matte body, neutral 1px line and a theme accent line on top.
 local function MakePanel(name, w, h)
     local TEX = Tex()
     local f = CreateFrame("Frame", name, UIParent, "BackdropTemplate")
@@ -68,20 +67,19 @@ local function MakePanel(name, w, h)
     shadow:SetPoint("TOPLEFT", -8, 8)
     shadow:SetPoint("BOTTOMRIGHT", 8, -8)
     shadow:SetTexture(TEX.hqShadow or TEX.glow or WHITE)
-    shadow:SetVertexColor(0, 0, 0, 0.55)
+    shadow:SetVertexColor(0, 0, 0, 0)   -- flat style: no shadow
     f.shadow = shadow
 
-    f:SetBackdrop({ bgFile = TEX.hqPanelBG or WHITE, edgeFile = WHITE, edgeSize = 1 })
-    f:SetBackdropColor(0.05, 0.055, 0.065, 0.97)
-    f:SetBackdropBorderColor(0, 0, 0, 0.9)
+    f:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
+    f:SetBackdropColor(0.055, 0.060, 0.070, 0.96)
+    f:SetBackdropBorderColor(1, 1, 1, 0.10)
 
     local tr, tg, tb = Theme()
     local accent = f:CreateTexture(nil, "ARTWORK", nil, 4)
     accent:SetPoint("TOPLEFT", 1, -1)
     accent:SetPoint("TOPRIGHT", -1, -1)
-    accent:SetHeight(3)
-    accent:SetTexture(WHITE)
-    Util.SetGradient(accent, "HORIZONTAL", tr, tg, tb, 1, tr, tg, tb, 0.10)
+    accent:SetHeight(2)
+    accent:SetColorTexture(tr, tg, tb, 0.9)
     f.accent = accent
 
     local gloss = f:CreateTexture(nil, "ARTWORK", nil, 2)
@@ -89,7 +87,8 @@ local function MakePanel(name, w, h)
     gloss:SetPoint("TOPRIGHT", -1, -4)
     gloss:SetHeight(math.floor(h * 0.45))
     gloss:SetTexture(TEX.hqGlow or WHITE)
-    gloss:SetVertexColor(1, 1, 1, 0.05)
+    gloss:SetVertexColor(1, 1, 1, 0)   -- flat style: no gloss
+    gloss:Hide()
 
     f:Hide()
     return f
@@ -102,7 +101,7 @@ local function PanelTitle(f, text)
     dot:SetSize(4, 12)
     dot:SetPoint("TOPLEFT", 10, -9)
     dot:SetColorTexture(tr, tg, tb, 1)
-    local fs = NewFS(f, 13, "OUTLINE")
+    local fs = NewFS(f, 14, "")
     fs:SetPoint("LEFT", dot, "RIGHT", 6, 0)
     fs:SetText(text)
     local div = f:CreateTexture(nil, "ARTWORK")
@@ -116,7 +115,7 @@ end
 
 local function StyleBar(bar)
     local TEX = Tex()
-    bar:SetStatusBarTexture(TEX.hqHealthBar or TEX.statusbar or WHITE)
+    bar:SetStatusBarTexture("Interface/AddOns/JugoUI/Textures/Flat")
     local bg = bar:CreateTexture(nil, "BACKGROUND", nil, -1)
     bg:SetPoint("TOPLEFT", -1, 1)
     bg:SetPoint("BOTTOMRIGHT", 1, -1)
@@ -126,14 +125,15 @@ local function StyleBar(bar)
     sheen:SetPoint("TOPRIGHT", 0, 0)
     sheen:SetHeight(2)
     sheen:SetTexture(WHITE)
-    sheen:SetVertexColor(1, 1, 1, 0.10)
+    sheen:SetVertexColor(1, 1, 1, 0)
+    sheen:Hide()   -- flat style
     return bar
 end
 
 local function StyleButton(btn, label)
     btn:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
     btn:SetBackdropColor(0.13, 0.14, 0.16, 1)
-    btn:SetBackdropBorderColor(0, 0, 0, 0.9)
+    btn:SetBackdropBorderColor(1, 1, 1, 0.10)
     local t = NewFS(btn, 11, "")
     t:SetPoint("CENTER")
     t:SetText(label)

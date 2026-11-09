@@ -7,6 +7,9 @@ local ADDON_NAME, JugoUI = ...
 local Config = JugoUI.Config
 
 Config.CHANGELOG = {
+    {"|cffffcc00v1.3.3|r - Flat 2", true},
+    {"  |cffffa500~|r Arena-Frames, PvE-Panels, Taschen und XP-Leiste im flachen Stil", false},
+    {"", false},
     {"|cffffcc00v1.3.2|r - Flat 2", true},
     {"  |cffffa500~|r Raid-Frames im flachen Stil (matt, neutrale Linie, Text ohne Outline)", false},
     {"", false},

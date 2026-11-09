@@ -5,6 +5,24 @@ Jede Version trägt einen Namen: `vX.Y.Z "Name"`.
 
 ---
 
+## v1.3.3 "Flat 2" (2026-11-09)
+
+### Changed
+- **Arena-Frames**: gleicher Look wie die Unit-Frames (matt, neutrale 1px-Linie, kein
+  Schatten/Verlauf, flache Balken, 1px-Teiler). Ziel-Leuchten und Warnungen bleiben.
+- **PvE-Panels** (M+-Dashboard, Pull-Timer, Raid-Werkzeuge ...): matt, ohne Schatten und Glanz,
+  neutrale Linie, 2px-Akzentlinie, flache Balken.
+- **Taschen**: Fenster matt mit Haarlinie und 2px-Akzent oben, Slots mit mattem Hintergrund und
+  1px-Ring, der nach Qualitaet eingefaerbt wird (statt Leuchten); kein Schatten/Glanz.
+- **XP-Leiste**: neutrale Haarlinie statt schwarzem Rand.
+
+### Hinweise
+- Bewusst unveraendert: Skins-Modul (Theme-Rahmen um Blizzard-Fenster), Objective-Tracker,
+  Warn-Leuchten (Ziel, Execute, Kick, Buff-Erinnerung). Sie sind Funktion, nicht Zierde.
+- Nichts davon wurde im Spiel gesehen.
+
+---
+
 ## v1.3.2 "Flat 2" (2026-11-09)
 
 ### Changed

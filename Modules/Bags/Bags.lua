@@ -83,7 +83,7 @@ function Bags:SkinContainerFrame(frame)
         local shadowTex = shadow:CreateTexture(nil, "BACKGROUND")
         shadowTex:SetAllPoints()
         shadowTex:SetTexture(tex.hqShadow or tex.glow)
-        shadowTex:SetVertexColor(0, 0, 0, 0.6)
+        shadowTex:SetVertexColor(0, 0, 0, 0)   -- flat style: no shadow
         frame.jugoShadow = shadow
 
         local glow = CreateFrame("Frame", nil, frame)
@@ -98,10 +98,11 @@ function Bags:SkinContainerFrame(frame)
         local backdrop = CreateFrame("Frame", nil, frame, "BackdropTemplate")
         backdrop:SetAllPoints()
         backdrop:SetFrameLevel(math.max(1, frame:GetFrameLevel() - 1))
-        backdrop:SetBackdrop({ bgFile = tex.hqPanelBG or WHITE })
-        backdrop:SetBackdropColor(0.02, 0.02, 0.04, 0.95)
+        backdrop:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
+        backdrop:SetBackdropColor(0.055, 0.060, 0.070, 0.96)
+        backdrop:SetBackdropBorderColor(1, 1, 1, 0.10)
         frame.jugoTopGrad = backdrop:CreateTexture(nil, "OVERLAY", nil, 7)
-        frame.jugoTopGrad:SetHeight(3)
+        frame.jugoTopGrad:SetHeight(2)
         frame.jugoTopGrad:SetPoint("TOPLEFT")
         frame.jugoTopGrad:SetPoint("TOPRIGHT")
         frame.jugoTopGrad:SetTexture(WHITE)
@@ -120,8 +121,8 @@ end
 function Bags:ThemeContainerFrame(frame)
     if not frame.jugoGlowTex then return end
     local tr, tg, tb = Util.GetThemeColor()
-    frame.jugoGlowTex:SetVertexColor(tr, tg, tb, 0.15)
-    Util.SetGradient(frame.jugoTopGrad, "VERTICAL", tr, tg, tb, 0.5, tr, tg, tb, 0)
+    frame.jugoGlowTex:SetVertexColor(tr, tg, tb, 0)   -- flat style: no glow
+    frame.jugoTopGrad:SetColorTexture(tr, tg, tb, 0.9)
 end
 
 function Bags:UnskinContainerFrame(frame)
@@ -145,23 +146,23 @@ function Bags:SkinItemButton(button)
         button.jugoShadow:SetPoint("TOPLEFT", -3, 3)
         button.jugoShadow:SetPoint("BOTTOMRIGHT", 3, -3)
         button.jugoShadow:SetTexture(tex.hqShadow or tex.glow)
-        button.jugoShadow:SetVertexColor(0, 0, 0, 0.4)
+        button.jugoShadow:SetVertexColor(0, 0, 0, 0)
 
         button.jugoBG = button:CreateTexture(nil, "BACKGROUND", nil, 0)
         button.jugoBG:SetAllPoints()
-        button.jugoBG:SetColorTexture(0.04, 0.04, 0.07, 0.9)
+        button.jugoBG:SetColorTexture(0.07, 0.075, 0.09, 0.95)
 
         button.jugoBorder = button:CreateTexture(nil, "BACKGROUND", nil, -1)
-        button.jugoBorder:SetPoint("TOPLEFT", -2, 2)
-        button.jugoBorder:SetPoint("BOTTOMRIGHT", 2, -2)
-        button.jugoBorder:SetTexture(tex.hqGlow or tex.glow)
+        button.jugoBorder:SetPoint("TOPLEFT", -1, 1)
+        button.jugoBorder:SetPoint("BOTTOMRIGHT", 1, -1)
+        button.jugoBorder:SetColorTexture(1, 1, 1, 1)   -- a 1px ring; tinted by item quality
 
         button.jugoShine = button:CreateTexture(nil, "OVERLAY", nil, 7)
         button.jugoShine:SetPoint("TOPLEFT")
         button.jugoShine:SetPoint("TOPRIGHT")
         button.jugoShine:SetHeight(8)
         button.jugoShine:SetTexture(WHITE)
-        Util.SetGradient(button.jugoShine, "VERTICAL", 1, 1, 1, 0.12, 1, 1, 1, 0)
+        button.jugoShine:SetVertexColor(1, 1, 1, 0)   -- flat style: no shine
 
         button.jugoIlvl = button:CreateFontString(nil, "OVERLAY")
         button.jugoIlvl:SetFont(STANDARD_TEXT_FONT, 11, "OUTLINE")
@@ -233,9 +234,9 @@ function Bags:UpdateButton(button, bagID, slotID)
         r, g, b = QualityColor(info.quality)
     end
     if r then
-        button.jugoBorder:SetVertexColor(r, g, b, 0.5)
+        button.jugoBorder:SetVertexColor(r, g, b, 0.9)
     else
-        button.jugoBorder:SetVertexColor(tr, tg, tb, 0.1)
+        button.jugoBorder:SetVertexColor(1, 1, 1, 0.10)
     end
 
     -- item level

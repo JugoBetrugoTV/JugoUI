@@ -377,18 +377,17 @@ function AF:BuildFrame(i)
     f:RegisterForClicks("AnyUp")
     f.unit, f.id = unit, i
 
-    -- signature look: shadow, glossy panel, black 1px border, accent top line
-    Util.CreateShadow(f, 4)
-    f:SetBackdrop({ bgFile = JugoUI.Media.textures.hqPanelBG or WHITE, edgeFile = WHITE, edgeSize = 1 })
-    f:SetBackdropColor(0.05, 0.055, 0.065, 0.97)
-    f:SetBackdropBorderColor(0, 0, 0, 0.9)
+    -- flat look (same as the unit frames): matte panel, neutral 1px line, accent top line
+    f:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
+    f:SetBackdropColor(0.055, 0.060, 0.070, 0.96)
+    f:SetBackdropBorderColor(1, 1, 1, 0.10)
 
     local accent = f:CreateTexture(nil, "ARTWORK", nil, 4)
     accent:SetPoint("TOPLEFT", 1, -1)
     accent:SetPoint("TOPRIGHT", -1, -1)
     accent:SetHeight(2)
     accent:SetTexture(WHITE)
-    Util.SetGradient(accent, "HORIZONTAL", tr, tg, tb, 1, tr, tg, tb, 0.10)
+    accent:SetColorTexture(tr, tg, tb, 0.9)
     f.accent = accent
 
     -- spec icon, left, full height
@@ -406,7 +405,7 @@ function AF:BuildFrame(i)
     local divider = f:CreateTexture(nil, "ARTWORK", nil, 4)
     divider:SetPoint("TOPLEFT", specBg, "TOPRIGHT", 0, 0)
     divider:SetPoint("BOTTOMLEFT", specBg, "BOTTOMRIGHT", 0, 0)
-    divider:SetWidth(2)
+    divider:SetWidth(1)
     divider:SetColorTexture(tr, tg, tb, 0.9)
     f.specDivider = divider
 
@@ -414,7 +413,7 @@ function AF:BuildFrame(i)
     local hp = CreateFrame("StatusBar", nil, f)
     hp:SetPoint("TOPLEFT", specBg, "TOPRIGHT", 3, 0)
     hp:SetPoint("BOTTOMRIGHT", -2, 8)
-    hp:SetStatusBarTexture(JugoUI.Media.textures.hqHealthBar or WHITE)
+    hp:SetStatusBarTexture("Interface/AddOns/JugoUI/Textures/Flat")
     hp:SetStatusBarColor(0.7, 0.7, 0.7)
     hp:SetMinMaxValues(0, 1)
     hp:SetValue(0)
@@ -423,12 +422,12 @@ function AF:BuildFrame(i)
     local hpBg = hp:CreateTexture(nil, "BACKGROUND")
     hpBg:SetAllPoints()
     hpBg:SetTexture(WHITE)
-    hpBg:SetVertexColor(0.08, 0.08, 0.10, 1)
+    hpBg:SetVertexColor(0.095, 0.10, 0.115, 1)
 
     local hpGrad = hp:CreateTexture(nil, "ARTWORK", nil, 1)
     hpGrad:SetAllPoints()
     hpGrad:SetTexture(WHITE)
-    Util.SetGradient(hpGrad, "VERTICAL", 1, 1, 1, 0.10, 0, 0, 0, 0.35)
+    hpGrad:Hide()   -- flat style: no gloss
 
     -- absorb overlay: the shield amount is secret in PvP, but SetValue takes secrets
     local ab = CreateFrame("StatusBar", nil, f)
@@ -635,7 +634,7 @@ function AF:UpdateSpec(i)
     local cc = classFile and Util.ClassColorTable(classFile)
     if cc then
         f.hp:SetStatusBarColor(cc.r, cc.g, cc.b)
-        Util.SetGradient(f.accent, "HORIZONTAL", cc.r, cc.g, cc.b, 1, cc.r, cc.g, cc.b, 0.10)
+        f.accent:SetColorTexture(cc.r, cc.g, cc.b, 0.9)
         f.specDivider:SetColorTexture(cc.r, cc.g, cc.b, 0.9)
     end
     self:UpdateDispelIcon(f, classFile, role)       -- expected dispel: icon now, cooldown on cast
