@@ -7,6 +7,11 @@ local ADDON_NAME, JugoUI = ...
 local Config = JugoUI.Config
 
 Config.CHANGELOG = {
+    {"|cffffcc00v1.7.0|r - Cells", true},
+    {"  |cffffa500~|r Buffs, Debuffs und Unit-Frames wie die Action-Bars: eine Zelle (mattes Feld + 1px-Ring), der Ring traegt den Zustand", false},
+    {"  |cffffa500~|r Unit-Frames: kein Akzentstreifen/Trenner mehr, der Ring zeigt die Einheitenfarbe; schmaler Power-Balken mit Abstand", false},
+    {"  |cffffa500~|r Cast-Bars, Aura-Symbole, PvP-Symbole und Raid-Auren im selben Look", false},
+    {"", false},
     {"|cffffcc00v1.6.1|r - Forever Fix", true},
     {"  |cffff5555*|r Taint-Fehler in Blizzards Gruppen-Frames / Gamepad-Leiste (Compat schrieb in C_Spell, C_UnitAuras, GetSpecialization)", false},
     {"  |cffff5555*|r LibRangeCheck: unbekanntes Event auf Forever; Einstellungs-Panels: kaputte Schriftpfade", false},

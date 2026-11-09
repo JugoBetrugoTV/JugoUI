@@ -369,61 +369,27 @@ function Buffs:StyleAuraButton(button, isDebuff)
         }
     end
 
-    local tr, tg, tb = Theme()
-    if not button.jugoUIBorder then
-        local frame = CreateFrame("Frame", nil, button, "BackdropTemplate")
-        frame:SetPoint("TOPLEFT", -1, 1)
-        frame:SetPoint("BOTTOMRIGHT", 1, -1)
-        frame:SetBackdrop({ edgeFile = WHITE, edgeSize = JugoUI.Px(1) })
-        frame:SetFrameLevel(button:GetFrameLevel() + 1)
-        button.jugoUIBorder = frame
-    end
-    button.jugoUIBorder:Show()
-    if isDebuff then
-        button.jugoUIBorder:SetBackdropBorderColor(0.9, 0.2, 0.2, 1)
-    else
-        button.jugoUIBorder:SetBackdropBorderColor(0.26, 0.27, 0.31, 1)
-    end
+    -- the cell (Util.AddCell): matte body + 1px ring, like an action button. Debuffs tint the ring.
+    Util.AddCell(button)
+    Util.CellShow(button, true)
+    if isDebuff then Util.CellTint(button, 0.9, 0.2, 0.2, 0.95) else Util.CellTint(button) end
 
-    if not button.jugoUIBg then
-        local bg = button:CreateTexture(nil, "BACKGROUND", nil, -8)
-        bg:SetAllPoints()
-        bg:SetColorTexture(0.05, 0.05, 0.08, 0.9)
-        button.jugoUIBg = bg
-    end
-    button.jugoUIBg:Show()
-
-    if parts.icon then
-        parts.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-        parts.icon:ClearAllPoints()
-        parts.icon:SetPoint("TOPLEFT", 2, -2)
-        parts.icon:SetPoint("BOTTOMRIGHT", -2, 2)
-    end
+    if parts.icon then Util.CellIcon(parts.icon, button) end
     if parts.border then parts.border:SetAlpha(0) end
     if parts.symbol then parts.symbol:SetAlpha(0) end
-    if parts.duration then
-        parts.duration:ClearAllPoints()
-        parts.duration:SetPoint("BOTTOM", button, "BOTTOM", 0, 1)
-        parts.duration:SetFont(FONT, 11, "OUTLINE")
-        parts.duration:SetTextColor(1, 1, 1)
-    end
-    if parts.count then
-        parts.count:ClearAllPoints()
-        parts.count:SetPoint("TOPRIGHT", button, "TOPRIGHT", -1, -1)
-        parts.count:SetFont(FONT, 13, "OUTLINE")
-        parts.count:SetTextColor(1, 1, 1)
-    end
+    if parts.duration then Util.CellText(parts.duration, button, "time") end
+    if parts.count then Util.CellText(parts.count, button, "key", 1.1) end
 
     -- debuff border follows the debuff type
     if isDebuff and not updateHooked[button] and type(button.Update) == "function" then
         updateHooked[button] = true
         hooksecurefunc(button, "Update", function(self)
-            if Buffs.mode ~= "styled" or not styled[self] or not self.jugoUIBorder then return end
+            if Buffs.mode ~= "styled" or not styled[self] or not self.jugoCell then return end
             local color = self.debuffType and _G.DebuffTypeColor and _G.DebuffTypeColor[self.debuffType]
             if color then
-                self.jugoUIBorder:SetBackdropBorderColor(color.r, color.g, color.b, 1)
+                Util.CellTint(self, color.r, color.g, color.b, 0.95)
             else
-                self.jugoUIBorder:SetBackdropBorderColor(0.9, 0.2, 0.2, 1)
+                Util.CellTint(self, 0.9, 0.2, 0.2, 0.95)
             end
         end)
     end
@@ -442,8 +408,7 @@ function Buffs:UnstyleAuraButton(button)
     if parts.symbol and s.symbolAlpha then parts.symbol:SetAlpha(s.symbolAlpha) end
     RestoreText(parts.duration, s.duration)
     RestoreText(parts.count, s.count)
-    if button.jugoUIBorder then button.jugoUIBorder:Hide() end
-    if button.jugoUIBg then button.jugoUIBg:Hide() end
+    Util.CellShow(button, false)
 end
 
 -- Every aura button Blizzard currently has (modern + the old global names).

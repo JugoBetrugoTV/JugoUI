@@ -56,7 +56,7 @@ local BLIZZARD_BOSS = { "BossTargetFrameContainer", "Boss1TargetFrame", "Boss2Ta
 local FONT = (JugoUI.Design and JugoUI.Design.font.normal) or Util.NAME_FONT
 local WHITE = "Interface\\Buttons\\WHITE8X8"
 local FLAT = "Interface\\AddOns\\JugoUI\\Textures\\Flat"
-local TOP_ACCENT = 2
+local TOP_ACCENT = 0       -- (no stripe: the frame is a cell, see UF:PaintBorder)
 local PORTRAIT_PAD = 52          -- the portrait block that CreateBaseFrame adds to a "bar width"
 
 local CLASS_ICON_TCOORDS = _G.CLASS_ICON_TCOORDS or {
@@ -160,9 +160,9 @@ function UF:BuildFrame(unit)
     if self:GetSetting("mouseoverHighlight") ~= false then frame:SetHighlightTexture(hover) end
     frame.hoverHL = hover
 
-    local accent = Region(frame, "tex", "ARTWORK", 4)
+    local accent = Region(frame, "tex", "ARTWORK", 4)   -- hidden: kept so older code paths still find it
     accent:SetTexture(WHITE)
-    accent:SetShown(useAccent)
+    accent:Hide()
     frame.accentStripe = accent
 
     if hasPortrait then
@@ -178,8 +178,8 @@ function UF:BuildFrame(unit)
         -- kept for compatibility: ring colour by classification
         local ring = CreateFrame("Frame", nil, pf, "BackdropTemplate")
         ring:SetAllPoints()
-        ring:SetBackdrop({ bgFile = WHITE })
-        ring:SetBackdropColor(0, 0, 0, 0)
+        ring:SetBackdrop({ edgeFile = WHITE, edgeSize = JugoUI.Px(1) })
+        ring:SetBackdropBorderColor(0, 0, 0, 0)   -- tinted for elite / rare / boss only
         frame.portraitBg = ring
 
         local portrait = Region(pf, "tex", "ARTWORK")
@@ -223,7 +223,7 @@ function UF:BuildFrame(unit)
         divider:SetPoint("BOTTOMLEFT", pf, "BOTTOMRIGHT", 0, 0)
         divider:SetWidth(JugoUI.Px(1))
         divider:SetColorTexture(tr, tg, tb, 0.9)
-        divider:SetShown(useAccent)
+        divider:Hide()   -- no divider: the portrait cell and the health cell are separated by a gap
         frame.portraitRing = divider
 
         local rare = Region(frame, "tex", "OVERLAY")
@@ -400,15 +400,19 @@ function UF:Layout(frame, width, height)
     frame.cfgW, frame.cfgH = width, height
     frame:SetSize(total, height)
 
-    local powerH = math.max(4, math.floor(height * 0.12))
-    local bodyH = height - 2 - TOP_ACCENT - powerH
+    -- cell geometry: ring (1) | portrait cell + 1px gap | health cell; a slim power bar underneath,
+    -- separated by a 1px gap. Everything one pixel from the ring, like the icon in an action button.
+    local powerH = math.max(3, math.floor(height * 0.09))
+    local GAP = 1
+    local bodyH = height - 2 - powerH - GAP
     local pW = hasPortrait and bodyH or 0
-    local bodyLeft = hasPortrait and (1 + pW + 2) or 1
+    local bodyLeft = hasPortrait and (1 + pW + GAP) or 1
 
     frame.accentStripe:ClearAllPoints()
     frame.accentStripe:SetPoint("TOPLEFT", 1, -1)
     frame.accentStripe:SetPoint("TOPRIGHT", -1, -1)
-    frame.accentStripe:SetHeight(TOP_ACCENT)
+    frame.accentStripe:SetHeight(1)
+    frame.accentStripe:Hide()
 
     if hasPortrait then
         frame.portraitFrame:SetSize(pW, bodyH)
@@ -419,7 +423,7 @@ function UF:Layout(frame, width, height)
 
     frame.healthBg:ClearAllPoints()
     frame.healthBg:SetPoint("TOPLEFT", frame, "TOPLEFT", bodyLeft, -(1 + TOP_ACCENT))
-    frame.healthBg:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -1, 1 + powerH)
+    frame.healthBg:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -1, 1 + powerH + GAP)
     frame.powerBg:ClearAllPoints()
     frame.powerBg:SetPoint("BOTTOMLEFT", 1, 1)
     frame.powerBg:SetPoint("BOTTOMRIGHT", -1, 1)
@@ -454,6 +458,18 @@ function UF:Layout(frame, width, height)
     frame.factionIcon:SetSize(fi, fi)
     local spec = math.max(14, math.floor(height * 0.34))
     frame.specIcon:SetSize(spec, spec)
+end
+
+-- The ring of a frame: the unit colour while "accentStripe" is on, the neutral ring otherwise;
+-- yellow while the frames are unlocked for moving.
+function UF:PaintBorder(frame)
+    if self.unlocked then
+        frame:SetBackdropBorderColor(1, 1, 0, 1)
+    elseif self:GetSetting("accentStripe") ~= false and frame.unitColor then
+        frame:SetBackdropBorderColor(frame.unitColor[1], frame.unitColor[2], frame.unitColor[3], 0.8)
+    else
+        frame:SetBackdropBorderColor(unpack(JugoUI.Surface.border))
+    end
 end
 
 -- Live resize from the config sliders. `width` is the configured (full) width.
@@ -589,7 +605,6 @@ function UF:UpdatePortrait(unit)
     local style = self:GetSetting("portraitStyle") or "2d"
 
     if frame.portraitModel and style ~= "3d" then frame.portraitModel:Hide() end
-    if frame.portraitRing then frame.portraitRing:SetShown(style ~= "none" and self:GetSetting("accentStripe") ~= false) end
 
     if style == "3d" then
         frame.portrait:Hide()
@@ -776,9 +791,9 @@ function UF:UpdateHealth(unit)
     frame.healthBar:SetStatusBarColor(r, g, b)
     self:UpdateHealPrediction(unit)
 
-    -- signature accents follow the unit colour
-    frame.accentStripe:SetColorTexture(r, g, b, 0.9)
-    if frame.portraitRing then frame.portraitRing:SetColorTexture(r, g, b, 0.9) end
+    -- the ring follows the unit colour (setting "Klassenfarben-Akzente")
+    frame.unitColor = { r, g, b }
+    self:PaintBorder(frame)
 
     -- big abbreviated value + small percent line; a secret value shows percent only
     if unit == "targettarget" or unit == "focustarget" then
@@ -875,8 +890,7 @@ function UF:UpdateLevel(unit)
         elseif elite then frame.portraitBg:SetBackdropBorderColor(1, 0.85, 0, 1)
         elseif rare then frame.portraitBg:SetBackdropBorderColor(0.7, 0.7, 1, 1)
         else
-            local r, g, b = UnitColor(unit)
-            frame.portraitBg:SetBackdropBorderColor(r * 0.6, g * 0.6, b * 0.6, 1)
+            frame.portraitBg:SetBackdropBorderColor(0, 0, 0, 0)
         end
     end
 end
@@ -1256,7 +1270,7 @@ function UF:LockFrames()
     local tr, tg, tb = Theme()
     for _, frame in pairs(self.frames) do
         if frame.unlockOverlay then frame.unlockOverlay:Hide() end
-        frame:SetBackdropBorderColor(unpack(JugoUI.Surface.border))
+        self:PaintBorder(frame)
         if frame._unlockShown then
             frame._unlockShown = nil
             self:ApplyVisibility()
@@ -1319,10 +1333,8 @@ function UF:ApplySettings()
     if not (wasLive and self.live) then return end
     local tr, tg, tb, ta = Theme()
     for unit, frame in pairs(self.frames) do
-        if not self.unlocked then frame:SetBackdropBorderColor(unpack(JugoUI.Surface.border)) end
+        self:PaintBorder(frame)
         self:ApplyBarStyle(frame)
-        frame.accentStripe:SetShown(self:GetSetting("accentStripe") ~= false)
-        if frame.portraitRing then frame.portraitRing:SetShown(self:GetSetting("accentStripe") ~= false) end
     end
     self:ApplyVisibility()
     self:HideBlizzard()

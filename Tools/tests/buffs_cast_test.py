@@ -259,11 +259,11 @@ check("default mover spots", mb.__points.TOPRIGHT[4] == -205 and mb.__points.TOP
 check("Config finds the movers by name", B.buffMover == mb and B.debuffMover == md)
 
 local bb = BuffFrame.auraFrames[1]
-check("aura buttons styled", bb.jugoUIBorder and bb.jugoUIBorder:IsShown() and bb.jugoUIBg and bb.Icon.__tex8[1] == 0.08 and bb.Border.__alpha == 0
-  and bb.Duration.__font[2] == 11 and bb.Count.__font[2] == 13, bb.Icon.__tex8 and bb.Icon.__tex8[1])
-check("buff border themed, debuff border red", bb.jugoUIBorder.__bdb[4] == 1 and DebuffFrame.auraFrames[1].jugoUIBorder.__bdb[1] == 0.9)
+check("aura buttons styled", bb.jugoCell and bb.jugoCell.ring:IsShown() and bb.jugoCell.bg and bb.Icon.__tex8[1] == 0.08 and bb.Border.__alpha == 0
+  and bb.Duration.__font[2] == 11 and bb.Count.__font[2] == 12, bb.Icon.__tex8 and bb.Icon.__tex8[1])
+check("buff border themed, debuff border red", bb.jugoCell.ring.__ct[1] == 1 and DebuffFrame.auraFrames[1].jugoCell.ring.__ct[1] == 0.9)
 DebuffFrame.auraFrames[1].debuffType = "Magic"; DebuffFrame.auraFrames[1].Update(DebuffFrame.auraFrames[1])
-check("debuff border follows the type", DebuffFrame.auraFrames[1].jugoUIBorder.__bdb[3] == 1)
+check("debuff border follows the type", DebuffFrame.auraFrames[1].jugoCell.ring.__ct[3] == 1)
 
 P.buffs.buffScale = 150; P.buffs.buffSize = 40; P.buffs.buffMoverWidth = 400
 B:ApplySettings()
@@ -309,10 +309,10 @@ check("clipping off: auras come back, ticker stops", outside.__alpha == 1 and __
 
 step("== Buffs styling toggle")
 P.buffs.styleBlizzard = false; B:ApplySettings()
-check("styling off hands the buttons back", bb.Border.__alpha == 1 and bb.Icon.__tex8[1] == 0 and bb.Icon.__tex8[2] == 0 and bb.Duration.__font[2] == 11 and bb.Count.__font[2] == 14 and not bb.jugoUIBorder:IsShown(), bb.Border.__alpha)
+check("styling off hands the buttons back", bb.Border.__alpha == 1 and bb.Icon.__tex8[1] == 0 and bb.Icon.__tex8[2] == 0 and bb.Duration.__font[2] == 11 and bb.Count.__font[2] == 14 and not bb.jugoCell.ring:IsShown(), bb.Border.__alpha)
 check("original icon anchors back", bb.Icon.__points.TOPLEFT[2] == bb and bb.Duration.__points.TOP[2] == bb)
 P.buffs.styleBlizzard = true; B:ApplySettings()
-check("styling on again", bb.Border.__alpha == 0 and bb.jugoUIBorder:IsShown())
+check("styling on again", bb.Border.__alpha == 0 and bb.jugoCell.ring:IsShown())
 
 step("== Buffs: PlayerBuffs hides, module off, defaults")
 P.playerBuffs.hideBlizzardWhenOff = true; PB:ApplySettings()
@@ -378,7 +378,7 @@ check("icon content", i1:IsShown() and i1.texture.__texture == 11 and i1.stacks.
 check("plain cooldown fallback", i1.cooldown.__cd and i1.cooldown.__cd[1] == 970 and i1.cooldown.__cd[2] == 60, i1.cooldown.__cd and i1.cooldown.__cd[1])
 check("secret aura data tolerated", PB.buffIcons[2]:IsShown() and PB.buffIcons[2].stacks.__text == "" and PB.buffIcons[2].cooldown.__cd == nil)
 check("grows left, wraps after 12", i1.__points.TOPRIGHT[4] == 0 and PB.buffIcons[2].__points.TOPRIGHT[4] == -36 and i13.__points.TOPRIGHT[4] == 0 and i13.__points.TOPRIGHT[5] == -36)
-check("debuff border by type", PB.debuffIcons[1].__bdb[3] == 1 and PB.debuffIcons[2].__bdb[1] == 0.8)
+check("debuff border by type", PB.debuffIcons[1].jugoCell.ring.__ct[3] == 1 and PB.debuffIcons[2].jugoCell.ring.__ct[1] == 0.8)
 check("unit-filtered UNIT_AURA", PB.auraFrame.__events.UNIT_AURA == true and PB.auraFrame.__unitFilter[1] == "player")
 __timers = {}
 fireUnit("UNIT_AURA", "player"); fireUnit("UNIT_AURA", "player"); fireUnit("UNIT_AURA", "player")

@@ -127,34 +127,13 @@ function AB:StyleButton(button)
     end
     local tr, tg, tb = Theme()
 
-    -- flat style: a hairline ring, a matte background (no shadow); all ours, hidden again on restore
-    if not button.jugoUIShadow then
-        local shadow = button:CreateTexture(nil, "BACKGROUND", nil, -2)
-        shadow:SetPoint("TOPLEFT", -4, 4)
-        shadow:SetPoint("BOTTOMRIGHT", 4, -4)
-        shadow:SetColorTexture(0, 0, 0, 0)
-        button.jugoUIShadow = shadow
+    -- the cell look (Util.AddCell): matte body + 1px ring; all ours, hidden again on restore
+    local cell = Util.AddCell(button)
+    button.jugoUIGlow, button.jugoUIBg = cell.ring, cell.bg
+    Util.CellShow(button, true)
+    Util.CellTint(button)
 
-        local glow = button:CreateTexture(nil, "BACKGROUND", nil, -1)
-        glow:SetPoint("TOPLEFT", -1, 1)
-        glow:SetPoint("BOTTOMRIGHT", 1, -1)
-        glow:SetColorTexture(1, 1, 1, 0.12)   -- the 1px ring around the button
-        button.jugoUIGlow = glow
-
-        local bg = button:CreateTexture(nil, "BACKGROUND", nil, 0)
-        bg:SetAllPoints()
-        bg:SetColorTexture(0.07, 0.075, 0.09, 0.95)
-        button.jugoUIBg = bg
-    end
-    button.jugoUIShadow:Show(); button.jugoUIGlow:Show(); button.jugoUIBg:Show()
-    button.jugoUIGlow:SetVertexColor(1, 1, 1, 0.12)
-
-    if parts.icon then
-        parts.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-        parts.icon:ClearAllPoints()
-        parts.icon:SetPoint("TOPLEFT", 1, -1)
-        parts.icon:SetPoint("BOTTOMRIGHT", -1, 1)
-    end
+    if parts.icon then Util.CellIcon(parts.icon, button) end
 
     -- Blizzard's frame art and hover effects off
     if parts.normal then parts.normal:SetAlpha(0) end
@@ -164,18 +143,11 @@ function AB:StyleButton(button)
     if parts.checked then parts.checked:SetVertexColor(tr, tg, tb, 0.35) end
 
     if parts.hotkey then
-        parts.hotkey:ClearAllPoints()
-        parts.hotkey:SetPoint("TOPRIGHT", -2, -2)
-        parts.hotkey:SetFont(FONT, 11, "OUTLINE")
+        Util.CellText(parts.hotkey, button, "key")
         parts.hotkey:SetTextColor(0.9, 0.9, 0.9)
         parts.hotkey:SetJustifyH("RIGHT")
     end
-    if parts.count then
-        parts.count:ClearAllPoints()
-        parts.count:SetPoint("BOTTOMRIGHT", -2, 2)
-        parts.count:SetFont(FONT, 13, "OUTLINE")
-        parts.count:SetTextColor(1, 1, 1)
-    end
+    if parts.count then Util.CellText(parts.count, button, "count") end
     if parts.macro then parts.macro:SetFont(FONT, 10, "OUTLINE") end
     if parts.cooldown then
         parts.cooldown:SetDrawEdge(false)
@@ -206,9 +178,7 @@ function AB:UnstyleButton(button)
         if s.cooldown.edge ~= nil then p.cooldown:SetDrawEdge(s.cooldown.edge) end
         if s.cooldown.bling ~= nil then p.cooldown:SetDrawBling(s.cooldown.bling) end
     end
-    if button.jugoUIShadow then button.jugoUIShadow:Hide() end
-    if button.jugoUIGlow then button.jugoUIGlow:Hide() end
-    if button.jugoUIBg then button.jugoUIBg:Hide() end
+    Util.CellShow(button, false)
     button:SetAlpha(1)
 end
 
@@ -441,7 +411,7 @@ end
 function AB:ApplyThemeBorder()
     local tr, tg, tb = Theme()
     for button, s in pairs(self.styledButtons) do
-        if button.jugoUIGlow then button.jugoUIGlow:SetVertexColor(1, 1, 1, 0.12) end
+        -- (the ring stays neutral)
         if s.parts.checked then s.parts.checked:SetVertexColor(tr, tg, tb, 0.35) end
     end
 end

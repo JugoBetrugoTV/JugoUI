@@ -81,7 +81,7 @@ function Kit.CreateIconSlot(parent, name, size, border, edge)
     local slot = CreateFrame("Frame", name, parent, "BackdropTemplate")
     slot:SetSize(size, size)
     slot:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = edge })
-    slot:SetBackdropColor(0.03, 0.03, 0.05, 0.95)
+    slot:SetBackdropColor(unpack(JugoUI.Surface.cell))
     if border then slot:SetBackdropBorderColor(border[1], border[2], border[3], border[4] or 1) end
 
     local icon = slot:CreateTexture(nil, "ARTWORK")

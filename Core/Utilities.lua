@@ -60,12 +60,86 @@ end
 -- Surfaces every frame-like module shares (unit / raid / arena frames, cast bars, panels, bags).
 -- One place to restyle them; Design.lua re-exports the table as Design.surface.
 Util.Surface = {
-    frame   = { 0.055, 0.060, 0.070, 0.96 },   -- matte body of a frame
-    border  = { 1, 1, 1, 0.10 },               -- neutral 1px line
+    cell    = { 0.070, 0.075, 0.090, 0.95 },   -- matte body of a cell (action button, aura, frame ...)
+    ring    = { 1, 1, 1, 0.12 },               -- the 1px ring around a cell
+    frame   = { 0.070, 0.075, 0.090, 0.95 },   -- = cell: a unit frame is one big cell
+    border  = { 1, 1, 1, 0.12 },               -- = ring, for frames drawn with a backdrop border
     barBg   = { 0.095, 0.100, 0.115, 0.95 },   -- empty part of a health bar
     powerBg = { 0.075, 0.080, 0.095, 0.95 },   -- empty part of a power bar
+    -- unit state colours shared by frames and auras
+    active  = 0.35,                            -- alpha of the accent on a checked / active cell
 }
 JugoUI.Surface = Util.Surface
+
+-- ---------------------------------------------------------------------------
+-- The cell: ONE look for everything icon-like and frame-like (action buttons, buffs, debuffs,
+-- aura icons on unit frames, unit frames themselves ...): a matte body, a 1px ring around it,
+-- the content inset by one pixel. The ring is tinted for state (quality, dispel type, threat,
+-- class, "checked"); everything else stays neutral. This is the action-bar look.
+-- ---------------------------------------------------------------------------
+function Util.AddCell(frame)
+    if frame.jugoCell then return frame.jugoCell end
+    local S = Util.Surface
+    local px = Util.Px(1)
+    local ring = frame:CreateTexture(nil, "BACKGROUND", nil, -7)
+    ring:SetPoint("TOPLEFT", -px, px)
+    ring:SetPoint("BOTTOMRIGHT", px, -px)
+    ring:SetColorTexture(S.ring[1], S.ring[2], S.ring[3], S.ring[4])
+    local bg = frame:CreateTexture(nil, "BACKGROUND", nil, -6)
+    bg:SetAllPoints()
+    bg:SetColorTexture(S.cell[1], S.cell[2], S.cell[3], S.cell[4])
+    frame.jugoCell = { ring = ring, bg = bg }
+    return frame.jugoCell
+end
+
+-- Tint the ring (r, g, b, a) or give it back its neutral colour (no arguments).
+function Util.CellTint(frame, r, g, b, a)
+    local cell = frame and frame.jugoCell
+    if not cell then return end
+    if r == nil then
+        local S = Util.Surface.ring
+        cell.ring:SetColorTexture(S[1], S[2], S[3], S[4])
+    else
+        cell.ring:SetColorTexture(r, g, b, a or 0.9)
+    end
+end
+
+function Util.CellShow(frame, shown)
+    local cell = frame and frame.jugoCell
+    if not cell then return end
+    cell.ring:SetShown(shown and true or false)
+    cell.bg:SetShown(shown and true or false)
+end
+
+-- An icon inside a cell: cropped like a spell icon, one pixel from the ring.
+function Util.CellIcon(icon, frame, inset)
+    if not icon then return end
+    local d = Util.Px(inset or 1)
+    icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    icon:ClearAllPoints()
+    icon:SetPoint("TOPLEFT", frame, "TOPLEFT", d, -d)
+    icon:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -d, d)
+end
+
+-- The corner texts of a cell, sized for the cell. kind: "count" (bottom right, the big stack /
+-- item count), "key" (top right: key binding, aura stack), "time" (bottom centre: remaining time),
+-- "name" (bottom centre, small: macro name).
+local CELL_TEXT = {
+    count = { "BOTTOMRIGHT", -2, 2, 13 },
+    key   = { "TOPRIGHT", -2, -2, 11 },
+    time  = { "BOTTOM", 0, 2, 11 },
+    name  = { "BOTTOM", 0, 2, 10 },
+}
+function Util.CellText(fs, frame, kind, sizeScale)
+    if not fs then return end
+    local def = CELL_TEXT[kind]
+    if not def then return end
+    local font = (JugoUI.Design and JugoUI.Design.font.normal) or "Fonts/ARIALN.TTF"
+    fs:ClearAllPoints()
+    fs:SetPoint(def[1], frame, def[1], def[2], def[3])
+    fs:SetFont(font, math.max(8, math.floor(def[4] * (sizeScale or 1) + 0.5)), "OUTLINE")
+    fs:SetTextColor(1, 1, 1)
+end
 
 -- ---------------------------------------------------------------------------
 -- Aura query safety (Retail 12.1)
@@ -632,7 +706,8 @@ end
 
 function Util.IconBorderColor()
     if Util.IsFlat() then
-        return 0, 0, 0, 1
+        local r = Util.Surface.ring            -- the cell ring (action-bar look)
+        return r[1], r[2], r[3], r[4]
     end
     local r, g, b = Util.GetThemeColor()
     return r, g, b, 0.9

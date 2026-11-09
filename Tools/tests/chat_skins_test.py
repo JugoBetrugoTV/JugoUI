@@ -337,7 +337,7 @@ eb:ClearAllPoints(); ChatEdit_DeactivateChat({})
 check("other edit boxes are left alone", not eb.__points.BOTTOMLEFT)
 C:AnchorEditBox()
 eb.__hs.OnEditFocusGained[1](eb); check("focus brightens the border", eb.JugoBG.__bdb[4] == 0.75)
-eb.__hs.OnEditFocusLost[1](eb); check("blur dims it", eb.JugoBG.__bdb[4] == 0.10)
+eb.__hs.OnEditFocusLost[1](eb); check("blur dims it", eb.JugoBG.__bdb[4] == 0.12)
 noErrors("editbox")
 
 -- ============================================================================ settings

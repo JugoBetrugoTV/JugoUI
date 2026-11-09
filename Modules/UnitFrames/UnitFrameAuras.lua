@@ -166,22 +166,12 @@ end
 -- ---- icons ---------------------------------------------------------------------------------------
 function UF:CreateAuraIcon(parent, size, isDebuff)
     local tr, tg, tb = Theme()
-    local icon = CreateFrame("Frame", nil, parent, "BackdropTemplate")
+    local icon = CreateFrame("Frame", nil, parent)
     icon:SetSize(size, size)
-    icon:SetBackdrop({ bgFile = WHITE })
-    icon:SetBackdropColor(0.03, 0.03, 0.05, 0.9)
-
-    icon.shadow = icon:CreateTexture(nil, "BACKGROUND", nil, -2)
-    icon.shadow:SetPoint("TOPLEFT", -3, 3)
-    icon.shadow:SetPoint("BOTTOMRIGHT", 3, -3)
-    icon.shadow:SetTexture(MediaTex("hqShadow") or MediaTex("glow"))
-    icon.shadow:SetVertexColor(0, 0, 0, 0)
-
-    icon.glowColor = icon:CreateTexture(nil, "BACKGROUND", nil, -1)
-    icon.glowColor:SetPoint("TOPLEFT", -2, 2)
-    icon.glowColor:SetPoint("BOTTOMRIGHT", 2, -2)
-    icon.glowColor:SetTexture(MediaTex("hqGlow") or MediaTex("glow"))
-    if isDebuff then icon.glowColor:SetVertexColor(0.8, 0.15, 0.15, 0.4) else icon.glowColor:SetVertexColor(tr, tg, tb, 0.25) end
+    -- the cell (Util.AddCell): matte body + 1px ring. The ring carries the state: dispel type on
+    -- debuffs, "purgeable" on buffs. Nothing else is painted around the icon.
+    Util.AddCell(icon)
+    if isDebuff then Util.CellTint(icon, 0.8, 0.2, 0.2, 0.95) else Util.CellTint(icon) end
 
     -- gold glow whose alpha comes from the SECRET "important spell" boolean
     icon.impGlow = icon:CreateTexture(nil, "OVERLAY", nil, 5)
@@ -193,9 +183,7 @@ function UF:CreateAuraIcon(parent, size, isDebuff)
     icon.impGlow:SetAlpha(0)
 
     icon.texture = icon:CreateTexture(nil, "ARTWORK")
-    icon.texture:SetPoint("TOPLEFT", 1, -1)
-    icon.texture:SetPoint("BOTTOMRIGHT", -1, 1)
-    icon.texture:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    Util.CellIcon(icon.texture, icon)
 
     local cd = CreateFrame("Cooldown", nil, icon, "CooldownFrameTemplate")
     cd:SetAllPoints(icon.texture)
@@ -207,17 +195,8 @@ function UF:CreateAuraIcon(parent, size, isDebuff)
     Util.StyleCooldownText(cd, size)
     icon.cd = cd
 
-    local gloss = icon:CreateTexture(nil, "OVERLAY", nil, 1)
-    gloss:SetPoint("TOPLEFT", 1, -1)
-    gloss:SetPoint("BOTTOMRIGHT", -1, 1)
-    gloss:SetTexture(WHITE)
-    Util.SetGradient(gloss, "VERTICAL", 1, 1, 1, 0.15, 0, 0, 0, 0)
-
     icon.stacks = icon:CreateFontString(nil, "OVERLAY")
-    icon.stacks:SetFont(FONT, 12, "OUTLINE")
-    icon.stacks:SetPoint("TOPRIGHT", 1, 1)
-    icon.stacks:SetShadowOffset(1, -1)
-    icon.stacks:SetShadowColor(0, 0, 0, 1)
+    Util.CellText(icon.stacks, icon, "key", 1.1)
 
     icon:EnableMouse(true)
     icon:SetScript("OnEnter", function(self)
@@ -323,13 +302,13 @@ function UF:FillAuras(frame, unit, isDebuff, show, maxIcons, size, perRow, ownOn
         if isDebuff then
             local dn = Util.Plain(data.dispelName)
             local c = dn and _G.DebuffTypeColor and _G.DebuffTypeColor[dn]
-            if c then icon:SetBackdropBorderColor(c.r, c.g, c.b, 1) else icon:SetBackdropBorderColor(0.8, 0.2, 0.2, 1) end
+            if c then Util.CellTint(icon, c.r, c.g, c.b, 0.95) else Util.CellTint(icon, 0.8, 0.2, 0.2, 0.95) end
         else
             -- purgeable buffs light up (isStealable can be secret -> Plain)
             if self:GetSetting("purgeHighlight") ~= false and Util.Plain(data.isStealable) then
-                icon:SetBackdropBorderColor(0.35, 0.75, 1, 1)
+                Util.CellTint(icon, 0.35, 0.75, 1, 0.95)
             else
-                icon:SetBackdropBorderColor(tr, tg, tb, 0.8)
+                Util.CellTint(icon)
             end
         end
 
@@ -473,8 +452,8 @@ function UF:EnsureUnitCast(frame)
     local h = SubTable(self, "castbarHeight")[unit] or (unit == "focus" and 20 or 18)
     castBg:SetSize(w, h)
     castBg:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = JugoUI.Px(1) })
-    castBg:SetBackdropColor(0.05, 0.05, 0.08, 0.95)
-    castBg:SetBackdropBorderColor(tr, tg, tb, 0.8)
+    castBg:SetBackdropColor(unpack(JugoUI.Surface.cell))
+    castBg:SetBackdropBorderColor(unpack(JugoUI.Surface.border))
     castBg:SetFrameStrata("MEDIUM")
     castBg:SetMovable(true)
     castBg:EnableMouse(false)
@@ -609,8 +588,11 @@ function UF:StartCast(unit)
     elseif not notInterruptible then
         frame.castShield:Hide()
     end
-    castBg:SetBackdropBorderColor((not secret and notInterruptible) and 0.5 or 0.1, (not secret and notInterruptible) and 0.5 or 0.1,
-        (not secret and notInterruptible) and 0.5 or 0.12, 1)
+    if not secret and notInterruptible then
+        castBg:SetBackdropBorderColor(0.6, 0.6, 0.65, 1)      -- cannot be interrupted: a lighter ring
+    else
+        castBg:SetBackdropBorderColor(unpack(JugoUI.Surface.border))
+    end
     castBg:Show()
 end
 
@@ -677,7 +659,7 @@ function UF:LockCastbars(silent)
         if c then
             c:EnableMouse(false)
             c:Hide()
-            c:SetBackdropBorderColor(tr, tg, tb, 0.8)
+            c:SetBackdropBorderColor(unpack(JugoUI.Surface.border))
             c.resizeHandle:Hide()
             if c.unlockLabel then c.unlockLabel:Hide() end
         end

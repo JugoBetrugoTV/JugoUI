@@ -141,6 +141,40 @@ check("enter / leave exist", type(JugoUI_OnAddonCompartmentEnter) == "function" 
 local ok = pcall(JugoUI_OnAddonCompartmentEnter, "JugoUI", nil)
 check("enter without a button does not raise", ok)
 
+-- the cell helper (the action-bar look shared by every icon-like thing)
+local FM = getmetatable(UIParent)
+FM.SetColorTexture = function(s, r, g, b, a2) s.__ct = { r, g, b, a2 } end
+FM.SetPoint = function(s, p, rel, rp, x, y) s.__points = s.__points or {}; s.__points[p] = { p, rel, rp, x, y } end
+FM.SetTexCoord = function(s, ...) s.__tex8 = { ... } end
+FM.SetFont = function(s, p, z, f) s.__font = { p, z, f } end
+FM.ClearAllPoints = function(s) s.__points = {} end
+FM.SetShown = function(s, v) s.__shown = v and true or false end
+FM.IsShown = function(s) return s.__shown ~= false end
+local cf = CreateFrame("Frame")
+local cell = Util.AddCell(cf)
+check("AddCell builds ring + body and remembers them", cell and cell.ring and cell.bg and cf.jugoCell == cell)
+check("AddCell is idempotent", Util.AddCell(cf) == cell)
+check("ring and body use the surface tokens", cell.ring.__ct[1] == J.Surface.ring[1] and cell.ring.__ct[4] == J.Surface.ring[4] and cell.bg.__ct[4] == J.Surface.cell[4])
+Util.CellTint(cf, 0.2, 0.4, 0.6, 0.9)
+check("CellTint colours the ring", cell.ring.__ct[1] == 0.2 and cell.ring.__ct[3] == 0.6 and cell.ring.__ct[4] == 0.9)
+Util.CellTint(cf)
+check("CellTint() gives the neutral ring back", cell.ring.__ct[1] == J.Surface.ring[1] and cell.ring.__ct[4] == J.Surface.ring[4])
+Util.CellShow(cf, false)
+check("CellShow(false) hides both", not cell.ring:IsShown() and not cell.bg:IsShown())
+Util.CellShow(cf, true)
+check("CellShow(true) shows both", cell.ring:IsShown() and cell.bg:IsShown())
+check("CellTint / CellShow on a frame without a cell do nothing", pcall(Util.CellTint, CreateFrame("Frame"), 1, 1, 1) and pcall(Util.CellShow, CreateFrame("Frame"), true))
+local icon = cf:CreateTexture()
+Util.CellIcon(icon, cf)
+check("CellIcon crops and insets by one pixel", icon.__tex8 and icon.__tex8[1] == 0.08 and icon.__points.TOPLEFT[4] == 1 and icon.__points.BOTTOMRIGHT[5] == 1)
+local fs = cf:CreateFontString()
+Util.CellText(fs, cf, "count")
+check("CellText count: bottom right, 13", fs.__font[2] == 13 and fs.__font[3] == "OUTLINE" and fs.__points.BOTTOMRIGHT ~= nil)
+Util.CellText(fs, cf, "time", 0.5)
+check("CellText scales the size and moves the text", fs.__font[2] == 6 or fs.__font[2] == 8, fs.__font[2])
+check("CellText: unknown kind is ignored", pcall(Util.CellText, fs, cf, "nonsense"))
+check("IconBorderColor is the ring in the flat style", select(1, Util.IconBorderColor()) == J.Surface.ring[1] and select(4, Util.IconBorderColor()) == J.Surface.ring[4])
+
 print(string.format("[smooth] %d passed, %d failed", passes, fails))
 __fails = fails
 """)

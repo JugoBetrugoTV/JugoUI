@@ -5,6 +5,43 @@ Jede Version trägt einen Namen: `vX.Y.Z "Name"`.
 
 ---
 
+## v1.7.0 "Cells" (2026-11-09)
+
+Buffs, Debuffs und Unit-Frames sind komplett nach dem Vorbild der Action-Bars neu aufgebaut: ein
+gemeinsamer Aufbau, die **Zelle**, fuer alles, was ein Symbol oder ein Frame ist.
+
+### Die Zelle (`Util.AddCell`, `Util.CellTint`, `Util.CellIcon`, `Util.CellText`)
+- Mattes Fuellung (`Surface.cell`) und ein **1px-Ring** (`Surface.ring`) um das Symbol; der Inhalt
+  sitzt einen Pixel vom Ring entfernt und ist wie ein Zauber-Symbol zugeschnitten.
+- Der Ring traegt den Zustand: Debuff-Typ, "abziehbar", Qualitaet, Klasse, Bedrohung. Alles andere
+  bleibt neutral. Kein Schatten, kein Leuchten, kein Verlauf, kein zweiter Rand.
+- Die Ecktexte sind einheitlich: Stapel/Taste oben rechts, Anzahl unten rechts, Restzeit unten mittig.
+- Neue Flaechen-Token: `Surface.cell`, `Surface.ring`; `Surface.frame` und `Surface.border` zeigen
+  darauf, damit alle Frames dieselben Werte haben.
+
+### Changed
+- **Action-Bars** (Blizzard-Leisten und eigene Leisten): bauen die Zelle ueber den Helper statt von Hand;
+  Aussehen unveraendert, die eigenen Leisten bekommen den Ring statt des schwarzen Rahmens.
+- **Buffs/Debuffs**: Blizzards Buff-/Debuff-Buttons, der Aura-Container und der eigene Renderer
+  (PlayerBuffs) benutzen die Zelle; Debuffs faerben den Ring (rot, oder nach Debuff-Typ).
+- **Unit-Frames**: der Frame ist eine Zelle. Der Akzentstreifen oben und der Trenner neben dem
+  Portrait entfallen; stattdessen traegt der **Ring die Einheitenfarbe** (Einstellung
+  "Klassenfarben-Akzente", gelb beim Entsperren). Portrait-Zelle, 1px Abstand, Lebens-Zelle; darunter
+  ein schmaler Power-Balken mit 1px Abstand. Das Portrait hat nur bei Elite / Selten / Boss einen
+  eigenen farbigen Ring. Aura-Symbole an den Frames sitzen in der Zelle (vorher ohne sichtbaren Rand).
+- **Cast-Bars** (Spieler/Ziel/Fokus und die an den Unit-Frames): gleiche Zelle, kein Trenner mehr;
+  "nicht unterbrechbar" zeigt einen helleren Ring.
+- Symbole der PvP-Module (Trinkets, Immunitaeten, Kick-Sperre ...), der Party-Cooldowns und der
+  Raid-Frame-Auren nutzen dieselben Flaechenwerte; `Util.IconBorderColor()` gibt den neutralen Ring
+  zurueck statt Schwarz.
+
+### Hinweise
+- Nichts davon wurde im Spiel gesehen. Wer das alte Aussehen der Unit-Frames mochte: "Klassenfarben-
+  Akzente" ausschalten macht den Ring neutral.
+- Tests: 6 neue Pruefungen fuer das Frame-Verhalten und 14 fuer den Zellen-Helper.
+
+---
+
 ## v1.6.1 "Forever Fix" (2026-11-09)
 
 Fehlerberichte aus WoW Forever (1.60): Taint-Fehler in Blizzards Gruppen-Frames und Gamepad-Leiste,

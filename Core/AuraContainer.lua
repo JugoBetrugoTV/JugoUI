@@ -78,15 +78,11 @@ local function InitButton(button, cfg)
     button:SetSize(size, size)
 
     -- JugoUI look: black 1px frame behind a cropped icon
-    local bg = button:CreateTexture(nil, "BACKGROUND", nil, -8)
-    bg:SetAllPoints()
-    bg:SetColorTexture(0, 0, 0, 1)
-    button.jugoBG = bg
+    local cell = JugoUI.Util.AddCell(button)
+    button.jugoBG = cell.bg
 
     local icon = button:CreateTexture(nil, "ARTWORK")
-    icon:SetPoint("TOPLEFT", 1, -1)
-    icon:SetPoint("BOTTOMRIGHT", -1, 1)
-    icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    JugoUI.Util.CellIcon(icon, button)
     button.Icon = icon
     button:SetIcon(icon)
 
@@ -104,9 +100,7 @@ local function InitButton(button, cfg)
     textHolder:SetAllPoints()
     textHolder:SetFrameLevel(cd:GetFrameLevel() + 5)
     local count = textHolder:CreateFontString(nil, "OVERLAY")
-    count:SetFont(FONT, size > 30 and 11 or 9, "OUTLINE")
-    count:SetPoint("BOTTOMRIGHT", -1, 1)
-    count:SetTextColor(1, 1, 1)
+    JugoUI.Util.CellText(count, textHolder, "count", size > 30 and 0.9 or 0.7)
     button.Count = count
     button:SetApplicationCount(count)
 

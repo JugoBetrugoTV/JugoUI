@@ -166,7 +166,7 @@ function CastBar:CreateBar(unit)
     local iconBg = CreateFrame("Frame", nil, frame, "BackdropTemplate")
     iconBg:SetPoint("LEFT", 4, 0)
     iconBg:SetBackdrop({ bgFile = WHITE })
-    iconBg:SetBackdropColor(0.03, 0.03, 0.05, 1)
+    iconBg:SetBackdropColor(unpack(JugoUI.Surface.cell))
     frame.iconBg = iconBg
 
     local icon = iconBg:CreateTexture(nil, "ARTWORK")
@@ -319,7 +319,7 @@ function CastBar:Layout(frame)
 
     frame.iconBg:SetSize(iconSize, height)
     frame.iconBg:SetShown(showIcon)
-    frame.iconDivider:SetShown(showIcon)
+    frame.iconDivider:Hide()   -- no divider: icon cell and bar are separated by a gap
 
     local bar = frame.bar
     bar:ClearAllPoints()
@@ -349,7 +349,6 @@ function CastBar:Style(frame)
     frame:SetBackdropBorderColor(0, 0, 0, 0.9)
 
     local tr, tg, tb = Theme()
-    frame.iconDivider:SetColorTexture(tr, tg, tb, 0.9)
     -- a running cast keeps its interrupt colours
     if not frame.mode then
         Util.SetGradient(frame.glow, "HORIZONTAL", tr, tg, tb, 1, tr, tg, tb, 0.12)

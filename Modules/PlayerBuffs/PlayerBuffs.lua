@@ -159,18 +159,12 @@ function PB:CreateIcon(kind)
 
     local icon = CreateFrame("Button", nil, parent, "BackdropTemplate")
     icon:SetSize(size, size)
-    icon:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = JugoUI.Px(1) })
-    icon:SetBackdropColor(0, 0, 0, 0.9)
-    if kind == "buff" then
-        icon:SetBackdropBorderColor(Util.IconBorderColor())
-    else
-        icon:SetBackdropBorderColor(0.8, 0.2, 0.2, 1)    -- debuffs stay red (semantic)
-    end
+    -- the cell (Util.AddCell): matte body + 1px ring; debuffs tint it (red unless a dispel type says otherwise)
+    Util.AddCell(icon)
+    if kind == "buff" then Util.CellTint(icon) else Util.CellTint(icon, 0.8, 0.2, 0.2, 0.95) end
 
     icon.texture = icon:CreateTexture(nil, "ARTWORK")
-    icon.texture:SetPoint("TOPLEFT", 2, -2)
-    icon.texture:SetPoint("BOTTOMRIGHT", -2, 2)
-    icon.texture:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    Util.CellIcon(icon.texture, icon)
 
     -- native countdown numbers come from the duration OBJECT, so they work even
     -- when the aura's expirationTime is secret
@@ -187,9 +181,7 @@ function PB:CreateIcon(kind)
     holder:SetAllPoints()
     holder:SetFrameLevel(cooldown:GetFrameLevel() + 5)
     icon.stacks = holder:CreateFontString(nil, "OVERLAY")
-    icon.stacks:SetFont(FONT, size > 30 and 11 or 9, "OUTLINE")
-    icon.stacks:SetPoint("TOPRIGHT", -1, -1)
-    icon.stacks:SetTextColor(1, 1, 1)
+    Util.CellText(icon.stacks, holder, "key", size > 30 and 1 or 0.8)
 
     icon:EnableMouse(not self.unlocked)
     icon:SetScript("OnEnter", function(self2)
@@ -260,9 +252,9 @@ function PB:UpdateIcons(kind)
             local dn = Util.Plain(data.dispelName)
             local color = dn and _G.DebuffTypeColor and _G.DebuffTypeColor[dn]
             if color then
-                icon:SetBackdropBorderColor(color.r, color.g, color.b, 1)
+                Util.CellTint(icon, color.r, color.g, color.b, 0.95)
             else
-                icon:SetBackdropBorderColor(0.8, 0.2, 0.2, 1)
+                Util.CellTint(icon, 0.8, 0.2, 0.2, 0.95)
             end
         end
 
@@ -344,7 +336,7 @@ function PB:ApplyLayout()
             icon.stacks:SetFont(FONT, m.size > 30 and 11 or 9, "OUTLINE")
             icon.cooldown:SetHideCountdownNumbers(not m.showDuration)
             if Util.StyleCooldownText then Util.StyleCooldownText(icon.cooldown, m.size) end
-            if kind == "buff" then icon:SetBackdropBorderColor(Util.IconBorderColor()) end
+            if kind == "buff" then Util.CellTint(icon) end
         end
     end
     self:Refresh()

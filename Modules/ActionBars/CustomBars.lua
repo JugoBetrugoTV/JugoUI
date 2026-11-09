@@ -208,8 +208,8 @@ local function FixHotkey(_, button)
     hk:SetText(text)
 end
 
--- JugoUI look (ElvUI style): no gold border, cropped icon, dark backdrop with a
--- 1px frame. LAB still owns icon / cooldown / hotkey / count; only their look and
+-- JugoUI look (the cell, see Util.AddCell): no gold border, cropped icon, matte body with a
+-- 1px ring. LAB still owns icon / cooldown / hotkey / count; only their look and
 -- placement are changed here. These buttons are ours, so nothing has to be undone.
 function CB:StyleButton(btn)
     if btn._jugoStyled then return end
@@ -230,24 +230,12 @@ function CB:StyleButton(btn)
     if btn.Border then pcall(btn.Border.Hide, btn.Border) end
     if btn.SlotBackground then pcall(btn.SlotBackground.Hide, btn.SlotBackground) end
 
-    if not btn.jugoBG then
-        local border = btn:CreateTexture(nil, "BACKGROUND", nil, -8)
-        border:SetPoint("TOPLEFT", -1, 1)
-        border:SetPoint("BOTTOMRIGHT", 1, -1)
-        border:SetColorTexture(0, 0, 0, 1)
-        btn.jugoBorder = border
-        local bg = btn:CreateTexture(nil, "BACKGROUND", nil, -7)
-        bg:SetPoint("TOPLEFT")
-        bg:SetPoint("BOTTOMRIGHT")
-        bg:SetColorTexture(0.05, 0.05, 0.07, 0.9)
-        btn.jugoBG = bg
-    end
+    -- the same cell as the Blizzard-bar buttons (Util.AddCell): matte body + 1px ring
+    local cell = JugoUI.Util.AddCell(btn)
+    btn.jugoBorder, btn.jugoBG = cell.ring, cell.bg
 
     if icon then
-        icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-        icon:ClearAllPoints()
-        icon:SetPoint("TOPLEFT", btn, "TOPLEFT", 1, -1)
-        icon:SetPoint("BOTTOMRIGHT", btn, "BOTTOMRIGHT", -1, 1)
+        JugoUI.Util.CellIcon(icon, btn)
         icon:SetDrawLayer("ARTWORK", -1)
     end
 end

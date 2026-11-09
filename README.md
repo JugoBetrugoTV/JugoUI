@@ -4,7 +4,7 @@ A modern, minimal UI for World of Warcraft: unit frames, raid frames, nameplates
 action bars, chat, minimap, tooltips, bags and a set of PvP and PvE helpers, all in one flat, matte
 dark style with a single accent colour and one settings window.
 
-Current version: **1.6.1 "Forever Fix"** – see [CHANGELOG.md](CHANGELOG.md) (German) for the
+Current version: **1.7.0 "Cells"** – see [CHANGELOG.md](CHANGELOG.md) (German) for the
 history.
 
 ## Supported clients
@@ -148,7 +148,10 @@ Libs/            embedded libraries
 "Flat Dark Minimal": matte surfaces in three brightness steps, 1px hairline borders, no glow,
 gradient or drop shadow, and the theme colour as the only accent. The font is Arial Narrow
 (CJK clients keep Blizzard's font). Colours, fonts and surfaces are defined once in
-`Core/Design.lua`; modules read them from there.
+`Core/Design.lua` / `Core/Utilities.lua`; modules read them from there. Everything icon-like or
+frame-like is a "cell" (`Util.AddCell`): a matte body, a 1px ring that carries the state (debuff
+type, class colour, quality ...) and the content one pixel inside - the action-bar look, used by
+action buttons, buffs, debuffs, aura icons and unit frames alike.
 
 ## Libraries
 

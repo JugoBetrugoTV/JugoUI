@@ -191,12 +191,12 @@ local ab1, ab2, ml1, st1, pet1 = ActionButton1, ActionButton2, MultiBarBottomLef
 check("active, buttons collected", AB.active and #AB.allButtons == 3 and #AB.stanceButtons == 1 and #AB.petButtons == 1, #AB.allButtons)
 check("every button remembered", count(AB.styledButtons) == 5)
 local icon = ActionButton1Icon
-check("icon cropped + inset", icon.__tex8[1] == 0.08 and icon.__points.TOPLEFT[2] == 1 and icon.__points.TOPLEFT[3] == -1, icon.__points.TOPLEFT and icon.__points.TOPLEFT[2])
+check("icon cropped + inset", icon.__tex8[1] == 0.08 and icon.__points.TOPLEFT[4] == 1 and icon.__points.TOPLEFT[5] == -1, icon.__points.TOPLEFT and icon.__points.TOPLEFT[4])
 check("Blizzard frame art off", ActionButton1NormalTexture.__alpha == 0 and ActionButton1Border.__alpha == 0 and ab1:GetHighlightTexture().__alpha == 0 and ab1:GetPushedTexture().__alpha == 0)
 local tr, tg, tb = U.GetThemeColor()
 check("checked state in the theme colour", ab1:GetCheckedTexture().__vc[1] == tr and ab1:GetCheckedTexture().__vc[4] == 0.35)
-check("own shadow / glow / background", ab1.jugoUIShadow and ab1.jugoUIGlow.__vc[1] == 1 and ab1.jugoUIBg and ab1.jugoUIBg:IsShown())
-check("hotkey + count restyled", ActionButton1HotKey.__font[2] == 11 and ActionButton1Count.__font[2] == 13 and ActionButton1HotKey.__points.TOPRIGHT[2] == -2)
+check("own cell: ring + matte body", ab1.jugoCell and ab1.jugoUIGlow == ab1.jugoCell.ring and ab1.jugoUIGlow.__ct[1] == 1 and ab1.jugoUIBg == ab1.jugoCell.bg and ab1.jugoUIBg:IsShown())
+check("hotkey + count restyled", ActionButton1HotKey.__font[2] == 11 and ActionButton1Count.__font[2] == 13 and ActionButton1HotKey.__points.TOPRIGHT[4] == -2)
 check("cooldown without edge / bling", ActionButton1Cooldown.__edge == false and ActionButton1Cooldown.__bling == false)
 check("sizes from the profile", ab1.__w == (P.actionbars.buttonSize or J.ActionBars.defaults.buttonSize) and st1.__w == (P.actionbars.stanceSize or J.ActionBars.defaults.stanceSize) and pet1.__w == (P.actionbars.petSize or J.ActionBars.defaults.petSize), ab1.__w)
 noErrors("styling")
@@ -256,7 +256,7 @@ P.actionbars.buttonSize = 40; AB:ApplySettings()
 step("== ActionBars theme")
 P.theme = { r = 1, g = 0, b = 0, a = 0.8 }
 AB:ApplyThemeBorder()
-check("theme repaints the checked state, the ring stays neutral", ab1.jugoUIGlow.__vc[2] == 1 and ab1:GetCheckedTexture().__vc[1] == 1)
+check("theme repaints the checked state, the ring stays neutral", ab1.jugoUIGlow.__ct[2] == 1 and ab1:GetCheckedTexture().__vc[1] == 1)
 P.theme = { r = 0, g = 0.8, b = 0.4, a = 0.8 }; AB:ApplyThemeBorder()
 
 step("== ActionBars disable / enable")
@@ -268,7 +268,7 @@ check("Blizzard art + text back", ActionButton1NormalTexture.__alpha == 1 and Ac
   and ab1:GetCheckedTexture().__vc[1] == 1 and ab1:GetCheckedTexture().__vc[4] == 1)
 check("hotkey + count back", ActionButton1HotKey.__font[2] == 14 and ActionButton1HotKey.__points.TOPRIGHT[4] == -5 and ActionButton1Count.__font[2] == 16 and ActionButton1Count.__points.BOTTOMRIGHT[4] == -5)
 check("cooldown back", ActionButton1Cooldown.__edge == true and ActionButton1Cooldown.__bling == true)
-check("our textures hidden", not ab1.jugoUIShadow:IsShown() and not ab1.jugoUIBg:IsShown())
+check("our textures hidden", not ab1.jugoUIGlow:IsShown() and not ab1.jugoUIBg:IsShown())
 check("decoration back", MainMenuBar.ArtFrame.__alpha == 1 and MainMenuBar.EndCaps.__alpha == 1 and MainMenuBar.EndCaps:IsShown() and StatusTrackingBarManager.__alpha == 1
   and StatusTrackingBarManager.__mouse == true and MainMenuBar.ActionBarPageNumber:IsShown() and MainMenuBar.ArtFrame.Background.__alpha == 1)
 check("nothing styled any more", count(AB.styledButtons) == 0)
