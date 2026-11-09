@@ -36,37 +36,23 @@ end
 function Media:RegisterMedia()
     local path = JugoUI.Media.path
 
-    -- Register statusbar textures
-    LSM:Register(STATUSBAR, "JugoUI Default", path .. "Textures\\statusbar")
-    LSM:Register(STATUSBAR, "JugoUI Flat", path .. "Textures\\statusbar_flat")
-    LSM:Register(STATUSBAR, "JugoUI Gradient", path .. "Textures\\statusbar_gradient")
-    LSM:Register(STATUSBAR, "JugoUI Striped", path .. "Textures\\statusbar_striped")
-    LSM:Register(STATUSBAR, "JugoUI Gloss", path .. "Textures\\statusbar_gloss")
-    LSM:Register(STATUSBAR, "JugoUI Minimalist", path .. "Textures\\statusbar_minimalist")
+    -- Only files that ship with the addon are registered (an entry whose file is
+    -- missing shows up as a blank sample in every media picker).
+    LSM:Register(STATUSBAR, "JugoUI Default", path .. "Textures/StatusBar")
+    LSM:Register(STATUSBAR, "JugoUI Flat", path .. "Textures/Flat")
+    LSM:Register(BORDER, "JugoUI Border", path .. "Textures/Border")
+    LSM:Register(BORDER, "JugoUI Glow", path .. "Textures/Glow")
 
-    -- Register backgrounds
-    LSM:Register(BACKGROUND, "JugoUI Solid", path .. "Textures\\solid")
-    LSM:Register(BACKGROUND, "JugoUI Dark", path .. "Textures\\background_dark")
-    LSM:Register(BACKGROUND, "JugoUI Panel", path .. "Textures\\background_panel")
+    -- Built-in fonts under our namespace
+    LSM:Register(FONT, "JugoUI Arial Narrow", "Fonts/ARIALN.TTF")
+    LSM:Register(FONT, "JugoUI Friz", "Fonts/FRIZQT__.TTF")
+    LSM:Register(FONT, "JugoUI Morpheus", "Fonts/MORPHEUS.TTF")
 
-    -- Register borders
-    LSM:Register(BORDER, "JugoUI Border", path .. "Textures\\border")
-    LSM:Register(BORDER, "JugoUI Border Thick", path .. "Textures\\border_thick")
-    LSM:Register(BORDER, "JugoUI Glow", path .. "Textures\\glow")
-
-    -- Register fonts
-    LSM:Register(FONT, "JugoUI Default", path .. "Fonts\\default.ttf")
-    LSM:Register(FONT, "JugoUI Bold", path .. "Fonts\\bold.ttf")
-    LSM:Register(FONT, "JugoUI Light", path .. "Fonts\\light.ttf")
-
-    -- Also register some built-in fonts under our namespace
-    LSM:Register(FONT, "JugoUI Friz", "Fonts\\FRIZQT__.TTF")
-    LSM:Register(FONT, "JugoUI Arial", "Fonts\\ARIALN.TTF")
-    LSM:Register(FONT, "JugoUI Morpheus", "Fonts\\MORPHEUS.TTF")
-
-    -- Register sounds
-    LSM:Register(SOUND, "JugoUI Warning", path .. "Sounds\\warning.ogg")
-    LSM:Register(SOUND, "JugoUI Notification", path .. "Sounds\\notification.ogg")
+    -- Alert sounds (Media/Sounds)
+    LSM:Register(SOUND, "JugoUI Air Horn", path .. "Media/Sounds/AirHorn.ogg")
+    LSM:Register(SOUND, "JugoUI Alert Toast", path .. "Media/Sounds/AlertToastWarm.ogg")
+    LSM:Register(SOUND, "JugoUI Sonar", path .. "Media/Sounds/Sonar.ogg")
+    LSM:Register(SOUND, "JugoUI Watch Out", path .. "Media/Sounds/WatchOut.ogg")
 
     JugoUI.Util.Debug("Custom media registered with LibSharedMedia")
 end

@@ -7,6 +7,9 @@ local ADDON_NAME, JugoUI = ...
 local Config = JugoUI.Config
 
 Config.CHANGELOG = {
+    {"|cffffcc00v1.4.1|r - Modern", true},
+    {"  |cffff5555*|r Medien-Auswahl: 14 Eintraege ohne Datei entfernt, nur vorhandene Texturen, Schriften und Toene registriert", false},
+    {"", false},
     {"|cffffcc00v1.4.0|r - Modern", true},
     {"  |cffffa500~|r Unit-Frames: Name/Leben vertikal mittig im Balken, Stufe darunter", false},
     {"  |cffffa500~|r Assistent, Aura-Container, Tracker und Warntexte mit gemeinsamer Schrift", false},

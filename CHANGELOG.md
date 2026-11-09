@@ -5,6 +5,29 @@ Jede Version trägt einen Namen: `vX.Y.Z "Name"`.
 
 ---
 
+## v1.4.1 "Modern" (2026-11-09)
+
+Release-Paket und Aufraeumen der Medien.
+
+### Fixed
+- **LibSharedMedia**: 14 registrierte Eintraege zeigten auf Dateien, die es nicht gibt
+  (Balken-Texturen, Hintergruende, Schriften, Toene) und erschienen leer in jeder
+  Medien-Auswahl. Registriert werden jetzt nur vorhandene Dateien: Balken "JugoUI Default" und
+  "JugoUI Flat", Raender "JugoUI Border" und "JugoUI Glow", Schriften Arial Narrow / Friz /
+  Morpheus und die vier mitgelieferten Warntoene.
+
+### Added
+- `.gitignore` (`dist/`); das Release-Paket entsteht in `dist/JugoUI-<Version>.zip`.
+
+### Paket
+- Enthaelt den Ordner `JugoUI/` mit allen TOCs, Code, Bibliotheken, Texturen (`.tga`),
+  Tonen, README, CHANGELOG und LICENSE. Ausgelassen: `.git`, `Tools/` und die `.png`-Quellen,
+  zu denen es jeweils eine `.tga` gibt (der Code verweist nie auf `.png`).
+- Geprueft: jede Datei, die ein TOC ueber die `load.xml`-Ketten laedt, liegt im Paket; alle
+  Textur- und Ton-Verweise im Code zeigen auf vorhandene Dateien.
+
+---
+
 ## v1.4.0 "Modern" (2026-11-09)
 
 Abschluss des Redesigns und Pruefung gegen Patch 12.1.5.
