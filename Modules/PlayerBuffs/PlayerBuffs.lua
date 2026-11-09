@@ -158,7 +158,7 @@ function PB:CreateIcon(kind)
 
     local icon = CreateFrame("Button", nil, parent, "BackdropTemplate")
     icon:SetSize(size, size)
-    icon:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1 })
+    icon:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = JugoUI.Px(1) })
     icon:SetBackdropColor(0, 0, 0, 0.9)
     if kind == "buff" then
         icon:SetBackdropBorderColor(Util.IconBorderColor())

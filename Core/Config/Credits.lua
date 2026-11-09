@@ -12,7 +12,7 @@ Config:RegisterPanel("credits", function(P)
     local function Box(parent, w, h, border, fill)
         local box = CreateFrame("Frame", nil, parent, "BackdropTemplate")
         box:SetSize(w, h)
-        box:SetBackdrop({ bgFile = D.WHITE, edgeFile = D.WHITE, edgeSize = 1 })
+        box:SetBackdrop({ bgFile = D.WHITE, edgeFile = D.WHITE, edgeSize = JugoUI.Px(1) })
         box:SetBackdropColor(fill[1], fill[2], fill[3], fill[4])
         box:SetBackdropBorderColor(border[1], border[2], border[3], border[4])
         return box

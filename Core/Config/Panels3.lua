@@ -227,7 +227,7 @@ Config:RegisterPanel("profiles", function(P)
         local card = CreateFrame("Frame", nil, row, "BackdropTemplate")
         card:SetSize(380, 60)
         card:SetPoint("TOPLEFT", 12, -8)
-        card:SetBackdrop({ bgFile = D.WHITE, edgeFile = D.WHITE, edgeSize = 1 })
+        card:SetBackdrop({ bgFile = D.WHITE, edgeFile = D.WHITE, edgeSize = JugoUI.Px(1) })
         card:SetBackdropColor(0.05, 0.15, 0.1, 0.8)
         card:SetBackdropBorderColor(r, g, b, 0.6)
 

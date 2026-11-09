@@ -6,6 +6,29 @@ local ADDON_NAME, JugoUI = ...
 JugoUI.Util = {}
 local Util = JugoUI.Util
 
+-- One physical screen pixel (times n) in UI units. A 1-unit line is 1.3 or 1.7 real pixels
+-- wide at most UI scales, which makes hairlines blurry or uneven; this keeps them crisp.
+-- Falls back to n while the screen size is not known (or on clients without the API).
+function Util.Px(n)
+    n = n or 1
+    if not GetPhysicalScreenSize or not UIParent then return n end
+    local _, physH = GetPhysicalScreenSize()
+    local uiH = UIParent:GetHeight()
+    if type(physH) ~= "number" or type(uiH) ~= "number" or physH <= 0 or uiH <= 0 then return n end
+    return n * uiH / physH
+end
+JugoUI.Px = Util.Px
+
+-- Surfaces every frame-like module shares (unit / raid / arena frames, cast bars, panels, bags).
+-- One place to restyle them; Design.lua re-exports the table as Design.surface.
+Util.Surface = {
+    frame   = { 0.055, 0.060, 0.070, 0.96 },   -- matte body of a frame
+    border  = { 1, 1, 1, 0.10 },               -- neutral 1px line
+    barBg   = { 0.095, 0.100, 0.115, 0.95 },   -- empty part of a health bar
+    powerBg = { 0.075, 0.080, 0.095, 0.95 },   -- empty part of a power bar
+}
+JugoUI.Surface = Util.Surface
+
 -- ---------------------------------------------------------------------------
 -- Aura query safety (Retail 12.1)
 -- 12.1 turned restricted auras from "returns secret values" into "throws": in
@@ -231,7 +254,7 @@ end
 Util.defaultBackdrop = {
     bgFile = "Interface\\Buttons\\WHITE8X8",
     edgeFile = "Interface\\Buttons\\WHITE8X8",
-    edgeSize = 1,
+    edgeSize = JugoUI.Px(1),
 }
 
 -- Create a themed frame with standard styling
@@ -299,7 +322,7 @@ function Util.CreateBackdrop(frame, template)
         backdrop:SetBackdrop({
             bgFile = JugoUI.Media.textures.blank,
             edgeFile = JugoUI.Media.textures.blank,
-            edgeSize = 1,
+            edgeSize = JugoUI.Px(1),
         })
         backdrop:SetBackdropColor(unpack(JugoUI.Colors.background))
         backdrop:SetBackdropBorderColor(unpack(JugoUI.Colors.border))
@@ -606,10 +629,35 @@ end
 
 -- Fill a StatusBar from a current/max pair that may be secret. Both
 -- SetMinMaxValues and SetValue accept secrets, so no fraction is computed.
-function Util.SetBarValue(bar, current, max)
+-- `smooth` lets the engine ease the bar to the new value (Enum.StatusBarInterpolation, 11.0+).
+-- That happens on the engine side, so it works with secret values too; clients without the
+-- enum simply set the value.
+function Util.SetBarValue(bar, current, max, smooth)
     if not bar then return end
     bar:SetMinMaxValues(0, max or 1)
-    bar:SetValue(current or 0)
+    local interp = smooth and Enum and Enum.StatusBarInterpolation
+        and Enum.StatusBarInterpolation.ExponentialEaseOut
+    if interp then
+        bar:SetValue(current or 0, interp)
+    else
+        bar:SetValue(current or 0)
+    end
+end
+
+-- Setting "smoothBars" (Allgemein): default on.
+function Util.SmoothBars()
+    local g = JugoUI.db and JugoUI.db.profile and JugoUI.db.profile.general
+    return not (g and g.smoothBars == false)
+end
+
+-- Smooth only while the bar keeps showing the same unit: after a target switch the bar jumps
+-- to the new value instead of sliding there from the old unit's health. The GUID can be secret
+-- (enemies in restricted content); then there is nothing to compare and the value is set directly.
+function Util.SmoothFor(frame, key, unit)
+    local guid = unit and UnitGUID and Util.Plain(UnitGUID(unit))
+    local same = guid ~= nil and frame[key] == guid
+    frame[key] = guid
+    return same and Util.SmoothBars()
 end
 
 -- Scale a Cooldown's built-in countdown numbers to the icon size. Without this
@@ -619,7 +667,7 @@ function Util.StyleCooldownText(cd, size)
     if not cd or not cd.GetCountdownFontString then return end
     local ok, fs = pcall(cd.GetCountdownFontString, cd)
     if ok and fs then
-        fs:SetFont("Fonts\\FRIZQT__.TTF", math.max(8, math.floor((size or 24) * 0.42)), "OUTLINE")
+        fs:SetFont((JugoUI.Design and JugoUI.Design.font.normal) or "Fonts/ARIALN.TTF", math.max(9, math.floor((size or 24) * 0.46)), "OUTLINE")
         fs:ClearAllPoints()
         fs:SetPoint("CENTER", 0, 0)
     end
@@ -920,7 +968,7 @@ function Util.CreateBeautifulBar(parent, width, height, r, g, b)
     container:SetBackdrop({
         bgFile = "Interface\\Buttons\\WHITE8X8",
         edgeFile = "Interface\\Buttons\\WHITE8X8",
-        edgeSize = 1,
+        edgeSize = JugoUI.Px(1),
     })
     container:SetBackdropColor(0.05, 0.05, 0.08, 0.95)
     container:SetBackdropBorderColor(0.1, 0.1, 0.15, 1)
@@ -991,7 +1039,7 @@ function Util.CreatePanel(parent, width, height, r, g, b, a)
     panel:SetBackdrop({
         bgFile = "Interface\\Buttons\\WHITE8X8",
         edgeFile = "Interface\\Buttons\\WHITE8X8",
-        edgeSize = 1,
+        edgeSize = JugoUI.Px(1),
     })
     panel:SetBackdropColor(r, g, b, a)
     panel:SetBackdropBorderColor(0.15, 0.15, 0.2, 1)
@@ -1029,7 +1077,7 @@ function Util.CreateButton(parent, width, height, text, onClick)
     btn:SetBackdrop({
         bgFile = "Interface\\Buttons\\WHITE8X8",
         edgeFile = "Interface\\Buttons\\WHITE8X8",
-        edgeSize = 1,
+        edgeSize = JugoUI.Px(1),
     })
     btn:SetBackdropColor(0.08, 0.08, 0.12, 1)
     btn:SetBackdropBorderColor(tr * 0.5, tg * 0.5, tb * 0.5, 1)

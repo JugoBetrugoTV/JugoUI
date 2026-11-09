@@ -150,15 +150,15 @@ function CastBar:CreateBar(unit)
     shadow:SetVertexColor(0, 0, 0, 0)   -- flat style: no shadow
     frame.dropShadow = shadow
 
-    frame:SetBackdrop({ bgFile = SkinTex("panel"), edgeFile = WHITE, edgeSize = 1 })
-    frame:SetBackdropColor(0.055, 0.060, 0.070, 0.96)
-    frame:SetBackdropBorderColor(1, 1, 1, 0.10)
+    frame:SetBackdrop({ bgFile = SkinTex("panel"), edgeFile = WHITE, edgeSize = JugoUI.Px(1) })
+    frame:SetBackdropColor(unpack(JugoUI.Surface.frame))
+    frame:SetBackdropBorderColor(unpack(JugoUI.Surface.border))
 
     -- theme accent line across the top, fading right
     local accent = frame:CreateTexture(nil, "ARTWORK", nil, 4)
     accent:SetPoint("TOPLEFT", 1, -1)
     accent:SetPoint("TOPRIGHT", -1, -1)
-    accent:SetHeight(1)
+    accent:SetHeight(JugoUI.Px(1))
     accent:SetTexture(WHITE)
     frame.glow = accent
 
@@ -177,7 +177,7 @@ function CastBar:CreateBar(unit)
     local divider = frame:CreateTexture(nil, "ARTWORK", nil, 4)
     divider:SetPoint("TOPLEFT", iconBg, "TOPRIGHT", 0, 0)
     divider:SetPoint("BOTTOMLEFT", iconBg, "BOTTOMRIGHT", 0, 0)
-    divider:SetWidth(1)
+    divider:SetWidth(JugoUI.Px(1))
     divider:SetColorTexture(tr, tg, tb, 0.9)
     frame.iconDivider = divider
 
@@ -202,7 +202,7 @@ function CastBar:CreateBar(unit)
         latency:SetColorTexture(0.9, 0.18, 0.18, 0.40)
         latency:SetPoint("TOPRIGHT", 0, 0)
         latency:SetPoint("BOTTOMRIGHT", 0, 0)
-        latency:SetWidth(1)
+        latency:SetWidth(JugoUI.Px(1))
         latency:Hide()
         frame.latencyZone = latency
     end
@@ -385,7 +385,7 @@ function CastBar:SetTicks(frame, numTicks)
         if not t then
             t = frame.bar:CreateTexture(nil, "OVERLAY", nil, 4)
             t:SetColorTexture(0, 0, 0, 0.7)
-            t:SetWidth(1)
+            t:SetWidth(JugoUI.Px(1))
             frame.ticks[i] = t
         end
         t:ClearAllPoints()

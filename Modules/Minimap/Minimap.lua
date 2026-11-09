@@ -83,7 +83,7 @@ local function MakeBar(parent, point, relPoint, y)
     local bar = CreateFrame("Frame", nil, parent, "BackdropTemplate")
     bar:SetHeight(BAR_H)
     bar:SetPoint(point, parent, relPoint, 0, y)
-    bar:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
+    bar:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = JugoUI.Px(1) })
     bar:SetBackdropColor(0.05, 0.05, 0.08, 0.95)
     bar:SetBackdropBorderColor(0.1, 0.1, 0.1, 1)
     return bar
@@ -111,13 +111,13 @@ function MinimapMod:BuildDecor()
     border:SetPoint("TOPLEFT", -2, 2)
     border:SetPoint("BOTTOMRIGHT", 2, -2)
     border:SetFrameLevel(math.max(1, minimap:GetFrameLevel() - 1))
-    border:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
+    border:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = JugoUI.Px(1) })
     border:SetBackdropColor(0.05, 0.055, 0.065, 0.95)
-    border:SetBackdropBorderColor(1, 1, 1, 0.10)
+    border:SetBackdropBorderColor(unpack(JugoUI.Surface.border))
     decor.border = border
 
     decor.topGrad = border:CreateTexture(nil, "OVERLAY", nil, 7)
-    decor.topGrad:SetHeight(1)
+    decor.topGrad:SetHeight(JugoUI.Px(1))
     decor.topGrad:SetPoint("TOPLEFT")
     decor.topGrad:SetPoint("TOPRIGHT")
     decor.topGrad:SetTexture(WHITE)
@@ -266,8 +266,8 @@ function MinimapMod:ApplyTheme()
     local d = self.decor
     d.glow:SetVertexColor(tr, tg, tb, 0)
     d.topGrad:SetColorTexture(tr, tg, tb, 0.8)   -- a single accent hairline on top
-    self.infoBar:SetBackdropBorderColor(1, 1, 1, 0.10)
-    self.zoneFrame:SetBackdropBorderColor(1, 1, 1, 0.10)
+    self.infoBar:SetBackdropBorderColor(unpack(JugoUI.Surface.border))
+    self.zoneFrame:SetBackdropBorderColor(unpack(JugoUI.Surface.border))
 end
 
 function MinimapMod:ApplyVisibility()

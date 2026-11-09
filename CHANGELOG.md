@@ -5,6 +5,50 @@ Jede Version trägt einen Namen: `vX.Y.Z "Name"`.
 
 ---
 
+## v1.5.0 "Crisp" (2026-11-09)
+
+Schaerfere Darstellung, weichere Bewegung und eine Pruefung gegen die API-Restriktionen.
+
+### Added
+- **Pixelgenaue Linien**: `JugoUI.Px(n)` rechnet auf echte Bildschirmpixel um. Alle Haarlinien
+  (Rahmen, Teiler, Akzentlinien: 83 Stellen in Fenster, Frames, Chat, Leisten, Panels) sind
+  jetzt genau 1 Pixel breit statt 1 UI-Einheit; bei UI-Skalierungen, die nicht pixelgenau sind,
+  waren sie vorher unscharf oder ungleich dick.
+- **Weiche Balken** (Allgemein, Standard an): Leben und Ressource der Unit-Frames gleiten zum neuen
+  Wert (`Enum.StatusBarInterpolation`, laeuft in der Engine und funktioniert daher auch mit
+  geheimen Werten). Nach einem Zielwechsel springt der Balken direkt, er gleitet nicht vom Wert der
+  alten Einheit herueber; bei geheimer GUID wird nicht geglaettet. Clients ohne das Enum setzen den
+  Wert wie bisher.
+- **Gemeinsame Flaechen** (`JugoUI.Surface`: Frame, Rand, Balken-/Power-Hintergrund): Unit-, Raid-
+  und Arena-Frames, Cast-Bar, Panels, Taschen und Minimap lesen sie von dort.
+- **`Tools/api_lint.py`**: findet in 12.1.5 entfernte Globals (74 + 15 Helfer), Rechnen oder
+  Vergleichen direkt mit Unit-Werten (geheim in eingeschraenktem Inhalt) und Aura-Abfragen am
+  `JugoUI.SafeAuras` vorbei. Aktueller Stand: 0 Funde.
+
+### Changed
+- **Einstellungsfenster** passt sich kleinen Bildschirmen / hohen UI-Skalierungen an (verkleinert
+  sich, bis es ganz sichtbar ist).
+- **Kontrast**: gedaempfter Text (Einheiten, Hinweise) hat mindestens 4,5:1 auf den dunklen Flaechen.
+- **Unit-Frames**: der Akzentstreifen oben ist jetzt einfarbig in der Einheitenfarbe (vorher
+  Verlauf), passend zum flachen Stil.
+- **Cooldown-Zahlen** auf Symbolen nutzen die gemeinsame Schrift.
+
+### Fixed
+- **Taschen**: "Eine Tasche" (kombinierte Taschen) wird im Kampf erst danach umgestellt (die
+  Container-Frames sind geschuetzt).
+
+### Geprueft (kein Aenderungsbedarf)
+- Alle Aura-Abfragen laufen ueber `JugoUI.SafeAuras` (Ausnahmen: Private-Aura-Anker, die dafuer
+  vorgesehene API; die Ziel-Aura-Cooldowns von LibActionButton sind auf Retail aus und werden nicht
+  eingeschaltet).
+- Chat-Nachrichten (geheime Strings werden unveraendert durchgereicht), Gesundheits-/Power-Texte
+  (geheime Werte gehen nur in `SetValue`/`string.format`), geschuetzte Attribute und CVars.
+
+### Hinweise
+- Nichts davon wurde im Spiel gesehen oder getestet.
+
+---
+
 ## v1.4.1 "Modern" (2026-11-09)
 
 Release-Paket und Aufraeumen der Medien.

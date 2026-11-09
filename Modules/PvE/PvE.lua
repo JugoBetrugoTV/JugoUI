@@ -70,9 +70,9 @@ local function MakePanel(name, w, h)
     shadow:SetVertexColor(0, 0, 0, 0)   -- flat style: no shadow
     f.shadow = shadow
 
-    f:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
-    f:SetBackdropColor(0.055, 0.060, 0.070, 0.96)
-    f:SetBackdropBorderColor(1, 1, 1, 0.10)
+    f:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = JugoUI.Px(1) })
+    f:SetBackdropColor(unpack(JugoUI.Surface.frame))
+    f:SetBackdropBorderColor(unpack(JugoUI.Surface.border))
 
     local tr, tg, tb = Theme()
     local accent = f:CreateTexture(nil, "ARTWORK", nil, 4)
@@ -107,7 +107,7 @@ local function PanelTitle(f, text)
     local div = f:CreateTexture(nil, "ARTWORK")
     div:SetPoint("TOPLEFT", 10, -26)
     div:SetPoint("TOPRIGHT", -10, -26)
-    div:SetHeight(1)
+    div:SetHeight(JugoUI.Px(1))
     div:SetColorTexture(1, 1, 1, 0.08)
     f.titleFS = fs
     return fs
@@ -131,9 +131,9 @@ local function StyleBar(bar)
 end
 
 local function StyleButton(btn, label)
-    btn:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
+    btn:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = JugoUI.Px(1) })
     btn:SetBackdropColor(0.13, 0.14, 0.16, 1)
-    btn:SetBackdropBorderColor(1, 1, 1, 0.10)
+    btn:SetBackdropBorderColor(unpack(JugoUI.Surface.border))
     local t = NewFS(btn, 11, "")
     t:SetPoint("CENTER")
     t:SetText(label)
@@ -572,7 +572,7 @@ function PvE:BuildRaidTools()
         local b = CreateFrame("Button", nil, f, "SecureActionButtonTemplate,BackdropTemplate")
         b:SetSize(22, 22)
         b:SetPoint("TOPLEFT", 10 + (i - 1) * 25, -98)
-        b:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
+        b:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = JugoUI.Px(1) })
         local c = colors[i]
         b:SetBackdropColor(c[1], c[2], c[3], 0.85)
         b:SetBackdropBorderColor(0, 0, 0, 0.9)

@@ -133,7 +133,7 @@ function BuffReminder:AcquireIcon(i)
 
     local f = CreateFrame("Button", nil, anchor, "BackdropTemplate")
     f:SetSize(size, size)
-    f:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
+    f:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = JugoUI.Px(1) })
     f:SetBackdropColor(0, 0, 0, 0.6)
     f:SetBackdropBorderColor(0, 0, 0, 0.9)
 

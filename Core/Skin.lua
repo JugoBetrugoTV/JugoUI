@@ -86,7 +86,7 @@ function Skin:StyleBarGloss(bar)
     local glass = bar:CreateTexture(nil, "OVERLAY", nil, 3)
     glass:SetPoint("TOPLEFT", 0, 0)
     glass:SetPoint("TOPRIGHT", 0, 0)
-    glass:SetHeight(1)
+    glass:SetHeight(JugoUI.Px(1))
     glass:SetColorTexture(1, 1, 1, 0.18)
     bar._gloss, bar._glass = gloss, glass
     -- Flat style: hide the gloss so bars match the action-bar look.

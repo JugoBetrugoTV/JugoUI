@@ -373,7 +373,7 @@ function Buffs:StyleAuraButton(button, isDebuff)
         local frame = CreateFrame("Frame", nil, button, "BackdropTemplate")
         frame:SetPoint("TOPLEFT", -1, 1)
         frame:SetPoint("BOTTOMRIGHT", 1, -1)
-        frame:SetBackdrop({ edgeFile = WHITE, edgeSize = 1 })
+        frame:SetBackdrop({ edgeFile = WHITE, edgeSize = JugoUI.Px(1) })
         frame:SetFrameLevel(button:GetFrameLevel() + 1)
         button.jugoUIBorder = frame
     end

@@ -40,7 +40,7 @@ end
 
 local function Bar(parent)
     local c = CreateFrame("Frame", nil, parent, "BackdropTemplate")
-    c:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
+    c:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = JugoUI.Px(1) })
     c:SetBackdropColor(0.02, 0.02, 0.04, 0.95)
     c:SetBackdropBorderColor(0.1, 0.1, 0.15, 1)
     c:Hide()
@@ -69,7 +69,7 @@ function UF:BuildClassResources(frame)
 
     for i = 1, MAX_PIPS do
         local pip = CreateFrame("Frame", nil, container, "BackdropTemplate")
-        pip:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
+        pip:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = JugoUI.Px(1) })
         pip:SetBackdropColor(0.05, 0.05, 0.08, 0.95)
         pip:SetBackdropBorderColor(0, 0, 0, 0.95)
         local bar = CreateFrame("StatusBar", nil, pip)

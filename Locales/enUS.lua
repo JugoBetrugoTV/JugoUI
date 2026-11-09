@@ -322,6 +322,8 @@ JugoUI.Locale.Register("en", {
     ["Filter-Modus"] = "Filter Mode",
     ["Flacher Actionbar-Look (schwarzer 1px-Rand, flache Bars ohne Gloss) für Buffs, Tracker, Unit-Frames & Castbars statt Theme-Gloss."] = "Flat action-bar look (black 1px border, flat bars without gloss) for buffs, trackers, unit frames & castbars instead of the themed gloss.",
     ["Flat-Stil (Actionbar-Look)"] = "Flat Style (action-bar look)",
+    ["Weiche Balken"] = "Smooth bars",
+    ["Lebens- und Ressourcenbalken der Unit-Frames gleiten zum neuen Wert (ab Retail 11.0; wirkt auch bei geheimen Werten)."] = "Health and resource bars of the unit frames glide to the new value (Retail 11.0+; also works with secret values).",
     ["Flüster-Einladung"] = "Whisper Invite",
     ["Focus Auras pro Reihe"] = "Focus Auras per Row",
     ["Focus Buff-Größe"] = "Focus Buff Size",

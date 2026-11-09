@@ -237,7 +237,7 @@ end
 function Skins:CreateStyledButton(parent, text, width, height)
     local btn = CreateFrame("Button", nil, parent, "BackdropTemplate")
     btn:SetSize(width or 120, height or 28)
-    btn:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
+    btn:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = JugoUI.Px(1) })
 
     local label = btn:CreateFontString(nil, "OVERLAY")
     label:SetFont((JugoUI.Design and JugoUI.Design.font.normal or "Fonts/ARIALN.TTF"), 11, "OUTLINE")

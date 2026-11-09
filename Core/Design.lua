@@ -31,7 +31,7 @@ Design.colors = {
     border     = { 1, 1, 1, 0.08 },
     text       = { 0.93, 0.94, 0.96, 1 },
     textDim    = { 0.62, 0.64, 0.69, 1 },
-    textMute   = { 0.42, 0.44, 0.49, 1 },
+    textMute   = { 0.50, 0.52, 0.58, 1 },   -- >= 4.5:1 on the panel colours
     danger     = { 0.93, 0.38, 0.38, 1 },
     success    = { 0.40, 0.85, 0.52, 1 },
     warning    = { 0.97, 0.74, 0.30, 1 },
@@ -61,6 +61,9 @@ Design.font = {
 }
 
 Design.metrics = { pad = 16, gap = 10, rowH = 30 }
+
+-- Shared frame surfaces live in Utilities (they are needed before this file loads).
+Design.surface = JugoUI.Util.Surface
 
 local function rgba(c, a) return c[1], c[2], c[3], a or c[4] or 1 end
 Design.rgba = rgba
@@ -109,7 +112,7 @@ function Design.Sheen() end
 -- Flat body + 1px hairline border. gradKey indexes Design.grad.
 function Design.Gloss(frame, gradKey)
     local g = Design.grad[gradKey] or Design.grad.panel
-    frame:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
+    frame:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = JugoUI.Px(1) })
     frame:SetBackdropColor(rgba(g[2]))
     frame:SetBackdropBorderColor(1, 1, 1, 0.08)
     return frame
@@ -136,7 +139,7 @@ end
 
 function Design.Hairline(parent, yOffset, insetL, insetR, c)
     local line = parent:CreateTexture(nil, "ARTWORK")
-    line:SetHeight(1)
+    line:SetHeight(JugoUI.Px(1))
     line:SetPoint("TOPLEFT", insetL or 0, yOffset)
     line:SetPoint("TOPRIGHT", -(insetR or 0), yOffset)
     line:SetColorTexture(rgba(c or Design.colors.line))

@@ -98,9 +98,9 @@ function Bags:SkinContainerFrame(frame)
         local backdrop = CreateFrame("Frame", nil, frame, "BackdropTemplate")
         backdrop:SetAllPoints()
         backdrop:SetFrameLevel(math.max(1, frame:GetFrameLevel() - 1))
-        backdrop:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
-        backdrop:SetBackdropColor(0.055, 0.060, 0.070, 0.96)
-        backdrop:SetBackdropBorderColor(1, 1, 1, 0.10)
+        backdrop:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = JugoUI.Px(1) })
+        backdrop:SetBackdropColor(unpack(JugoUI.Surface.frame))
+        backdrop:SetBackdropBorderColor(unpack(JugoUI.Surface.border))
         frame.jugoTopGrad = backdrop:CreateTexture(nil, "OVERLAY", nil, 7)
         frame.jugoTopGrad:SetHeight(2)
         frame.jugoTopGrad:SetPoint("TOPLEFT")
@@ -300,6 +300,11 @@ end
 -- Blizzard's "combine bags". Reopens open bags so the change shows at once.
 function Bags:SetOneBag(enabled)
     enabled = enabled and true or false
+    -- the bag setting reorders protected container frames: not in combat
+    if InCombatLockdown() then
+        Util.AfterCombat("Bags.oneBag", function() Bags:SetOneBag(enabled) end)
+        return
+    end
     if C_Container and C_Container.SetCombinedBagsSetting then
         C_Container.SetCombinedBagsSetting(enabled)
     elseif SetCVar then

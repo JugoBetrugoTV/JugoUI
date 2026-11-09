@@ -148,9 +148,9 @@ function UF:BuildFrame(unit)
     frame.dropShadow:SetTexture(Tex("shadow"))
     frame.dropShadow:SetVertexColor(0, 0, 0, 0)   -- no drop shadow in the flat style
 
-    frame:SetBackdrop({ bgFile = Tex("panel"), edgeFile = WHITE, edgeSize = 1 })
-    frame:SetBackdropColor(0.055, 0.060, 0.070, 0.96)
-    frame:SetBackdropBorderColor(1, 1, 1, 0.10)
+    frame:SetBackdrop({ bgFile = Tex("panel"), edgeFile = WHITE, edgeSize = JugoUI.Px(1) })
+    frame:SetBackdropColor(unpack(JugoUI.Surface.frame))
+    frame:SetBackdropBorderColor(unpack(JugoUI.Surface.border))
 
     -- mouseover highlight driven natively by the button (no script conflicts)
     local hover = Region(frame, "tex", "OVERLAY")
@@ -221,7 +221,7 @@ function UF:BuildFrame(unit)
         local divider = Region(frame, "tex", "ARTWORK", 4)
         divider:SetPoint("TOPLEFT", pf, "TOPRIGHT", 0, 0)
         divider:SetPoint("BOTTOMLEFT", pf, "BOTTOMRIGHT", 0, 0)
-        divider:SetWidth(1)
+        divider:SetWidth(JugoUI.Px(1))
         divider:SetColorTexture(tr, tg, tb, 0.9)
         divider:SetShown(useAccent)
         frame.portraitRing = divider
@@ -239,7 +239,7 @@ function UF:BuildFrame(unit)
     frame.healthBg = hbg
     local hbgTex = Region(hbg, "tex", "BACKGROUND")
     hbgTex:SetAllPoints()
-    hbgTex:SetColorTexture(0.095, 0.10, 0.115, 0.95)
+    hbgTex:SetColorTexture(unpack(JugoUI.Surface.barBg))
 
     local hb = CreateFrame("StatusBar", nil, hbg)
     hb:SetAllPoints()
@@ -287,7 +287,7 @@ function UF:BuildFrame(unit)
     frame.powerBg = pbgF
     local pbgTex = Region(pbgF, "tex", "BACKGROUND")
     pbgTex:SetAllPoints()
-    pbgTex:SetColorTexture(0.075, 0.08, 0.095, 0.95)
+    pbgTex:SetColorTexture(unpack(JugoUI.Surface.powerBg))
     local pb = CreateFrame("StatusBar", nil, pbgF)
     pb:SetAllPoints()
     pb:SetStatusBarTexture(Tex("powerFill"))
@@ -770,13 +770,13 @@ function UF:UpdateHealth(unit)
     if not frame then return end
 
     -- SetMinMaxValues / SetValue accept secret values: no fraction is computed
-    Util.SetBarValue(frame.healthBar, UnitHealth(unit), UnitHealthMax(unit))
+    Util.SetBarValue(frame.healthBar, UnitHealth(unit), UnitHealthMax(unit), Util.SmoothFor(frame, "smoothHealthGUID", unit))
     local r, g, b = UnitColor(unit)
     frame.healthBar:SetStatusBarColor(r, g, b)
     self:UpdateHealPrediction(unit)
 
     -- signature accents follow the unit colour
-    Util.SetGradient(frame.accentStripe, "HORIZONTAL", r, g, b, 1, r, g, b, 0.12)
+    frame.accentStripe:SetColorTexture(r, g, b, 0.9)
     if frame.portraitRing then frame.portraitRing:SetColorTexture(r, g, b, 0.9) end
 
     -- big abbreviated value + small percent line; a secret value shows percent only
@@ -808,7 +808,7 @@ end
 function UF:UpdatePower(unit)
     local frame = self.frames[unit]
     if not frame then return end
-    Util.SetBarValue(frame.powerBar, UnitPower(unit), UnitPowerMax(unit))
+    Util.SetBarValue(frame.powerBar, UnitPower(unit), UnitPowerMax(unit), Util.SmoothFor(frame, "smoothPowerGUID", unit))
     local _, token = UnitPowerType(unit)
     local color = token and _G.PowerBarColor and _G.PowerBarColor[token]
     if color then frame.powerBar:SetStatusBarColor(color.r, color.g, color.b) end
@@ -1255,7 +1255,7 @@ function UF:LockFrames()
     local tr, tg, tb = Theme()
     for _, frame in pairs(self.frames) do
         if frame.unlockOverlay then frame.unlockOverlay:Hide() end
-        frame:SetBackdropBorderColor(1, 1, 1, 0.10)
+        frame:SetBackdropBorderColor(unpack(JugoUI.Surface.border))
         if frame._unlockShown then
             frame._unlockShown = nil
             self:ApplyVisibility()
@@ -1318,7 +1318,7 @@ function UF:ApplySettings()
     if not (wasLive and self.live) then return end
     local tr, tg, tb, ta = Theme()
     for unit, frame in pairs(self.frames) do
-        if not self.unlocked then frame:SetBackdropBorderColor(1, 1, 1, 0.10) end
+        if not self.unlocked then frame:SetBackdropBorderColor(unpack(JugoUI.Surface.border)) end
         self:ApplyBarStyle(frame)
         frame.accentStripe:SetShown(self:GetSetting("accentStripe") ~= false)
         if frame.portraitRing then frame.portraitRing:SetShown(self:GetSetting("accentStripe") ~= false) end

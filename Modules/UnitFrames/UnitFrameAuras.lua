@@ -105,7 +105,7 @@ function UF:BuildMover(frame, unit, isDebuff)
         SubTable(UF, "auraPositions")[posKey] = { point, relPoint, x, y }
         UF:SetSetting("auraPositions", SubTable(UF, "auraPositions"))
     end)
-    mover:SetBackdrop({ edgeFile = WHITE, edgeSize = 1 })
+    mover:SetBackdrop({ edgeFile = WHITE, edgeSize = JugoUI.Px(1) })
     mover:SetBackdropBorderColor(0, 0, 0, 0)
 
     local handle = CreateFrame("Frame", nil, mover)
@@ -470,7 +470,7 @@ function UF:EnsureUnitCast(frame)
     local w = SubTable(self, "castbarWidth")[unit] or frame.cfgW - 50
     local h = SubTable(self, "castbarHeight")[unit] or (unit == "focus" and 20 or 18)
     castBg:SetSize(w, h)
-    castBg:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
+    castBg:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = JugoUI.Px(1) })
     castBg:SetBackdropColor(0.05, 0.05, 0.08, 0.95)
     castBg:SetBackdropBorderColor(tr, tg, tb, 0.8)
     castBg:SetFrameStrata("MEDIUM")

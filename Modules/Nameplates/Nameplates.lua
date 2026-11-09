@@ -412,7 +412,7 @@ function NP:BuildPlate(plate)
 
     local hpBg = CreateFrame("Frame", nil, f, "BackdropTemplate")
     hpBg:SetPoint("BOTTOM", 0, 12)
-    hpBg:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
+    hpBg:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = JugoUI.Px(1) })
     hpBg:SetBackdropColor(0.085, 0.09, 0.105, 0.95)
     hpBg:SetBackdropBorderColor(0, 0, 0, 0.85)
     f.hpBg = hpBg
@@ -437,7 +437,7 @@ function NP:BuildPlate(plate)
     local glass = hp:CreateTexture(nil, "OVERLAY", nil, 3)
     glass:SetPoint("TOPLEFT", 0, 0)
     glass:SetPoint("TOPRIGHT", 0, 0)
-    glass:SetHeight(1)
+    glass:SetHeight(JugoUI.Px(1))
     glass:SetColorTexture(1, 1, 1, 0.16)
     glass:Hide()
 

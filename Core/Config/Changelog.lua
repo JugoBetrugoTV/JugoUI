@@ -7,6 +7,11 @@ local ADDON_NAME, JugoUI = ...
 local Config = JugoUI.Config
 
 Config.CHANGELOG = {
+    {"|cffffcc00v1.5.0|r - Crisp", true},
+    {"  |cff55ff55+|r Pixelgenaue 1px-Linien in der ganzen UI; weiche Lebens-/Ressourcenbalken (Allgemein, an)", false},
+    {"  |cffffa500~|r Fenster passt sich kleinen Bildschirmen an; besserer Kontrast fuer gedaempften Text", false},
+    {"  |cffff5555*|r Taschen: kombinierte Taschen im Kampf erst danach umstellen", false},
+    {"", false},
     {"|cffffcc00v1.4.1|r - Modern", true},
     {"  |cffff5555*|r Medien-Auswahl: 14 Eintraege ohne Datei entfernt, nur vorhandene Texturen, Schriften und Toene registriert", false},
     {"", false},

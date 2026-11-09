@@ -252,7 +252,7 @@ function Chat:SkinEditBox()
         bg:SetPoint("TOPLEFT", -2, 2)
         bg:SetPoint("BOTTOMRIGHT", 2, -2)
         bg:SetFrameLevel(math.max(0, eb:GetFrameLevel() - 1))
-        bg:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
+        bg:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = JugoUI.Px(1) })
         bg:SetBackdropColor(0.07, 0.074, 0.086, 0.95)
         local accent = bg:CreateTexture(nil, "OVERLAY")
         accent:SetPoint("TOPLEFT", 1, -1)
@@ -278,7 +278,7 @@ function Chat:PaintEditBox(focused)
     if not bg then return end
     if focused == nil then focused = eb:HasFocus() end
     local r, g, b = Theme()
-    if focused then bg:SetBackdropBorderColor(r, g, b, 0.75) else bg:SetBackdropBorderColor(1, 1, 1, 0.10) end
+    if focused then bg:SetBackdropBorderColor(r, g, b, 0.75) else bg:SetBackdropBorderColor(unpack(JugoUI.Surface.border)) end
     bg.accent:SetColorTexture(r, g, b, 0.9)
 end
 
@@ -325,7 +325,7 @@ function Chat:BuildWindow()
     -- on LOW with high frame levels and would eat the clicks on our tabs / rail.
     win:SetFrameStrata("MEDIUM")
     win:SetFrameLevel(20)
-    win:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
+    win:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = JugoUI.Px(1) })
     win:SetBackdropBorderColor(1, 1, 1, 0.08)
     win:SetMovable(true)
     win:SetResizable(true)
@@ -357,7 +357,7 @@ function Chat:BuildWindow()
     local accent = win:CreateTexture(nil, "ARTWORK", nil, 2)
     accent:SetPoint("TOPLEFT", 1, -1)
     accent:SetPoint("TOPRIGHT", -1, -1)
-    accent:SetHeight(1)
+    accent:SetHeight(JugoUI.Px(1))
     accent:SetTexture(WHITE)
     self.accent = accent
 
@@ -371,7 +371,7 @@ function Chat:BuildWindow()
     local line = win:CreateTexture(nil, "ARTWORK", nil, 1)
     line:SetPoint("TOPLEFT", 1, -(HEADER_H + 3))
     line:SetPoint("TOPRIGHT", -1, -(HEADER_H + 3))
-    line:SetHeight(1)
+    line:SetHeight(JugoUI.Px(1))
     line:SetColorTexture(1, 1, 1, 0.07)
 
     -- the header doubles as the drag handle
@@ -461,7 +461,7 @@ function Chat:BuildRail()
     railBg:SetTexture(WHITE)
     self.bg[#self.bg + 1] = { railBg, "VERTICAL", 0.048, 0.051, 0.059, 0.048, 0.051, 0.059 }
     local div = col:CreateTexture(nil, "ARTWORK")
-    div:SetWidth(1)
+    div:SetWidth(JugoUI.Px(1))
     div:SetPoint("TOPRIGHT", 0, -2)
     div:SetPoint("BOTTOMRIGHT", 0, 2)
     div:SetColorTexture(1, 1, 1, 0.06)
@@ -770,7 +770,7 @@ local function Panel(name, w, h, strata)
     local f = CreateFrame("Frame", name, UIParent, "BackdropTemplate")
     f:SetSize(w, h)
     f:SetFrameStrata(strata or "DIALOG")
-    f:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
+    f:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = JugoUI.Px(1) })
     f:SetBackdropColor(0.04, 0.043, 0.05, 0.98)
     f:SetBackdropBorderColor(Theme())
     return f

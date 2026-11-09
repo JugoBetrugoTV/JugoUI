@@ -159,10 +159,10 @@ function XPBar:Build()
     f:SetBackdrop({
         bgFile = "Interface\\Buttons\\WHITE8x8",
         edgeFile = "Interface\\Buttons\\WHITE8x8",
-        edgeSize = 1,
+        edgeSize = JugoUI.Px(1),
     })
     f:SetBackdropColor(unpack(COLORS.background))
-    f:SetBackdropBorderColor(1, 1, 1, 0.10)
+    f:SetBackdropBorderColor(unpack(JugoUI.Surface.border))
 
     local media = JugoUI.Media and JugoUI.Media.textures or {}
 

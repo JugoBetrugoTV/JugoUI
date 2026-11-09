@@ -10,7 +10,7 @@ JugoUI.DataBar = DataBar
 
 local FONT = (JugoUI.Design and JugoUI.Design.font.normal) or "Fonts/ARIALN.TTF"
 local TEXT_COLOR = { 0.90, 0.92, 0.95 }
-local MUTED = "|cff6b7080"   -- units and labels: quieter than the values
+local MUTED = "|cff8089a0"   -- units and labels: quieter than the values
 
 DataBar.defaults = {
     enabled = true,
@@ -68,7 +68,7 @@ SEG.durability = {
 }
 SEG.fps = {
     key = "showFPS",
-    text = function() return string.format("%d|cff6b7080fps|r", math.floor(GetFramerate() + 0.5)) end,
+    text = function() return string.format("%d|cff8089a0fps|r", math.floor(GetFramerate() + 0.5)) end,
     tip = function() GameTooltip:AddLine("Bildrate") end,
 }
 SEG.latency = {
@@ -78,7 +78,7 @@ SEG.latency = {
         local ms = math.max(home or 0, world or 0)
         local r, g = 1, 1
         if ms > 250 then r, g = 1, 0.2 elseif ms > 120 then g = 0.6 end
-        return string.format("|cff%02x%02x40%d|r|cff6b7080ms|r", r * 255, g * 255, ms)
+        return string.format("|cff%02x%02x40%d|r|cff8089a0ms|r", r * 255, g * 255, ms)
     end,
     tip = function()
         local _, _, home, world = GetNetStats()
@@ -96,7 +96,7 @@ SEG.bags = {
             local s = C_Container.GetContainerNumSlots(bag)
             free = free + (f or 0); total = total + (s or 0)
         end
-        return string.format("%d|cff6b7080/%d|r", free, total)
+        return string.format("%d|cff8089a0/%d|r", free, total)
     end,
     tip = function() GameTooltip:AddLine("Freie Taschenplätze") end,
     onClick = function() ToggleAllBags() end,
@@ -107,7 +107,7 @@ SEG.friends = {
         local online = (C_FriendList.GetNumOnlineFriends and C_FriendList.GetNumOnlineFriends()) or 0
         local bn = 0
         if BNGetNumFriends then local _, n = BNGetNumFriends(); bn = n or 0 end
-        return string.format("%d|cff6b7080 Fr.|r", online + bn)
+        return string.format("%d|cff8089a0 Fr.|r", online + bn)
     end,
     tip = function() GameTooltip:AddLine(JugoUI.T("Freunde online")) end,
     onClick = function() ToggleFriendsFrame() end,
@@ -115,9 +115,9 @@ SEG.friends = {
 SEG.guild = {
     key = "showGuild", icon = "Interface\\Icons\\Achievement_GuildPerk_HappyHour",
     text = function()
-        if not IsInGuild() then return "|cff6b7080-|r" end
+        if not IsInGuild() then return "|cff8089a0-|r" end
         local _, online = GetNumGuildMembers()
-        return string.format(JugoUI.T("%d|cff6b7080 Gilde|r"), online or 0)
+        return string.format(JugoUI.T("%d|cff8089a0 Gilde|r"), online or 0)
     end,
     tip = function() GameTooltip:AddLine(JugoUI.T("Gilde online")) end,
     onClick = function() if ToggleGuildFrame then ToggleGuildFrame() end end,
@@ -168,7 +168,7 @@ function DataBar:Build()
     end
 
     -- Flat fill with a 1px hairline (no glow edge: it tiled badly on a thin bar).
-    bar:SetBackdrop({ bgFile = "Interface/Buttons/WHITE8X8", edgeFile = "Interface/Buttons/WHITE8X8", edgeSize = 1 })
+    bar:SetBackdrop({ bgFile = "Interface/Buttons/WHITE8X8", edgeFile = "Interface/Buttons/WHITE8X8", edgeSize = JugoUI.Px(1) })
     bar:SetBackdropBorderColor(1, 1, 1, 0.08)
     bar.dividers = {}
 
@@ -273,7 +273,7 @@ function DataBar:Layout()
                 local div = bar.dividers[shown]
                 if not div then
                     div = bar:CreateTexture(nil, "ARTWORK")
-                    div:SetSize(1, 10)
+                    div:SetSize(JugoUI.Px(1), 10)
                     bar.dividers[shown] = div
                 end
                 div:ClearAllPoints()
