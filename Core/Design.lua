@@ -1,14 +1,14 @@
--- JugoUI Design System  ·  "Premium Glossy Dark"
--- Layered surfaces with vertical gradients, soft drop shadows, a glass sheen
--- on top edges, and a green accent glow. Shared by Config and all modules so
--- the whole UI has consistent depth.
+-- JugoUI Design System  ·  "Flat Dark Minimal"
+-- Matte surfaces without gradients, 1px hairline borders, no glow or sheen. One
+-- accent colour (the theme colour) marks what is active. Shared by Config and
+-- every module that wants the same look.
 
 local ADDON_NAME, JugoUI = ...
 
 local Design = {}
 JugoUI.Design = Design
 
-local WHITE = "Interface\\Buttons\\WHITE8X8"
+local WHITE = "Interface/Buttons/WHITE8X8"
 Design.WHITE = WHITE
 
 local function tex(name, fallback)
@@ -20,34 +20,44 @@ end
 -- Tokens
 -- ============================================================
 
--- Flat reference colours (used where a single colour is needed).
+-- Surfaces step up in brightness: bg < panel < card < input.
 Design.colors = {
-    bg         = { 0.050, 0.054, 0.060, 0.98 },
-    panel      = { 0.090, 0.096, 0.105, 1 },
-    card       = { 0.120, 0.128, 0.140, 1 },
-    input      = { 0.150, 0.158, 0.172, 1 },
-    inputHover = { 0.190, 0.200, 0.216, 1 },
-    line       = { 1, 1, 1, 0.07 },
-    border     = { 1, 1, 1, 0.10 },
-    text       = { 0.94, 0.95, 0.96, 1 },
-    textDim    = { 0.66, 0.68, 0.72, 1 },
-    textMute   = { 0.45, 0.47, 0.52, 1 },
-    danger     = { 0.95, 0.40, 0.40, 1 },
+    bg         = { 0.055, 0.058, 0.066, 0.97 },
+    panel      = { 0.075, 0.079, 0.088, 1 },
+    card       = { 0.102, 0.107, 0.118, 1 },
+    input      = { 0.130, 0.136, 0.150, 1 },
+    inputHover = { 0.170, 0.178, 0.195, 1 },
+    line       = { 1, 1, 1, 0.06 },
+    border     = { 1, 1, 1, 0.08 },
+    text       = { 0.93, 0.94, 0.96, 1 },
+    textDim    = { 0.62, 0.64, 0.69, 1 },
+    textMute   = { 0.42, 0.44, 0.49, 1 },
+    danger     = { 0.93, 0.38, 0.38, 1 },
     success    = { 0.40, 0.85, 0.52, 1 },
     warning    = { 0.97, 0.74, 0.30, 1 },
 }
 
--- Gradient pairs {topRGBA, bottomRGBA} for glossy surfaces.
+-- Flat fills per surface level (both stops equal: no gradient any more).
 Design.grad = {
-    window = { { 0.075, 0.080, 0.090, 0.98 }, { 0.040, 0.043, 0.050, 0.98 } },
-    panel  = { { 0.115, 0.122, 0.135, 1 },    { 0.070, 0.075, 0.085, 1 } },
-    card   = { { 0.150, 0.160, 0.175, 1 },    { 0.095, 0.100, 0.112, 1 } },
-    input  = { { 0.165, 0.174, 0.190, 1 },    { 0.120, 0.126, 0.140, 1 } },
+    window = { { 0.055, 0.058, 0.066, 0.97 }, { 0.055, 0.058, 0.066, 0.97 } },
+    panel  = { { 0.075, 0.079, 0.088, 1 },    { 0.075, 0.079, 0.088, 1 } },
+    card   = { { 0.102, 0.107, 0.118, 1 },    { 0.102, 0.107, 0.118, 1 } },
+    input  = { { 0.130, 0.136, 0.150, 1 },    { 0.130, 0.136, 0.150, 1 } },
 }
 
+-- Arial Narrow is crisp at small sizes and has Latin + Cyrillic; the CJK clients
+-- have to keep the font Blizzard picked for them.
+local function PickFont()
+    local locale = GetLocale and GetLocale() or "enUS"
+    if locale == "koKR" or locale == "zhCN" or locale == "zhTW" then
+        return rawget(_G, "STANDARD_TEXT_FONT") or "Fonts/FRIZQT__.TTF"
+    end
+    return "Fonts/ARIALN.TTF"
+end
+
 Design.font = {
-    normal = "Fonts\\FRIZQT__.TTF",
-    title = 18, header = 12, body = 12, small = 11, tiny = 10,
+    normal = PickFont(),
+    title = 19, header = 14, body = 13, small = 12, tiny = 11,
 }
 
 Design.metrics = { pad = 16, gap = 10, rowH = 30 }
@@ -66,60 +76,42 @@ function Design.AccentHex()
 end
 
 -- ============================================================
--- Depth primitives
+-- Surface primitives (flat)
 -- ============================================================
 
--- Soft drop shadow behind a frame.
+-- A shadow is only worth it on a floating window: very soft, low alpha.
 function Design.Shadow(frame, size, alpha)
     size = size or 10
     local s = frame:CreateTexture(nil, "BACKGROUND", nil, -8)
     s:SetPoint("TOPLEFT", -size, size)
     s:SetPoint("BOTTOMRIGHT", size, -size)
-    s:SetTexture(tex("hqShadow", tex("shadow", "Interface\\Buttons\\WHITE8X8")))
-    s:SetVertexColor(0, 0, 0, alpha or 0.55)
+    s:SetTexture(tex("hqShadow", tex("shadow", WHITE)))
+    s:SetVertexColor(0, 0, 0, math.min(alpha or 0.4, 0.4))
     frame._shadow = s
     return s
 end
 
--- Accent (or custom) glow behind a frame; additive for a real "glow".
-function Design.Glow(frame, size, r, g, b, a)
-    if r == nil then r, g, b = Design.Accent() end
+-- Kept for callers that still ask for a glow: an invisible texture that accepts
+-- SetVertexColor, so hover code written for the old look keeps working.
+function Design.Glow(frame, size)
     local gl = frame:CreateTexture(nil, "BACKGROUND", nil, -6)
     gl:SetPoint("TOPLEFT", -(size or 8), (size or 8))
     gl:SetPoint("BOTTOMRIGHT", (size or 8), -(size or 8))
-    gl:SetTexture(tex("hqGlow", tex("glow", "Interface\\Buttons\\WHITE8X8")))
-    gl:SetBlendMode("ADD")
-    gl:SetVertexColor(r, g, b, a or 0.35)
+    gl:SetColorTexture(0, 0, 0, 0)
+    gl:Hide()
     frame._glow = gl
     return gl
 end
 
--- Glass sheen: a soft white highlight along the top edge.
-function Design.Sheen(frame, height)
-    local sh = frame:CreateTexture(nil, "ARTWORK", nil, 2)
-    sh:SetPoint("TOPLEFT", 1, -1)
-    sh:SetPoint("TOPRIGHT", -1, -1)
-    sh:SetHeight(height or 10)
-    sh:SetTexture(WHITE)
-    JugoUI.Util.SetGradient(sh, "VERTICAL", 1, 1, 1, 0.07, 1, 1, 1, 0)
-    return sh
-end
+-- No sheen in the flat style.
+function Design.Sheen() end
 
--- Fill a backdrop frame with a vertical gradient (glossy body).
--- gradKey indexes Design.grad. Adds a 1px border + sheen.
-function Design.Gloss(frame, gradKey, sheen)
+-- Flat body + 1px hairline border. gradKey indexes Design.grad.
+function Design.Gloss(frame, gradKey)
     local g = Design.grad[gradKey] or Design.grad.panel
-    local top, bot = g[1], g[2]
     frame:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
-    frame:SetBackdropColor(rgba(bot))
-    frame:SetBackdropBorderColor(1, 1, 1, 0.09)
-    local grad = frame:CreateTexture(nil, "BACKGROUND", nil, 1)
-    grad:SetPoint("TOPLEFT", 1, -1)
-    grad:SetPoint("BOTTOMRIGHT", -1, 1)
-    grad:SetTexture(WHITE)
-    JugoUI.Util.SetGradient(grad, "VERTICAL", top[1], top[2], top[3], top[4] or 1, 0, 0, 0, 0)
-    frame._grad = grad
-    if sheen ~= false then Design.Sheen(frame) end
+    frame:SetBackdropColor(rgba(g[2]))
+    frame:SetBackdropBorderColor(1, 1, 1, 0.08)
     return frame
 end
 
@@ -127,12 +119,11 @@ end
 -- Components
 -- ============================================================
 
--- Premium card: glossy body + soft shadow + sheen + subtle border.
+-- Card: flat body with a hairline border.
 -- level: "panel" (big surface) or "card" (raised tile, default).
 function Design.Card(parent, level)
     local f = CreateFrame("Frame", nil, parent, "BackdropTemplate")
-    Design.Shadow(f, 9, 0.50)
-    Design.Gloss(f, level or "card", true)
+    Design.Gloss(f, level or "card")
     return f
 end
 
@@ -152,13 +143,13 @@ function Design.Hairline(parent, yOffset, insetL, insetR, c)
     return line
 end
 
--- Glossy button. variant: "default" | "accent" | "danger".
+-- Flat button. variant: "default" | "accent" | "danger".
 function Design.Button(parent, width, height, label, variant, onClick)
     variant = variant or "default"
     local btn = CreateFrame("Button", nil, parent, "BackdropTemplate")
     btn:SetSize(width or 120, height or 28)
-    Design.Gloss(btn, variant == "default" and "card" or "input", true)
-    local glow = Design.Glow(btn, 6, nil, nil, nil, 0)  -- hidden until hover (accent)
+    Design.Gloss(btn, variant == "default" and "card" or "input")
+    local glow = Design.Glow(btn, 6)
 
     local fs = Design.Text(btn, Design.font.small)
     fs:SetPoint("CENTER")
@@ -178,7 +169,8 @@ function Design.Button(parent, width, height, label, variant, onClick)
             fs:SetTextColor(d[1], d[2], d[3], 1)
             glow:SetVertexColor(d[1], d[2], d[3], hover and 0.4 or 0)
         else
-            btn:SetBackdropBorderColor(1, 1, 1, hover and 0.18 or 0.10)
+            btn:SetBackdropColor(rgba(hover and C.inputHover or C.card))
+            btn:SetBackdropBorderColor(1, 1, 1, hover and 0.16 or 0.08)
             fs:SetTextColor(rgba(hover and C.text or C.textDim))
             local r, g, b = Design.Accent()
             glow:SetVertexColor(r, g, b, hover and 0.18 or 0)
@@ -193,13 +185,13 @@ function Design.Button(parent, width, height, label, variant, onClick)
     return btn
 end
 
--- Glossy sliding toggle with a glowing knob when on.
+-- Flat sliding toggle; the knob takes the accent colour when on.
 function Design.Toggle(parent, initial, onChange)
     local W, H = 36, 18
     local t = CreateFrame("Button", nil, parent, "BackdropTemplate")
     t:SetSize(W, H)
-    Design.Gloss(t, "input", false)
-    local glow = Design.Glow(t, 5, nil, nil, nil, 0)
+    Design.Gloss(t, "input")
+    local glow = Design.Glow(t, 5)
 
     local knob = t:CreateTexture(nil, "OVERLAY")
     knob:SetSize(H - 6, H - 6)
@@ -209,7 +201,7 @@ function Design.Toggle(parent, initial, onChange)
     local function paint()
         local r, g, b = Design.Accent()
         if t.state then
-            t:SetBackdropColor(r * 0.30, g * 0.30, b * 0.30, 1)
+            t:SetBackdropColor(r * 0.28, g * 0.28, b * 0.28, 1)
             t:SetBackdropBorderColor(r, g, b, 0.9)
             knob:SetColorTexture(r, g, b, 1)
             knob:ClearAllPoints(); knob:SetPoint("RIGHT", -3, 0)

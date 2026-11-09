@@ -53,10 +53,10 @@ local BLIZZARD = { "PlayerFrame", "TargetFrame", "FocusFrame", "PetFrame", "Targ
 local BLIZZARD_BOSS = { "BossTargetFrameContainer", "Boss1TargetFrame", "Boss2TargetFrame", "Boss3TargetFrame",
                         "Boss4TargetFrame", "Boss5TargetFrame" }
 
-local FONT = "Fonts\\FRIZQT__.TTF"
+local FONT = (JugoUI.Design and JugoUI.Design.font.normal) or Util.NAME_FONT
 local WHITE = "Interface\\Buttons\\WHITE8X8"
 local FLAT = "Interface\\AddOns\\JugoUI\\Textures\\Flat"
-local TOP_ACCENT = 3
+local TOP_ACCENT = 2
 local PORTRAIT_PAD = 52          -- the portrait block that CreateBaseFrame adds to a "bar width"
 
 local CLASS_ICON_TCOORDS = _G.CLASS_ICON_TCOORDS or {
@@ -115,10 +115,11 @@ end
 
 local function Gradient(tex, orient, ...) Util.SetGradient(tex, orient, ...) end
 
-local function Shadowed(fs, size, flags, r, g, b)
-    fs:SetFont(FONT, size, flags or "OUTLINE")
+-- Flat Dark Minimal: no outline, a one-pixel drop shadow keeps text readable.
+local function Shadowed(fs, size, _, r, g, b)
+    fs:SetFont(FONT, size, "")
     fs:SetShadowOffset(1, -1)
-    fs:SetShadowColor(0, 0, 0, 1)
+    fs:SetShadowColor(0, 0, 0, 0.9)
     if r then fs:SetTextColor(r, g, b) end
 end
 
@@ -145,11 +146,11 @@ function UF:BuildFrame(unit)
     frame.dropShadow:SetPoint("TOPLEFT", -7, 7)
     frame.dropShadow:SetPoint("BOTTOMRIGHT", 7, -7)
     frame.dropShadow:SetTexture(Tex("shadow"))
-    frame.dropShadow:SetVertexColor(0, 0, 0, 0.6)
+    frame.dropShadow:SetVertexColor(0, 0, 0, 0)   -- no drop shadow in the flat style
 
     frame:SetBackdrop({ bgFile = Tex("panel"), edgeFile = WHITE, edgeSize = 1 })
-    frame:SetBackdropColor(0.05, 0.055, 0.065, 0.97)
-    frame:SetBackdropBorderColor(0, 0, 0, 0.9)
+    frame:SetBackdropColor(0.055, 0.060, 0.070, 0.96)
+    frame:SetBackdropBorderColor(1, 1, 1, 0.10)
 
     -- mouseover highlight driven natively by the button (no script conflicts)
     local hover = Region(frame, "tex", "OVERLAY")
@@ -209,23 +210,18 @@ function UF:BuildFrame(unit)
         model:Hide()
         frame.portraitModel = model
 
+        -- no vignette / glass line in the flat style (kept as a hidden region for Layout)
         local vignette = Region(pf, "tex", "OVERLAY", 2)
         vignette:SetPoint("BOTTOMLEFT", 0, 0)
         vignette:SetPoint("BOTTOMRIGHT", 0, 0)
-        vignette:SetTexture(WHITE)
-        Gradient(vignette, "VERTICAL", 0, 0, 0, 0.55, 0, 0, 0, 0)
+        vignette:SetColorTexture(0, 0, 0, 0)
+        vignette:Hide()
         frame.portraitVignette = vignette
-
-        local glass = Region(pf, "tex", "OVERLAY", 3)
-        glass:SetPoint("TOPLEFT", 0, 0)
-        glass:SetPoint("TOPRIGHT", 0, 0)
-        glass:SetHeight(1)
-        glass:SetColorTexture(1, 1, 1, 0.14)
 
         local divider = Region(frame, "tex", "ARTWORK", 4)
         divider:SetPoint("TOPLEFT", pf, "TOPRIGHT", 0, 0)
         divider:SetPoint("BOTTOMLEFT", pf, "BOTTOMRIGHT", 0, 0)
-        divider:SetWidth(2)
+        divider:SetWidth(1)
         divider:SetColorTexture(tr, tg, tb, 0.9)
         divider:SetShown(useAccent)
         frame.portraitRing = divider
@@ -243,7 +239,7 @@ function UF:BuildFrame(unit)
     frame.healthBg = hbg
     local hbgTex = Region(hbg, "tex", "BACKGROUND")
     hbgTex:SetAllPoints()
-    hbgTex:SetColorTexture(0.07, 0.07, 0.09, 0.95)
+    hbgTex:SetColorTexture(0.095, 0.10, 0.115, 0.95)
 
     local hb = CreateFrame("StatusBar", nil, hbg)
     hb:SetAllPoints()
@@ -269,12 +265,7 @@ function UF:BuildFrame(unit)
     frame.healthSpark:SetTexture(Tex("spark"))
     frame.healthSpark:SetBlendMode("ADD")
     frame.healthSpark:SetVertexColor(1, 1, 1, 0.6)
-
-    local topLine = Region(hb, "tex", "OVERLAY", 3)
-    topLine:SetPoint("TOPLEFT", 0, 0)
-    topLine:SetPoint("TOPRIGHT", 0, 0)
-    topLine:SetHeight(1)
-    topLine:SetColorTexture(1, 1, 1, 0.18)
+    frame.healthSpark:Hide()   -- no spark in the flat style
 
     -- heal prediction / absorbs
     local function overlay(sub, r, g, b, a, blend)
@@ -296,7 +287,7 @@ function UF:BuildFrame(unit)
     frame.powerBg = pbgF
     local pbgTex = Region(pbgF, "tex", "BACKGROUND")
     pbgTex:SetAllPoints()
-    pbgTex:SetColorTexture(0.04, 0.04, 0.06, 0.95)
+    pbgTex:SetColorTexture(0.075, 0.08, 0.095, 0.95)
     local pb = CreateFrame("StatusBar", nil, pbgF)
     pb:SetAllPoints()
     pb:SetStatusBarTexture(Tex("powerFill"))
@@ -408,7 +399,7 @@ function UF:Layout(frame, width, height)
     frame.cfgW, frame.cfgH = width, height
     frame:SetSize(total, height)
 
-    local powerH = math.max(5, math.floor(height * 0.14))
+    local powerH = math.max(4, math.floor(height * 0.12))
     local bodyH = height - 2 - TOP_ACCENT - powerH
     local pW = hasPortrait and bodyH or 0
     local bodyLeft = hasPortrait and (1 + pW + 2) or 1
@@ -439,15 +430,15 @@ function UF:Layout(frame, width, height)
 
     local nameFS = math.min(14, math.max(10, math.floor(height * 0.24)))
     local levelFS = math.min(11, math.max(9, math.floor(height * 0.18 + 0.5)))
-    local hpFS = math.min(18, math.max(12, math.floor(height * 0.30)))
-    local pwFS = math.min(10, math.max(8, math.floor(height * 0.17)))
-    frame.nameText:SetFont(Util.NAME_FONT, nameFS, "OUTLINE")
-    frame.levelText:SetFont(FONT, levelFS, "OUTLINE")
+    local hpFS = math.min(19, math.max(13, math.floor(height * 0.30) + 1))
+    local pwFS = math.min(11, math.max(9, math.floor(height * 0.17) + 1))
+    frame.nameText:SetFont(FONT, nameFS + 1, "")
+    frame.levelText:SetFont(FONT, levelFS + 1, "")
     frame.levelText:ClearAllPoints()
     frame.levelText:SetPoint("TOPLEFT", 6, -(4 + nameFS + 3))
-    frame.healthText:SetFont(FONT, hpFS, "OUTLINE")
-    frame.healthSubText:SetFont(FONT, math.max(9, hpFS - 6), "OUTLINE")
-    frame.powerText:SetFont(FONT, pwFS, "OUTLINE")
+    frame.healthText:SetFont(FONT, hpFS, "")
+    frame.healthSubText:SetFont(FONT, math.max(10, hpFS - 5), "")
+    frame.powerText:SetFont(FONT, pwFS, "")
     local fi = math.max(16, math.floor(height * 0.36))
     frame.factionIcon:SetSize(fi, fi)
     local spec = math.max(14, math.floor(height * 0.34))
@@ -1231,7 +1222,7 @@ function UF:UnlockFrames()
     for unit, frame in pairs(self.frames) do
         if not frame.unlockOverlay then
             local o = frame:CreateFontString(nil, "OVERLAY")
-            o:SetFont(FONT, 10, "OUTLINE")
+            o:SetFont(FONT, 11, "OUTLINE")
             o:SetPoint("CENTER")
             o:SetText(unit:upper())
             o:SetTextColor(1, 1, 0)
@@ -1254,7 +1245,7 @@ function UF:LockFrames()
     local tr, tg, tb = Theme()
     for _, frame in pairs(self.frames) do
         if frame.unlockOverlay then frame.unlockOverlay:Hide() end
-        frame:SetBackdropBorderColor(tr, tg, tb, 0.8)
+        frame:SetBackdropBorderColor(1, 1, 1, 0.10)
         if frame._unlockShown then
             frame._unlockShown = nil
             self:ApplyVisibility()
@@ -1317,7 +1308,7 @@ function UF:ApplySettings()
     if not (wasLive and self.live) then return end
     local tr, tg, tb, ta = Theme()
     for unit, frame in pairs(self.frames) do
-        if not self.unlocked then frame:SetBackdropBorderColor(tr, tg, tb, ta) end
+        if not self.unlocked then frame:SetBackdropBorderColor(1, 1, 1, 0.10) end
         self:ApplyBarStyle(frame)
         frame.accentStripe:SetShown(self:GetSetting("accentStripe") ~= false)
         if frame.portraitRing then frame.portraitRing:SetShown(self:GetSetting("accentStripe") ~= false) end

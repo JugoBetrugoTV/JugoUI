@@ -27,7 +27,7 @@ PB.defaults = {
 PB.buffIcons, PB.debuffIcons = {}, {}   -- fallback renderer pools
 PB.unlocked = false
 
-local FONT = "Fonts\\FRIZQT__.TTF"
+local FONT = (JugoUI.Design and JugoUI.Design.font.normal) or "Fonts/ARIALN.TTF"
 local SPACING = 4
 local MAX = { buff = 40, debuff = 20 }
 
@@ -380,7 +380,7 @@ function PB:BuildOverlay(kind)
     t:SetAllPoints()
     t:SetColorTexture(0.2, 0.6, 1, 0.25)
     local l = ov:CreateFontString(nil, "OVERLAY")
-    l:SetFont(FONT, 11, "OUTLINE")
+    l:SetFont(FONT, 12, "OUTLINE")
     l:SetPoint("CENTER")
     l:SetText(KINDS[kind].label)
     c.unlockOverlay = ov

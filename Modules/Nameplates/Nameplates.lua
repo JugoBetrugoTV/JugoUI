@@ -16,7 +16,7 @@ local C_UnitAuras = JugoUI.SafeAuras
 local NP = JugoUI.Core:CreateModule("Nameplates", true)
 JugoUI.Nameplates = NP
 
-local FONT = "Fonts\\FRIZQT__.TTF"
+local FONT = (JugoUI.Design and JugoUI.Design.font.normal) or "Fonts/ARIALN.TTF"
 local WHITE = "Interface\\Buttons\\WHITE8X8"
 
 NP.plates = {}            -- Blizzard plate -> our frame
@@ -558,7 +558,7 @@ function NP:BuildPlate(plate)
     f.castSpark:SetVertexColor(1, 1, 1, 0.9)
     f.castSpark:SetPoint("CENTER", cast:GetStatusBarTexture(), "RIGHT", 0, 0)
     f.spellName = cast:CreateFontString(nil, "OVERLAY", nil, 4)
-    f.spellName:SetFont(FONT, 9, "OUTLINE")
+    f.spellName:SetFont(FONT, 10, "OUTLINE")
     f.spellName:SetPoint("CENTER", 0, 0)
     f.spellName:SetShadowOffset(1, -1)
 

@@ -26,7 +26,7 @@ Config:RegisterPanel("chat", function(P)
     P:Slider("Schriftgröße", "chat", "fontSize", 10, 22, 1, 12, UpdateChatRealtime)
     P:Slider("Hintergrund-Deckkraft", "chat", "bgAlpha", 0, 1, 0.05, 0.85, UpdateChatRealtime)
     P:Slider("Zeilenabstand", "chat", "messageSpacing", 0, 12, 1, 4, UpdateChatRealtime)
-    P:Toggle("JugoUI-Wasserzeichen", "chat", "watermark", true, "Dezentes Logo unten rechts im Chat", UpdateChatRealtime)
+    P:Toggle("JugoUI-Wasserzeichen", "chat", "watermark", false, "Dezentes Logo unten rechts im Chat", UpdateChatRealtime)
 
     P:Header("Text & Farben")
     P:Toggle("Klassenfarben in Namen", "chat", "classColors", true, "Spielernamen in Klassenfarbe anzeigen", UpdateChatRealtime)

@@ -16,7 +16,7 @@ Objectives.defaults = {
     accentHeaders = true,
 }
 
-local FONT = "Fonts\\FRIZQT__.TTF"
+local FONT = (JugoUI.Design and JugoUI.Design.font.normal) or "Fonts/ARIALN.TTF"
 local FIND_ATTEMPTS = 20    -- x 0.5s: the tracker may not exist yet at login
 
 local function Tracker()
@@ -106,7 +106,7 @@ function Objectives:Unlock()
         a.overlay:SetAllPoints()
         a.overlay:SetColorTexture(0, 0.5, 0.25, 0.4)
         local label = a:CreateFontString(nil, "OVERLAY")
-        label:SetFont(FONT, 11, "OUTLINE")
+        label:SetFont(FONT, 12, "OUTLINE")
         label:SetPoint("CENTER")
         label:SetText("Quest-Tracker")
     end

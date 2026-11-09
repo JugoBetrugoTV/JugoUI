@@ -8,8 +8,9 @@ local Util = JugoUI.Util
 local DataBar = JugoUI.Core:CreateModule("DataBar", true)
 JugoUI.DataBar = DataBar
 
-local FONT = "Fonts\\FRIZQT__.TTF"
-local TEXT_COLOR = { 0.92, 0.93, 0.97 }
+local FONT = (JugoUI.Design and JugoUI.Design.font.normal) or "Fonts/ARIALN.TTF"
+local TEXT_COLOR = { 0.90, 0.92, 0.95 }
+local MUTED = "|cff6b7080"   -- units and labels: quieter than the values
 
 DataBar.defaults = {
     enabled = true,
@@ -21,6 +22,7 @@ DataBar.defaults = {
     showGold = true, showDurability = true, showFPS = true, showLatency = true,
     showBags = true, showFriends = true, showGuild = true, showTime = true,
     showCoords = true,
+    showIcons = false,      -- text only; the old stock icons look dated
 }
 
 local function money(copper)
@@ -66,7 +68,7 @@ SEG.durability = {
 }
 SEG.fps = {
     key = "showFPS",
-    text = function() return string.format("%d|cff888888fps|r", math.floor(GetFramerate() + 0.5)) end,
+    text = function() return string.format("%d|cff6b7080fps|r", math.floor(GetFramerate() + 0.5)) end,
     tip = function() GameTooltip:AddLine("Bildrate") end,
 }
 SEG.latency = {
@@ -76,7 +78,7 @@ SEG.latency = {
         local ms = math.max(home or 0, world or 0)
         local r, g = 1, 1
         if ms > 250 then r, g = 1, 0.2 elseif ms > 120 then g = 0.6 end
-        return string.format("|cff%02x%02x40%d|r|cff888888ms|r", r * 255, g * 255, ms)
+        return string.format("|cff%02x%02x40%d|r|cff6b7080ms|r", r * 255, g * 255, ms)
     end,
     tip = function()
         local _, _, home, world = GetNetStats()
@@ -94,7 +96,7 @@ SEG.bags = {
             local s = C_Container.GetContainerNumSlots(bag)
             free = free + (f or 0); total = total + (s or 0)
         end
-        return string.format("%d|cff888888/%d|r", free, total)
+        return string.format("%d|cff6b7080/%d|r", free, total)
     end,
     tip = function() GameTooltip:AddLine("Freie Taschenplätze") end,
     onClick = function() ToggleAllBags() end,
@@ -105,7 +107,7 @@ SEG.friends = {
         local online = (C_FriendList.GetNumOnlineFriends and C_FriendList.GetNumOnlineFriends()) or 0
         local bn = 0
         if BNGetNumFriends then local _, n = BNGetNumFriends(); bn = n or 0 end
-        return string.format("%d|cff888888 Fr.|r", online + bn)
+        return string.format("%d|cff6b7080 Fr.|r", online + bn)
     end,
     tip = function() GameTooltip:AddLine(JugoUI.T("Freunde online")) end,
     onClick = function() ToggleFriendsFrame() end,
@@ -113,9 +115,9 @@ SEG.friends = {
 SEG.guild = {
     key = "showGuild", icon = "Interface\\Icons\\Achievement_GuildPerk_HappyHour",
     text = function()
-        if not IsInGuild() then return "|cff888888-|r" end
+        if not IsInGuild() then return "|cff6b7080-|r" end
         local _, online = GetNumGuildMembers()
-        return string.format(JugoUI.T("%d|cff888888 Gilde|r"), online or 0)
+        return string.format(JugoUI.T("%d|cff6b7080 Gilde|r"), online or 0)
     end,
     tip = function() GameTooltip:AddLine(JugoUI.T("Gilde online")) end,
     onClick = function() if ToggleGuildFrame then ToggleGuildFrame() end end,
@@ -165,10 +167,10 @@ function DataBar:Build()
         bar:SetPoint("TOP", UIParent, "TOP", 0, -26)
     end
 
-    -- Plain dark fill only: a glow edge tiled into an ugly border on a thin bar.
-    bar:SetBackdrop(nil)
-    bar.fill = bar:CreateTexture(nil, "BACKGROUND")
-    bar.fill:SetAllPoints()
+    -- Flat fill with a 1px hairline (no glow edge: it tiled badly on a thin bar).
+    bar:SetBackdrop({ bgFile = "Interface/Buttons/WHITE8X8", edgeFile = "Interface/Buttons/WHITE8X8", edgeSize = 1 })
+    bar:SetBackdropBorderColor(1, 1, 1, 0.08)
+    bar.dividers = {}
 
     -- Shift+drag moves the bar (also from any segment, see BuildSegments).
     bar:EnableMouse(true)
@@ -191,7 +193,7 @@ end
 function DataBar:StyleBar()
     local bar = self.bar
     bar:SetHeight(self:GetSetting("height"))
-    bar.fill:SetColorTexture(0.05, 0.055, 0.065, self:GetSetting("bgAlpha"))
+    bar:SetBackdropColor(0.065, 0.069, 0.078, self:GetSetting("bgAlpha"))
 end
 
 function DataBar:BuildSegments()
@@ -208,15 +210,17 @@ function DataBar:BuildSegments()
             local seg = CreateFrame("Button", nil, bar)
             seg:SetHeight(bar:GetHeight())
 
-            if def.icon then
+            if def.icon and self:GetSetting("showIcons") then
                 seg.icon = seg:CreateTexture(nil, "ARTWORK")
-                seg.icon:SetSize(size + 1, size + 1)
+                seg.icon:SetSize(size + 1, size + 1)   -- (icons are optional)
                 seg.icon:SetPoint("LEFT", 0, 0)
                 seg.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
                 seg.icon:SetTexture(def.icon)
             end
             seg.txt = seg:CreateFontString(nil, "OVERLAY")
-            seg.txt:SetFont(FONT, size, "OUTLINE")
+            seg.txt:SetFont(FONT, size + 1, "")
+            seg.txt:SetShadowOffset(1, -1)
+            seg.txt:SetShadowColor(0, 0, 0, 0.9)
             if seg.icon then
                 seg.txt:SetPoint("LEFT", seg.icon, "RIGHT", 4, 0)
             else
@@ -255,17 +259,33 @@ function DataBar:Layout()
     local bar = self.bar
     if not bar then return end
     local size = self:GetSetting("fontSize")
-    local GAP, SIDE = 18, 14
+    local GAP, SIDE = 20, 14
     local x = SIDE
+    local shown = 0
     for _, seg in ipairs(bar.order) do
         if seg:IsShown() then
             local w = seg.txt:GetStringWidth() + (seg.icon and (size + 1 + 4) or 0)
             seg:SetWidth(w)
             seg:ClearAllPoints()
             seg:SetPoint("LEFT", bar, "LEFT", x, 0)
+            -- a hairline between two segments, centred in the gap
+            if shown > 0 then
+                local div = bar.dividers[shown]
+                if not div then
+                    div = bar:CreateTexture(nil, "ARTWORK")
+                    div:SetSize(1, 10)
+                    bar.dividers[shown] = div
+                end
+                div:ClearAllPoints()
+                div:SetPoint("CENTER", bar, "LEFT", x - GAP / 2, 0)
+                div:SetColorTexture(1, 1, 1, 0.10)
+                div:Show()
+            end
+            shown = shown + 1
             x = x + w + GAP
         end
     end
+    for i = math.max(shown, 1), #bar.dividers do bar.dividers[i]:Hide() end
     bar:SetWidth(math.max(120, x - GAP + SIDE))
 end
 

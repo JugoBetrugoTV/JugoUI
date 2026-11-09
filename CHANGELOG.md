@@ -5,6 +5,37 @@ Jede Version trägt einen Namen: `vX.Y.Z "Name"`.
 
 ---
 
+## v1.3.0 "Flat" (2026-11-09)
+
+Neues Erscheinungsbild: **Flat Dark Minimal**. Matte Flaechen ohne Glanz, Glow und
+Schatten, 1px-Haarlinien als Rand, eine Akzentfarbe (die Theme-Farbe) fuer Aktives,
+ruhigere Schrift. Gilt fuer Einstellungsfenster, Unit-Frames, Datenleiste, Chat und Minimap.
+
+### Changed
+- **Design-System** (`Core/Design.lua`): neue Farbstufen (bg < panel < card < input), keine
+  Verlaeufe mehr; `Gloss` malt eine flache Flaeche, `Shadow` ist nur noch ein schwacher
+  Schatten, `Glow`/`Sheen` sind abgeschaltet. Die Schrift ist **Arial Narrow** (CJK-Clients
+  behalten Blizzards Schrift); `JugoUI.Media.fonts.normal` zeigt jetzt ebenfalls darauf.
+- **Einstellungsfenster**: flache Navigation (ein Streifen statt Verlauf, 2px-Marke), keine
+  Farbbaender und kein Leuchten, Kopf mit einer Akzent-Haarlinie, Text ohne Outline.
+- **Unit-Frames**: kein Schlagschatten, kein Glas/Vignette/Spark, Rand neutral (statt
+  Theme-farben), duenner Akzentstreifen (2px), schmalere Power-Leiste, Schrift ohne Outline.
+- **Datenleiste**: Haarlinien-Rand, Trennstriche zwischen den Werten, nur Text (die alten
+  Symbole sind per `showIcons` wieder einschaltbar), gedaempfte Einheiten.
+- **Chat**: flaechige Kopf-/Seiten-/Textflaechen, 1px-Akzentlinie oben, keine Eckleuchte, das
+  Wasserzeichen ist standardmaessig aus.
+- **Minimap**: Haarlinien-Rand, keine Ecken, kein Schatten, eine Akzentlinie oben.
+- Weitere Module (Action-Bars, Buffs, Cast-Bar, Nameplates, Raid-Frames, PvP, PvE, QoL ...)
+  nutzen dieselbe Schrift; Groessen eine Stufe hoeher, weil Arial Narrow kleiner wirkt.
+
+### Hinweise
+- Nichts davon wurde im Spiel gesehen oder getestet; die Tests pruefen nur Struktur und Werte
+  mit simulierter WoW-API. Sizes, Abstaende und Farben sind ein erster Wurf und werden im
+  Spiel nachgezogen werden muessen.
+- Wer den alten Glanz moechte: Einstellung "Flat-Stil" ausschalten (betrifft Balken).
+
+---
+
 ## v1.2.16 "Midnight 12.1.5" (2026-11-09)
 
 Anpassung an den Stand vom 09.11.2026: Retail 12.1.5 (Interface 120105), WoW Forever 1.60.1,

@@ -15,7 +15,7 @@ local C_UnitAuras = JugoUI.SafeAuras
 
 local UF = JugoUI.UnitFrames
 
-local FONT = "Fonts\\FRIZQT__.TTF"
+local FONT = (JugoUI.Design and JugoUI.Design.font.normal) or "Fonts/ARIALN.TTF"
 local WHITE = "Interface\\Buttons\\WHITE8X8"
 local AURA_UNITS = { player = true, target = true, focus = true }
 local MAX_AURAS = 40
@@ -137,7 +137,7 @@ function UF:BuildMover(frame, unit, isDebuff)
     mover.overlay = overlay
 
     local label = mover:CreateFontString(nil, "OVERLAY")
-    label:SetFont(FONT, 10, "OUTLINE")
+    label:SetFont(FONT, 11, "OUTLINE")
     label:SetPoint("CENTER")
     label:SetText(unit:upper() .. " " .. (isDebuff and "DEBUFFS" or "BUFFS") .. "\n" .. JugoUI.T("(Resize: Bottom-Right)"))
     label:Hide()
@@ -174,7 +174,7 @@ function UF:CreateAuraIcon(parent, size, isDebuff)
     icon.shadow:SetPoint("TOPLEFT", -3, 3)
     icon.shadow:SetPoint("BOTTOMRIGHT", 3, -3)
     icon.shadow:SetTexture(MediaTex("hqShadow") or MediaTex("glow"))
-    icon.shadow:SetVertexColor(0, 0, 0, 0.5)
+    icon.shadow:SetVertexColor(0, 0, 0, 0)
 
     icon.glowColor = icon:CreateTexture(nil, "BACKGROUND", nil, -1)
     icon.glowColor:SetPoint("TOPLEFT", -2, 2)
@@ -213,7 +213,7 @@ function UF:CreateAuraIcon(parent, size, isDebuff)
     Util.SetGradient(gloss, "VERTICAL", 1, 1, 1, 0.15, 0, 0, 0, 0)
 
     icon.stacks = icon:CreateFontString(nil, "OVERLAY")
-    icon.stacks:SetFont(FONT, 11, "OUTLINE")
+    icon.stacks:SetFont(FONT, 12, "OUTLINE")
     icon.stacks:SetPoint("TOPRIGHT", 1, 1)
     icon.stacks:SetShadowOffset(1, -1)
     icon.stacks:SetShadowColor(0, 0, 0, 1)
@@ -521,10 +521,10 @@ function UF:EnsureUnitCast(frame)
     frame.castBar:SetValue(0)
 
     frame.castName = frame.castBar:CreateFontString(nil, "OVERLAY")
-    frame.castName:SetFont(FONT, 10, "OUTLINE")
+    frame.castName:SetFont(FONT, 11, "")
     frame.castName:SetPoint("LEFT", 3, 0)
     frame.castTime = frame.castBar:CreateFontString(nil, "OVERLAY")
-    frame.castTime:SetFont(FONT, 10, "OUTLINE")
+    frame.castTime:SetFont(FONT, 11, "")
     frame.castTime:SetPoint("RIGHT", -3, 0)
 
     frame.castIcon = castBg:CreateTexture(nil, "ARTWORK")
@@ -655,7 +655,7 @@ function UF:UnlockCastbars()
             c.resizeHandle:Show()
             if not c.unlockLabel then
                 c.unlockLabel = c:CreateFontString(nil, "OVERLAY")
-                c.unlockLabel:SetFont(FONT, 9, "OUTLINE")
+                c.unlockLabel:SetFont(FONT, 10, "")
                 c.unlockLabel:SetPoint("CENTER")
                 c.unlockLabel:SetText(unit:upper() .. " Cast")
                 c.unlockLabel:SetTextColor(1, 1, 0)

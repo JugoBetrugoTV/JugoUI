@@ -27,7 +27,7 @@ MinimapMod.defaults = {
     hideGarrison = false,
 }
 
-local FONT = "Fonts\\FRIZQT__.TTF"
+local FONT = (JugoUI.Design and JugoUI.Design.font.normal) or "Fonts/ARIALN.TTF"
 local WHITE = "Interface\\Buttons\\WHITE8X8"
 local SQUARE_MASK = "Interface\\ChatFrame\\ChatFrameBackground"
 local BAR_H = 18
@@ -100,7 +100,7 @@ function MinimapMod:BuildDecor()
     decor.shadow:SetPoint("TOPLEFT", -10, 10)
     decor.shadow:SetPoint("BOTTOMRIGHT", 10, -10)
     decor.shadow:SetTexture(tex.hqShadow or tex.glow)
-    decor.shadow:SetVertexColor(0, 0, 0, 0.6)
+    decor.shadow:SetVertexColor(0, 0, 0, 0)   -- flat style: no shadow
 
     decor.glow = minimap:CreateTexture(nil, "BACKGROUND", nil, -2)
     decor.glow:SetPoint("TOPLEFT", -5, 5)
@@ -111,12 +111,13 @@ function MinimapMod:BuildDecor()
     border:SetPoint("TOPLEFT", -2, 2)
     border:SetPoint("BOTTOMRIGHT", 2, -2)
     border:SetFrameLevel(math.max(1, minimap:GetFrameLevel() - 1))
-    border:SetBackdrop({ bgFile = tex.hqPanelBG or WHITE })
-    border:SetBackdropColor(0.02, 0.02, 0.04, 0.9)
+    border:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
+    border:SetBackdropColor(0.05, 0.055, 0.065, 0.95)
+    border:SetBackdropBorderColor(1, 1, 1, 0.10)
     decor.border = border
 
     decor.topGrad = border:CreateTexture(nil, "OVERLAY", nil, 7)
-    decor.topGrad:SetHeight(3)
+    decor.topGrad:SetHeight(1)
     decor.topGrad:SetPoint("TOPLEFT")
     decor.topGrad:SetPoint("TOPRIGHT")
     decor.topGrad:SetTexture(WHITE)
@@ -126,7 +127,8 @@ function MinimapMod:BuildDecor()
         local c = border:CreateTexture(nil, "OVERLAY", nil, 6)
         c:SetSize(10, 10)
         c:SetPoint(corner)
-        c:SetTexture(tex.hqCorner or WHITE)
+        c:SetColorTexture(0, 0, 0, 0)   -- flat style: no corner ornaments
+        c:Hide()
         decor.corners[#decor.corners + 1] = c
     end
 end
@@ -136,7 +138,7 @@ function MinimapMod:BuildInfoBar()
     self.infoBar = bar
 
     self.coordsText = bar:CreateFontString(nil, "OVERLAY")
-    self.coordsText:SetFont(FONT, 10, "OUTLINE")
+    self.coordsText:SetFont(FONT, 11, "")
     self.coordsText:SetPoint("LEFT", 6, 0)
     self.coordsText:SetTextColor(0.7, 0.9, 0.7)
 
@@ -146,7 +148,7 @@ function MinimapMod:BuildInfoBar()
     self.separator:SetColorTexture(0.3, 0.3, 0.3, 0.5)
 
     self.clockText = bar:CreateFontString(nil, "OVERLAY")
-    self.clockText:SetFont(FONT, 10, "OUTLINE")
+    self.clockText:SetFont(FONT, 11, "")
     self.clockText:SetPoint("RIGHT", -6, 0)
     self.clockText:SetTextColor(0.9, 0.9, 0.9)
 
@@ -181,7 +183,7 @@ function MinimapMod:BuildZoneBar()
     self.zoneFrame = bar
 
     self.zoneText = bar:CreateFontString(nil, "OVERLAY")
-    self.zoneText:SetFont(FONT, 11, "OUTLINE")
+    self.zoneText:SetFont(FONT, 12, "")
     self.zoneText:SetPoint("CENTER")
     self.zoneText:SetJustifyH("CENTER")
 
@@ -262,17 +264,16 @@ end
 function MinimapMod:ApplyTheme()
     local tr, tg, tb = Util.GetThemeColor()
     local d = self.decor
-    d.glow:SetVertexColor(tr, tg, tb, 0.2)
-    Util.SetGradient(d.topGrad, "VERTICAL", tr, tg, tb, 0.5, tr, tg, tb, 0)
-    for _, c in ipairs(d.corners) do c:SetVertexColor(tr, tg, tb, 0.3) end
-    self.infoBar:SetBackdropBorderColor(tr * 0.5, tg * 0.5, tb * 0.5, 1)
-    self.zoneFrame:SetBackdropBorderColor(tr * 0.5, tg * 0.5, tb * 0.5, 1)
+    d.glow:SetVertexColor(tr, tg, tb, 0)
+    d.topGrad:SetColorTexture(tr, tg, tb, 0.8)   -- a single accent hairline on top
+    self.infoBar:SetBackdropBorderColor(1, 1, 1, 0.10)
+    self.zoneFrame:SetBackdropBorderColor(1, 1, 1, 0.10)
 end
 
 function MinimapMod:ApplyVisibility()
     local d = self.decor
-    d.shadow:Show()
-    d.glow:Show()
+    d.shadow:Hide()
+    d.glow:Hide()
     d.border:SetShown(not self:GetSetting("hideBorder"))
 
     local coords, clock = self:GetSetting("showCoords"), self:GetSetting("showClock")

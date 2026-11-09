@@ -36,7 +36,7 @@ QoL.defaults = {
     muteAnnoyingSounds = false,
 }
 
-local FONT = "Fonts\\FRIZQT__.TTF"
+local FONT = (JugoUI.Design and JugoUI.Design.font.normal) or "Fonts/ARIALN.TTF"
 
 local function Say(...)
     Util.Print(...)
@@ -380,11 +380,11 @@ local DURABILITY_SLOTS = {
 local function BuildOverlay(slotFrame, slotID)
     if slotFrame.jugoIlvl then return end
     slotFrame.jugoIlvl = slotFrame:CreateFontString(nil, "OVERLAY")
-    slotFrame.jugoIlvl:SetFont(FONT, 10, "OUTLINE")
+    slotFrame.jugoIlvl:SetFont(FONT, 11, "OUTLINE")
     slotFrame.jugoIlvl:SetPoint("TOP", slotFrame, "TOP", 0, -2)
     if DURABILITY_SLOTS[slotID] then
         slotFrame.jugoDur = slotFrame:CreateFontString(nil, "OVERLAY")
-        slotFrame.jugoDur:SetFont(FONT, 8, "OUTLINE")
+        slotFrame.jugoDur:SetFont(FONT, 9, "OUTLINE")
         slotFrame.jugoDur:SetPoint("BOTTOM", slotFrame, "BOTTOM", 0, 1)
     end
 end

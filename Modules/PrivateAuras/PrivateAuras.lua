@@ -13,7 +13,7 @@ JugoUI.PrivateAuras = PA
 PA.defaults = { enabled = true, size = 32, spacing = 4 }
 
 local NUM_SLOTS = 4
-local FONT = "Fonts\\FRIZQT__.TTF"
+local FONT = (JugoUI.Design and JugoUI.Design.font.normal) or "Fonts/ARIALN.TTF"
 
 local function HasAPI()
     return C_UnitAuras and C_UnitAuras.AddPrivateAuraAnchor and true or false
@@ -103,7 +103,7 @@ function PA:Unlock()
         c.unlockTex:SetAllPoints()
         c.unlockTex:SetColorTexture(0.2, 0.6, 1, 0.3)
         c.unlockLabel = c:CreateFontString(nil, "OVERLAY")
-        c.unlockLabel:SetFont(FONT, 11, "OUTLINE")
+        c.unlockLabel:SetFont(FONT, 12, "OUTLINE")
         c.unlockLabel:SetPoint("CENTER")
         c.unlockLabel:SetText("Private Auras")
     end

@@ -34,7 +34,7 @@ Buffs.unlocked = false
 Buffs.mode = nil          -- "hidden" | "styled" | "default"
 
 local WHITE = "Interface\\Buttons\\WHITE8X8"
-local FONT = "Fonts\\FRIZQT__.TTF"
+local FONT = (JugoUI.Design and JugoUI.Design.font.normal) or "Fonts/ARIALN.TTF"
 
 -- Per kind: the Blizzard frame, mover look, default spot and size limits.
 local KINDS = {
@@ -213,7 +213,7 @@ function Buffs:BuildMover(kind)
     mover.overlay = overlay
 
     local label = mover:CreateFontString(nil, "OVERLAY")
-    label:SetFont(FONT, 12, "OUTLINE")
+    label:SetFont(FONT, 13, "OUTLINE")
     label:SetPoint("CENTER")
     label:SetText(JugoUI.T(def.label))
     label:SetTextColor(1, 1, 1)
@@ -403,13 +403,13 @@ function Buffs:StyleAuraButton(button, isDebuff)
     if parts.duration then
         parts.duration:ClearAllPoints()
         parts.duration:SetPoint("BOTTOM", button, "BOTTOM", 0, 1)
-        parts.duration:SetFont(FONT, 10, "OUTLINE")
+        parts.duration:SetFont(FONT, 11, "OUTLINE")
         parts.duration:SetTextColor(1, 1, 1)
     end
     if parts.count then
         parts.count:ClearAllPoints()
         parts.count:SetPoint("TOPRIGHT", button, "TOPRIGHT", -1, -1)
-        parts.count:SetFont(FONT, 12, "OUTLINE")
+        parts.count:SetFont(FONT, 13, "OUTLINE")
         parts.count:SetTextColor(1, 1, 1)
     end
 

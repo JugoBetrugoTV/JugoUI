@@ -3,8 +3,8 @@
 ## Notes: A modern, minimal and powerful UI replacement for World of Warcraft.
 ## Notes-deDE: Ein modernes, minimalistisches und leistungsstarkes UI für World of Warcraft.
 ## Author: JugoBetrugoTV
-## Version: 1.2.16
-## X-Version-Name: Midnight 12.1.5
+## Version: 1.3.0
+## X-Version-Name: Flat
 ## SavedVariables: JugoUIDB
 ## SavedVariablesPerCharacter: JugoUICharDB
 ## IconTexture: Interface\AddOns\JugoUI\Textures\Logo

@@ -4,8 +4,8 @@
 local ADDON_NAME, JugoUI = ...
 
 -- Version info (jede Version traegt einen Namen; Details in CHANGELOG.md)
-JugoUI.VERSION = "1.2.16"
-JugoUI.VERSION_NAME = "Midnight 12.1.5"
+JugoUI.VERSION = "1.3.0"
+JugoUI.VERSION_NAME = "Flat"
 JugoUI.ADDON_NAME = ADDON_NAME
 JugoUI.WOW_VERSION = select(4, GetBuildInfo())
 JugoUI.IS_RETAIL = JugoUI.WOW_VERSION >= 110000
@@ -283,7 +283,14 @@ JugoUI.Media = {
 
     -- Fonts
     fonts = {
-        normal = "Fonts\\FRIZQT__.TTF",
+        -- Arial Narrow reads cleanly at small sizes; the CJK clients keep Blizzard's own font.
+        normal = (function()
+            local loc = GetLocale and GetLocale() or "enUS"
+            if loc == "koKR" or loc == "zhCN" or loc == "zhTW" then
+                return rawget(_G, "STANDARD_TEXT_FONT") or "Fonts/FRIZQT__.TTF"
+            end
+            return "Fonts/ARIALN.TTF"
+        end)(),
         bold = "Fonts\\ARIALN.TTF",
         number = "Fonts\\ARIALN.TTF",
         damage = "Fonts\\FRIZQT__.TTF",

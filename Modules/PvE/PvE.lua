@@ -17,7 +17,7 @@ local Util = JugoUI.Util
 local PvE = JugoUI.Core:CreateModule("PvE", true)
 JugoUI.PvE = PvE
 
-local FONT = "Fonts\\FRIZQT__.TTF"
+local FONT = (JugoUI.Design and JugoUI.Design.font.normal) or "Fonts/ARIALN.TTF"
 local WHITE = "Interface\\Buttons\\WHITE8X8"
 
 PvE.defaults = {

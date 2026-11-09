@@ -32,7 +32,7 @@ CB.defaults = {
 }
 
 local NUM_BUTTONS = 12
-local FONT = "Fonts\\FRIZQT__.TTF"
+local FONT = (JugoUI.Design and JugoUI.Design.font.normal) or "Fonts/ARIALN.TTF"
 
 -- Page macro -> state for the paged main bar. Each state is an action page;
 -- LibActionButton maps state N to the action slot (N-1)*12 + buttonIndex.
@@ -467,7 +467,7 @@ function CB:Unlock()
             tex:SetAllPoints()
             tex:SetColorTexture(0, 0.6, 0.3, 0.3)
             local label = o:CreateFontString(nil, "OVERLAY")
-            label:SetFont(FONT, 12, "OUTLINE")
+            label:SetFont(FONT, 13, "OUTLINE")
             label:SetPoint("CENTER")
             label:SetText(key:upper())
             o:SetScript("OnDragStart", function()

@@ -27,7 +27,7 @@ Chat.defaults = {
     classColors    = true,
     timestamps     = true,
     urlLinks       = true,
-    watermark      = true,
+    watermark      = false,
     copyChat       = true,
 }
 
@@ -51,7 +51,7 @@ local function Theme() return Util.GetThemeColor() end
 
 local function Font()
     local media = JugoUI.Media
-    return (media and media.fonts and media.fonts.normal) or "Fonts\\FRIZQT__.TTF"
+    return (media and media.fonts and media.fonts.normal) or "Fonts/ARIALN.TTF"
 end
 
 local function MediaTex(name)
@@ -253,7 +253,7 @@ function Chat:SkinEditBox()
         bg:SetPoint("BOTTOMRIGHT", 2, -2)
         bg:SetFrameLevel(math.max(0, eb:GetFrameLevel() - 1))
         bg:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
-        bg:SetBackdropColor(0.05, 0.052, 0.062, 0.95)
+        bg:SetBackdropColor(0.07, 0.074, 0.086, 0.95)
         local accent = bg:CreateTexture(nil, "OVERLAY")
         accent:SetPoint("TOPLEFT", 1, -1)
         accent:SetPoint("BOTTOMLEFT", 1, 1)
@@ -278,7 +278,7 @@ function Chat:PaintEditBox(focused)
     if not bg then return end
     if focused == nil then focused = eb:HasFocus() end
     local r, g, b = Theme()
-    bg:SetBackdropBorderColor(r, g, b, focused and 0.9 or 0.35)
+    if focused then bg:SetBackdropBorderColor(r, g, b, 0.75) else bg:SetBackdropBorderColor(1, 1, 1, 0.10) end
     bg.accent:SetColorTexture(r, g, b, 0.9)
 end
 
@@ -326,7 +326,7 @@ function Chat:BuildWindow()
     win:SetFrameStrata("MEDIUM")
     win:SetFrameLevel(20)
     win:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
-    win:SetBackdropBorderColor(0, 0, 0, 0.9)
+    win:SetBackdropBorderColor(1, 1, 1, 0.08)
     win:SetMovable(true)
     win:SetResizable(true)
     if win.SetResizeBounds then
@@ -344,20 +344,20 @@ function Chat:BuildWindow()
     shadow:SetPoint("TOPLEFT", -7, 7)
     shadow:SetPoint("BOTTOMRIGHT", 7, -7)
     shadow:SetTexture(MediaTex("hqShadow") or MediaTex("glow"))
-    shadow:SetVertexColor(0, 0, 0, 0.55)
+    shadow:SetVertexColor(0, 0, 0, 0)   -- flat style: no drop shadow
 
-    -- glossy body
+    -- flat body
     local body = win:CreateTexture(nil, "BACKGROUND", nil, 1)
     body:SetPoint("TOPLEFT", 1, -1)
     body:SetPoint("BOTTOMRIGHT", -1, 1)
     body:SetTexture(WHITE)
-    self.bg[#self.bg + 1] = { body, "VERTICAL", 0.085, 0.090, 0.10, 0.028, 0.030, 0.038 }
+    self.bg[#self.bg + 1] = { body, "VERTICAL", 0.058, 0.062, 0.072, 0.058, 0.062, 0.072 }
 
     -- signature accent line on top
     local accent = win:CreateTexture(nil, "ARTWORK", nil, 2)
     accent:SetPoint("TOPLEFT", 1, -1)
     accent:SetPoint("TOPRIGHT", -1, -1)
-    accent:SetHeight(2)
+    accent:SetHeight(1)
     accent:SetTexture(WHITE)
     self.accent = accent
 
@@ -367,7 +367,7 @@ function Chat:BuildWindow()
     header:SetPoint("TOPRIGHT", -1, -3)
     header:SetHeight(HEADER_H)
     header:SetTexture(WHITE)
-    self.bg[#self.bg + 1] = { header, "VERTICAL", 0.10, 0.105, 0.12, 0.055, 0.058, 0.068 }
+    self.bg[#self.bg + 1] = { header, "VERTICAL", 0.082, 0.087, 0.098, 0.082, 0.087, 0.098 }
     local line = win:CreateTexture(nil, "ARTWORK", nil, 1)
     line:SetPoint("TOPLEFT", 1, -(HEADER_H + 3))
     line:SetPoint("TOPRIGHT", -1, -(HEADER_H + 3))
@@ -459,7 +459,7 @@ function Chat:BuildRail()
     local railBg = col:CreateTexture(nil, "BACKGROUND", nil, 4)
     railBg:SetAllPoints()
     railBg:SetTexture(WHITE)
-    self.bg[#self.bg + 1] = { railBg, "VERTICAL", 0.05, 0.052, 0.062, 0.022, 0.024, 0.030 }
+    self.bg[#self.bg + 1] = { railBg, "VERTICAL", 0.048, 0.051, 0.059, 0.048, 0.051, 0.059 }
     local div = col:CreateTexture(nil, "ARTWORK")
     div:SetWidth(1)
     div:SetPoint("TOPRIGHT", 0, -2)
@@ -489,7 +489,7 @@ function Chat:BuildRail()
 
         if def.badge then
             local badge = btn:CreateFontString(nil, "OVERLAY")
-            badge:SetFont(Font(), 9, "OUTLINE")
+            badge:SetFont(Font(), 10, "OUTLINE")
             badge:SetPoint("BOTTOMRIGHT", btn, "BOTTOMRIGHT", 3, -1)
             self.socialBadge = badge
         end
@@ -709,7 +709,7 @@ function Chat:BuildTabs()
                 self.tabs[n] = tab
             end
             tab.chatIndex = i
-            tab.text:SetFont(Font(), 12, "")
+            tab.text:SetFont(Font(), 13, "")
             tab.text:SetText(name)
             tab:SetWidth(tab.text:GetStringWidth() + 22)
             tab:ClearAllPoints()
@@ -901,7 +901,7 @@ end
 function Chat:PaintBackground()
     if not self.win then return end
     local a = self:GetSetting("bgAlpha") or 0.9
-    self.win:SetBackdropColor(0.035, 0.038, 0.045, a)
+    self.win:SetBackdropColor(0.045, 0.048, 0.056, a)
     for _, e in ipairs(self.bg) do
         Util.SetGradient(e[1], e[2], e[3], e[4], e[5], a, e[6], e[7], e[8], a)
     end
@@ -911,8 +911,8 @@ end
 function Chat:ApplyThemeBorder()
     if not self.win then return end
     local r, g, b = Theme()
-    Util.SetGradient(self.accent, "HORIZONTAL", r, g, b, 1, r, g, b, 0.10)
-    self.corner:SetVertexColor(r, g, b, 0.10)
+    Util.SetGradient(self.accent, "HORIZONTAL", r, g, b, 0.9, r, g, b, 0.9)
+    self.corner:SetVertexColor(r, g, b, 0)   -- flat style: no corner glow
     if self.socialBadge then self.socialBadge:SetTextColor(r, g, b) end
     self:PaintEditBox()
     self:PaintTabs()

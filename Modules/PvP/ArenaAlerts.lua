@@ -30,7 +30,7 @@ Alerts.defaults = {
     autoMark = true,   -- raid-mark friendly players on arena entry (not possible on retail 12.0.7+)
 }
 
-local FONT = "Fonts\\FRIZQT__.TTF"
+local FONT = (JugoUI.Design and JugoUI.Design.font.normal) or "Fonts/ARIALN.TTF"
 local PARTY = { "party1", "party2", "party3", "party4" }
 local ARENA = { "arena1", "arena2", "arena3" }
 local TARGETS = { "target", "focus" }
@@ -170,7 +170,7 @@ end
 
 local function MakeTag(uf, text, r, g, b, y)
     local tag = (uf.textOverlay or uf):CreateFontString(nil, "OVERLAY", nil, 6)
-    tag:SetFont(FONT, 13, "OUTLINE")
+    tag:SetFont(FONT, 14, "OUTLINE")
     tag:SetPoint("CENTER", uf, "CENTER", 0, y)
     tag:SetText(text)
     tag:SetTextColor(r, g, b)

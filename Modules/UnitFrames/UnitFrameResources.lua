@@ -12,7 +12,7 @@ local Util = JugoUI.Util
 
 local UF = JugoUI.UnitFrames
 
-local FONT = "Fonts\\FRIZQT__.TTF"
+local FONT = (JugoUI.Design and JugoUI.Design.font.normal) or "Fonts/ARIALN.TTF"
 local WHITE = "Interface\\Buttons\\WHITE8X8"
 local MAX_PIPS, MAX_RUNES = 7, 6
 
@@ -50,7 +50,7 @@ local function Bar(parent)
     sb:SetStatusBarTexture(WHITE)
     sb:SetMinMaxValues(0, 1)
     local text = sb:CreateFontString(nil, "OVERLAY")
-    text:SetFont(FONT, 8, "OUTLINE")
+    text:SetFont(FONT, 9, "")
     text:SetPoint("CENTER")
     return c, sb, text
 end

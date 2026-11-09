@@ -33,7 +33,7 @@ AB.stanceButtons = {}
 AB.petButtons = {}
 AB.inCombat = false
 
-local FONT = "Fonts\\FRIZQT__.TTF"
+local FONT = (JugoUI.Design and JugoUI.Design.font.normal) or "Fonts/ARIALN.TTF"
 local FADE_POLL = 0.1
 local FADE_SPEED = 3
 
@@ -168,17 +168,17 @@ function AB:StyleButton(button)
     if parts.hotkey then
         parts.hotkey:ClearAllPoints()
         parts.hotkey:SetPoint("TOPRIGHT", -2, -2)
-        parts.hotkey:SetFont(FONT, 10, "OUTLINE")
+        parts.hotkey:SetFont(FONT, 11, "OUTLINE")
         parts.hotkey:SetTextColor(0.9, 0.9, 0.9)
         parts.hotkey:SetJustifyH("RIGHT")
     end
     if parts.count then
         parts.count:ClearAllPoints()
         parts.count:SetPoint("BOTTOMRIGHT", -2, 2)
-        parts.count:SetFont(FONT, 12, "OUTLINE")
+        parts.count:SetFont(FONT, 13, "OUTLINE")
         parts.count:SetTextColor(1, 1, 1)
     end
-    if parts.macro then parts.macro:SetFont(FONT, 9, "OUTLINE") end
+    if parts.macro then parts.macro:SetFont(FONT, 10, "OUTLINE") end
     if parts.cooldown then
         parts.cooldown:SetDrawEdge(false)
         parts.cooldown:SetDrawBling(false)

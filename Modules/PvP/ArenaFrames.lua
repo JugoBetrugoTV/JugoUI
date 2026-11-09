@@ -20,7 +20,7 @@ JugoUI.ArenaFrames = AF
 
 local MAX = Kit.MAX_ARENA
 local WHITE = "Interface\\Buttons\\WHITE8X8"
-local FONT = "Fonts\\FRIZQT__.TTF"
+local FONT = (JugoUI.Design and JugoUI.Design.font.normal) or "Fonts/ARIALN.TTF"
 local GENERIC_TRINKET_ICON = 133453
 local QUESTION_ICON = 134400
 local CAST_HEIGHT = 14
@@ -273,7 +273,7 @@ function AF:GetContainer()
     overlay:SetBackdropColor(0, 0.5, 0.25, 0.30)
     overlay:SetBackdropBorderColor(0, 0.9, 0.5, 0.9)
     local label = overlay:CreateFontString(nil, "OVERLAY")
-    label:SetFont(FONT, 11, "OUTLINE")
+    label:SetFont(FONT, 12, "OUTLINE")
     label:SetPoint("CENTER")
     label:SetText(JugoUI.T("Arena Frames\n(ziehen zum Verschieben)"))
     overlay:EnableMouse(true)
@@ -338,7 +338,7 @@ function AF:BuildCastbar(f)
     cb.lock = lock
 
     local spell = bar:CreateFontString(nil, "OVERLAY")
-    spell:SetFont(FONT, 9, "OUTLINE")
+    spell:SetFont(FONT, 10, "OUTLINE")
     spell:SetPoint("LEFT", 3, 0)
     spell:SetPoint("RIGHT", -3, 0)
     spell:SetJustifyH("LEFT")
@@ -471,7 +471,7 @@ function AF:BuildFrame(i)
 
     -- arena number, hanging off the left edge
     local num = f:CreateFontString(nil, "OVERLAY")
-    num:SetFont(FONT, 12, "OUTLINE")
+    num:SetFont(FONT, 13, "OUTLINE")
     num:SetPoint("RIGHT", f, "LEFT", -4, 0)
     num:SetText(tostring(i))
     num:SetTextColor(tr, tg, tb)

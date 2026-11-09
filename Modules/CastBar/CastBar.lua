@@ -34,7 +34,7 @@ local DEFAULT_POS = {
     focus = { "LEFT", "LEFT", 50, 50 },
 }
 
-local FONT = "Fonts\\FRIZQT__.TTF"
+local FONT = (JugoUI.Design and JugoUI.Design.font.normal) or "Fonts/ARIALN.TTF"
 local WHITE = "Interface\\Buttons\\WHITE8X8"
 local FLAT = "Interface\\AddOns\\JugoUI\\Textures\\Flat"
 
@@ -274,7 +274,7 @@ function CastBar:CreateBar(unit)
     frame.unlockOverlay = overlay
 
     local unlockText = frame:CreateFontString(nil, "OVERLAY")
-    unlockText:SetFont(FONT, 10, "OUTLINE")
+    unlockText:SetFont(FONT, 11, "OUTLINE")
     unlockText:SetPoint("CENTER")
     unlockText:SetText(unit:upper())
     unlockText:SetTextColor(1, 1, 1)

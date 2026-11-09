@@ -41,7 +41,7 @@ RF.defaults = {
 
 local MAX_RAID, MAX_PARTY, GROUPS = 40, 4, 8
 local TEXTURE = "Interface\\Buttons\\WHITE8X8"
-local FONT = "Fonts\\FRIZQT__.TTF"
+local FONT = (JugoUI.Design and JugoUI.Design.font.normal) or "Fonts/ARIALN.TTF"
 local CHAR_POSITION_KEY = "raidFramesPosition"
 
 local ROLE_TEXTURE = "Interface\\LFGFrame\\UI-LFG-ICON-PORTRAITROLES"
@@ -138,7 +138,7 @@ local function CreateAuraIcon(container, size)
     a.icon:SetPoint("BOTTOMRIGHT", -1, 1)
     a.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
     a.count = a:CreateFontString(nil, "OVERLAY")
-    a.count:SetFont(FONT, 8, "OUTLINE")
+    a.count:SetFont(FONT, 9, "OUTLINE")
     a.count:SetPoint("BOTTOMRIGHT", 2, -2)
     a:SetScript("OnEnter", function(self)
         if self.spellId then
@@ -416,7 +416,7 @@ function RF:EnsureAnchor()
         end
     end)
     local label = anchor:CreateFontString(nil, "OVERLAY")
-    label:SetFont(FONT, 11, "OUTLINE")
+    label:SetFont(FONT, 12, "OUTLINE")
     label:SetPoint("CENTER")
     label:SetText("|cff00ff00JugoUI|r Raid Frames")
     self.anchor = anchor
