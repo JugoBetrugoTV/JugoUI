@@ -4,8 +4,8 @@
 local ADDON_NAME, JugoUI = ...
 
 -- Version info (jede Version traegt einen Namen; Details in CHANGELOG.md)
-JugoUI.VERSION = "1.2.14"
-JugoUI.VERSION_NAME = "Defaults"
+JugoUI.VERSION = "1.2.15"
+JugoUI.VERSION_NAME = "Startprofil"
 JugoUI.ADDON_NAME = ADDON_NAME
 JugoUI.WOW_VERSION = select(4, GetBuildInfo())
 JugoUI.IS_RETAIL = JugoUI.WOW_VERSION >= 110000

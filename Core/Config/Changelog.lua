@@ -7,6 +7,9 @@ local ADDON_NAME, JugoUI = ...
 local Config = JugoUI.Config
 
 Config.CHANGELOG = {
+    {"|cffffcc00v1.2.15|r - Startprofil", true},
+    {"  |cffff5555*|r Die empfohlene Startkonfiguration wird jetzt fuer neue Charaktere wirklich eingespielt (vorher nie)", false},
+    {"", false},
     {"|cffffcc00v1.2.14|r - Defaults", true},
     {"  |cffffa500~|r Standardwerte aufgeraeumt: tote und doppelte Eintraege entfernt, jeder Wert steht an genau einer Stelle", false},
     {"  |cffff5555*|r Einstellungs-Regler zeigten teils andere Standardwerte als das Modul benutzt", false},

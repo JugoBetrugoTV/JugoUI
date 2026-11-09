@@ -1,6 +1,7 @@
 -- JugoUI recommended starting profile.
--- Applied ONCE into a brand-new profile on first install (see Database.lua); existing
--- profiles are never touched. It lists only values that differ from the defaults
+-- Applied ONCE into a character's brand-new profile (see Database.lua); existing
+-- profiles are never touched. The interface language is not part of it: it follows the
+-- game client unless the player picks one. It lists only values that differ from the defaults
 -- (JugoUI.Defaults and each module's own `defaults`). Data only.
 
 local ADDON_NAME, JugoUI = ...
@@ -81,7 +82,6 @@ JugoUI.DefaultProfile = {
         size = 44,
     },
     general = {
-        language = "en",
     },
     immunities = {
         size = 74,

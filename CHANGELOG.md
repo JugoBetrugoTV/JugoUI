@@ -5,6 +5,32 @@ Jede Version trägt einen Namen: `vX.Y.Z "Name"`.
 
 ---
 
+## v1.2.15 "Startprofil" (2026-11-09)
+
+Die empfohlene Startkonfiguration (`Core/DefaultProfile.lua`) wird jetzt wirklich
+eingespielt. Sie stand seit jeher im Addon, kam aber nie an: AceDB kopiert die
+Standardwerte beim Start in jedes Profil, `next(profile) == nil` war deshalb nie wahr.
+
+### Fixed
+- **Neues Profil erkennen, bevor AceDB laeuft**: `Database` schaut vorher in die rohe
+  SavedVariable `JugoUIDB`: gibt es fuer diesen Charakter kein gespeichertes Profil
+  (oder ein leeres), bekommt er die Vorlage einmalig. Bestehende Profile -- auch ein
+  gemeinsam genutztes -- bleiben unberuehrt; ein neuer Charakter eines alten Accounts
+  bekommt die Vorlage.
+- Die Vorlage wird **in das Profil eingemischt** (Wert fuer Wert) statt ganze Abschnitte
+  zu ersetzen: Positionen und Groessen der Standardwerte bleiben erhalten.
+
+### Changed
+- `general.language` ist nicht mehr Teil der Vorlage: die Oberflaeche folgt dem
+  Spielclient, bis jemand eine Sprache waehlt (vorher stand dort "en").
+
+### Hinweise
+- Neue Charaktere starten damit mit Theme, Nameplate-Groesse, Action-Bar-Groessen,
+  Positionen u. a. der Vorlage. Wer das nicht will: Profil zuruecksetzen
+  ("Zurücksetzen" im Fenster) setzt auf die Standardwerte, nicht auf die Vorlage.
+- 7 neue Pruefungen (neues Profil, vorhandenes, leeres, anderer Charakter, geteiltes
+  Profil, kein Ersetzen von Abschnitten). Alle 14 Suites gruen; nicht im Spiel getestet.
+
 ## v1.2.14 "Defaults" (2026-11-08)
 
 Neubau Phase 15: die Standardwerte. Gespeicherte Einstellungen aendern sich nicht;
@@ -45,12 +71,9 @@ nachher verglichen, fuer ein bestehendes und ein neues Profil: einzige Ausnahme
 - `skins.theme` (dreimal r/g/b) aus der Vorlage: die Themenfarbe liegt in `theme`.
 
 ### Hinweise
-- **Die Startprofil-Vorlage ist nur mit echtem AceDB wirksam.** Sie wird eingespielt, wenn
-  `next(profile) == nil` ist. Das mitgelieferte `Libs/AceDB-3.0` (Minor 28) kopiert die
-  Standardwerte sofort ins Profil, dort ist die Bedingung nie wahr; mit dem AceDB eines
-  anderen Addons (hoehere Minor-Version, `LibStub` nimmt die hoechste) funktioniert sie.
-  Je nach installierten Addons bekommen neue Charaktere die Vorlage also oder nicht.
-  Das ist unveraendert, aber nicht gewollt ungewiss; siehe Rueckfrage.
+- **Die Startprofil-Vorlage wurde bisher nie eingespielt** (Befund bei dieser Aufraeumung; die
+  Pruefung `next(profile) == nil` ist mit AceDB nie wahr, weil es die Standardwerte sofort ins
+  Profil kopiert). Behoben in v1.2.15.
 - Die gespeicherten Positionen einiger Frames stecken weiter in den Standardwerten
   (`unitframes`, `playerBuffs`, `castbar`, `xpbar`): sie gelten fuer jedes Profil ohne
   eigene Position. Das zu aendern wuerde bestehende Layouts verschieben.

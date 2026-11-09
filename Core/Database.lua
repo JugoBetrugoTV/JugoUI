@@ -71,22 +71,44 @@ end
 -- initialisation
 -- ---------------------------------------------------------------------------
 
+-- Is there no saved profile for this character yet? Looked up in the raw SavedVariable
+-- BEFORE AceDB runs: AceDB copies the defaults into the profile table, so a profile can
+-- never be recognised as new from its contents afterwards.
+local function IsNewProfile()
+    local sv = _G.JugoUIDB
+    if type(sv) ~= "table" then return true end
+    local name, realm = UnitFullName("player")
+    if not realm or realm == "" then realm = GetRealmName() or "Unknown" end
+    local profileName = sv.profileKeys and sv.profileKeys[(name or "Unknown") .. " - " .. realm]
+    if not profileName then return true end
+    local saved = sv.profiles and sv.profiles[profileName]
+    return type(saved) ~= "table" or next(saved) == nil
+end
+
+-- Copy the seed into the profile value by value: a section of the seed must not replace
+-- a whole section of the defaults (positions, sizes ...), only override its keys.
+local function MergeSeed(dest, seed)
+    for key, value in pairs(seed) do
+        if type(value) == "table" and type(dest[key]) == "table" then
+            MergeSeed(dest[key], value)
+        else
+            dest[key] = JugoUI.Util.DeepCopy(value)
+        end
+    end
+end
+
 function Database:Initialize()
     local AceDB = LibStub("AceDB-3.0")
+    local isNew = IsNewProfile()
 
     -- "char": every character gets its own profile by default.
     JugoUI.db = AceDB:New("JugoUIDB", JugoUI.Defaults, "char")
     JugoUICharDB = JugoUICharDB or {}
 
-    -- Brand-new (empty) profile -> seed the recommended DefaultProfile once.
-    -- AceDB only iterates explicitly stored keys, so next() == nil means fresh.
-    -- Existing profiles are never touched.
-    if JugoUI.DefaultProfile and next(JugoUI.db.profile) == nil then
-        local ok, err = pcall(function()
-            for key, value in pairs(JugoUI.DefaultProfile) do
-                JugoUI.db.profile[key] = JugoUI.Util.DeepCopy(value)
-            end
-        end)
+    -- A character without a saved profile starts from the recommended DefaultProfile,
+    -- once. Existing profiles are never touched.
+    if isNew and JugoUI.DefaultProfile then
+        local ok, err = pcall(MergeSeed, JugoUI.db.profile, JugoUI.DefaultProfile)
         if not ok then JugoUI.Util.Error("DefaultProfile could not be applied:", err) end
         -- A seeded profile is already current: skip migrations.
         JugoUI.db.profile._schema = DB_VERSION
