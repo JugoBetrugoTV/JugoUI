@@ -222,12 +222,13 @@ function UF:CreateAuraIcon(parent, size, isDebuff)
     icon:SetScript("OnEnter", function(self)
         if not (self.auraIndex and self.unit) then return end
         GameTooltip:SetOwner(self, "ANCHOR_BOTTOMRIGHT")
+        -- pcall: in restricted content the aura may not be readable by addon code
         if GameTooltip.SetUnitAura then
-            GameTooltip:SetUnitAura(self.unit, self.auraIndex, self.isDebuff and "HARMFUL" or "HELPFUL")
+            pcall(GameTooltip.SetUnitAura, GameTooltip, self.unit, self.auraIndex, self.isDebuff and "HARMFUL" or "HELPFUL")
         elseif self.isDebuff then
-            GameTooltip:SetUnitDebuff(self.unit, self.auraIndex)
+            pcall(GameTooltip.SetUnitDebuff, GameTooltip, self.unit, self.auraIndex)
         else
-            GameTooltip:SetUnitBuff(self.unit, self.auraIndex)
+            pcall(GameTooltip.SetUnitBuff, GameTooltip, self.unit, self.auraIndex)
         end
         GameTooltip:Show()
     end)

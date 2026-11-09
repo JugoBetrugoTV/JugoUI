@@ -195,12 +195,14 @@ function PB:CreateIcon(kind)
         if not self2.auraIndex then return end
         GameTooltip:SetOwner(self2, "ANCHOR_BOTTOMLEFT")
         local debuff = kind == "debuff"
-        if debuff and GameTooltip.SetUnitDebuff then
-            GameTooltip:SetUnitDebuff("player", self2.auraIndex)
+        -- SetUnitAura exists everywhere that matters; SetUnitBuff/SetUnitDebuff are the old pair.
+        -- pcall: in restricted content the aura may not be readable by addon code.
+        if GameTooltip.SetUnitAura then
+            pcall(GameTooltip.SetUnitAura, GameTooltip, "player", self2.auraIndex, debuff and "HARMFUL" or "HELPFUL")
+        elseif debuff and GameTooltip.SetUnitDebuff then
+            pcall(GameTooltip.SetUnitDebuff, GameTooltip, "player", self2.auraIndex)
         elseif not debuff and GameTooltip.SetUnitBuff then
-            GameTooltip:SetUnitBuff("player", self2.auraIndex)
-        elseif GameTooltip.SetUnitAura then
-            GameTooltip:SetUnitAura("player", self2.auraIndex, debuff and "HARMFUL" or "HELPFUL")
+            pcall(GameTooltip.SetUnitBuff, GameTooltip, "player", self2.auraIndex)
         end
         GameTooltip:Show()
     end)

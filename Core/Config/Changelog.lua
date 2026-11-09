@@ -7,6 +7,10 @@ local ADDON_NAME, JugoUI = ...
 local Config = JugoUI.Config
 
 Config.CHANGELOG = {
+    {"|cffffcc00v1.5.1|r - Crisp 2", true},
+    {"  |cffff5555*|r Datenleiste: Gilde auf englischen Clients wieder englisch; Aura-Tooltips ohne Fehler in eingeschraenktem Inhalt", false},
+    {"  |cffff5555*|r Falsch gespeicherte Einstellungs-Typen loesen keine Lua-Fehler mehr aus; Taschen starten auch ohne BAG_OPEN", false},
+    {"", false},
     {"|cffffcc00v1.5.0|r - Crisp", true},
     {"  |cff55ff55+|r Pixelgenaue 1px-Linien in der ganzen UI; weiche Lebens-/Ressourcenbalken (Allgemein, an)", false},
     {"  |cffffa500~|r Fenster passt sich kleinen Bildschirmen an; besserer Kontrast fuer gedaempften Text", false},

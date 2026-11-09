@@ -396,7 +396,7 @@ function Bags:OnEnable()
     self.active = true
     self:RegisterEvent("PLAYER_ENTERING_WORLD", "OnEnteringWorld")
     self:RegisterEvent("BAG_UPDATE_DELAYED", "OnEnteringWorld")
-    self:RegisterEvent("BAG_OPEN", "OnEnteringWorld")
+    self:RegisterEventSafe("BAG_OPEN", "OnEnteringWorld")   -- not an event on every client
 
     -- Apply the stored "combine bags" choice; leave Blizzard's setting alone
     -- while the profile has none.

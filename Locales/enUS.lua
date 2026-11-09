@@ -10,7 +10,7 @@ JugoUI.Locale.Register("en", {
     [" (Waffenhand) fehlt!"] = " (main hand) missing!",
     [" fehlt!"] = " missing!",
     ["%d Treffer"] = "%d results",
-    ["%d|cff888888 Gilde|r"] = "%d|cff888888 Guild|r",
+    ["%d|cff8089a0 Gilde|r"] = "%d|cff8089a0 Guild|r",
     ["'Blocklist' versteckt gelistete Auren, 'Whitelist' zeigt NUR gelistete. SpellID unten eingeben und hinzufügen. In Arena/M+ sind manche SpellIDs secret und nicht filterbar."] = "'Blocklist' hides listed auras, 'Whitelist' shows ONLY listed ones. Enter a spell ID below and add it. In arena/M+ some spell IDs are secret and can't be filtered.",
     ["'inv' flüstern für Einladung"] = "Whisper 'inv' for an invite",
     ["+2 (im Zeitlimit)"] = "+2 (within the time limit)",

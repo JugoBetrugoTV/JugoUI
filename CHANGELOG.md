@@ -5,6 +5,35 @@ Jede Version trägt einen Namen: `vX.Y.Z "Name"`.
 
 ---
 
+## v1.5.1 "Crisp 2" (2026-11-09)
+
+Fehlerkorrekturen aus einer Bug-Suche (Bytecode-Scan, Typ-Fuzz, Test-Exit-Codes).
+
+### Fixed
+- **Datenleiste, Gilde**: der Eintrag war auf englischen Clients deutsch. Ursache: in v1.5.0 wurde
+  die Farbe der gedaempften Einheiten geaendert, der Uebersetzungsschluessel hatte noch die alte.
+- **Aura-Tooltips** (Spieler-Buffs, Unit-Frames): `SetUnitAura` wird zuerst benutzt (die alten
+  `SetUnitBuff`/`SetUnitDebuff` nur als Rueckfall) und in `pcall` gekapselt, weil Auras in
+  eingeschraenktem Inhalt fuer Addons nicht lesbar sein koennen.
+- **Taschen**: `BAG_OPEN` wird sicher registriert (das Event gibt es nicht auf jedem Client), sonst
+  haette das Modul dort nicht starten koennen.
+- **Falsche Datentypen in den Einstellungen**: `GetSetting` repariert als Text gespeicherte Zahlen
+  und Nicht-Tabellen, wo eine Tabelle hingehoert. Vorher konnte eine handbearbeitete oder sehr alte
+  Einstellungsdatei in 11 Modulen Lua-Fehler ausloesen (Cast-Bar, Datenleiste, XP-Leiste,
+  Spieler-Buffs, Cursor-Marker, Objective-Tracker, Party-Trinkets, Combat-Fade).
+
+### Added
+- `Tools/tests/`: alle Testsuiten (Lua mit simulierter WoW-API ueber `lupa`) mit `run_all.py`;
+  neu: Typ-Fuzz ueber alle Modul-Einstellungen und ein Test fuer weiche Balken / Pixel-Helfer.
+- `Tools/global_scan.py`: liest den Bytecode jeder Datei und meldet verirrte Globals (fehlendes
+  `local`), unbekannte API-Namen (Basis: `Tools/wow_globals.txt`) und Methodenaufrufe, die wie ein
+  Tippfehler aussehen. Stand: 0 Funde.
+
+### Hinweise
+- Nichts davon wurde im Spiel gesehen oder getestet.
+
+---
+
 ## v1.5.0 "Crisp" (2026-11-09)
 
 Schaerfere Darstellung, weichere Bewegung und eine Pruefung gegen die API-Restriktionen.

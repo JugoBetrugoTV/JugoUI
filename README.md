@@ -4,7 +4,7 @@ A modern, minimal UI for World of Warcraft: unit frames, raid frames, nameplates
 action bars, chat, minimap, tooltips, bags and a set of PvP and PvE helpers, all in one flat, matte
 dark style with a single accent colour and one settings window.
 
-Current version: **1.5.0 "Crisp"** – see [CHANGELOG.md](CHANGELOG.md) (German) for the
+Current version: **1.5.1 "Crisp 2"** – see [CHANGELOG.md](CHANGELOG.md) (German) for the
 history.
 
 ## Supported clients
@@ -125,6 +125,9 @@ without a saved profile starts from the recommended profile in `Core/DefaultProf
 - **Events per unit.** Frames listen to the units they show, not to every unit in the game.
 - **Crisp lines.** `JugoUI.Px(n)` converts to real screen pixels, so 1px borders stay 1px at any UI
   scale. Shared frame colours live in `JugoUI.Surface`.
+- **Tests.** `python Tools/tests/run_all.py` runs every suite (Lua with a stubbed WoW API via `lupa`),
+  a type fuzz over all module settings, and the two scanners below. `Tools/global_scan.py` reads the
+  bytecode and reports leaked globals, unknown API names and method-name typos.
 - **API lint.** `python Tools/api_lint.py` flags globals removed in 12.1.5, arithmetic on unit
   values (secret in restricted content) and aura queries that bypass `JugoUI.SafeAuras`.
 - **One text system.** User-visible text goes through `JugoUI.T`; a language is one table in

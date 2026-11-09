@@ -131,7 +131,21 @@ local ModuleMixin = {}
 
 function ModuleMixin:GetSetting(key, default)
     local section = Section(self)
-    if section and section[key] ~= nil then return section[key] end
+    local value = section and section[key]
+    if value ~= nil then
+        -- A hand-edited or very old SavedVariables file can hold the wrong type; the module
+        -- code would then do arithmetic on a string or index a number. Repair what is
+        -- clearly recoverable: numbers saved as text, anything but a table where a table
+        -- belongs. A boolean where a number is expected stays (false often means "off").
+        local d = self.defaults and self.defaults[key]
+        local tv, td = type(value), type(d)
+        if td == "number" and tv == "string" then
+            return tonumber(value) or d
+        elseif td == "table" and tv ~= "table" then
+            return d
+        end
+        return value
+    end
     if default == nil and self.defaults then return self.defaults[key] end
     return default
 end
