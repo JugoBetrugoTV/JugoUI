@@ -428,6 +428,21 @@ Config:RegisterPanel("qol", function(P)
     P:Header("Cooldown-Text")
     P:Toggle("Cooldown-Zahlen", "cooldowns", "enabled", true, "Blizzards Countdown-Zahlen auf allen Cooldowns (Bars, Items, Auren)", ApplyCooldowns)
 
+    local function ApplyCooldownSkin()
+        if JugoUI.CooldownSkin and JugoUI.CooldownSkin.ApplySettings then JugoUI.CooldownSkin:ApplySettings() end
+    end
+    P:Header("Cooldown-Manager (Blizzard)")
+    P:Desc("Optionaler Skin für Blizzards Cooldown-Manager im Look der Aktionsleisten. Nur Optik: Größe, Position und Inhalt bleiben im Bearbeitungsmodus. Beim Ausschalten kommt Blizzards Aussehen zurück.")
+    P:Toggle("Cooldown-Manager skinnen", "cooldownskin", "enabled", false, "Ring, Icon-Zuschnitt und eigene Schrift für die Symbole des Cooldown-Managers", ApplyCooldownSkin)
+    P:Toggle("Wichtige Cooldowns", "cooldownskin", "essential", true, nil, ApplyCooldownSkin)
+    P:Toggle("Hilfs-Cooldowns", "cooldownskin", "utility", true, nil, ApplyCooldownSkin)
+    P:Toggle("Verfolgte Buffs (Symbole)", "cooldownskin", "buffs", true, nil, ApplyCooldownSkin)
+    P:Toggle("Verfolgte Buffs (Leisten)", "cooldownskin", "bars", true, nil, ApplyCooldownSkin)
+    P:Toggle("Zellen-Ring", "cooldownskin", "ring", true, "Matter Körper und 1-Pixel-Ring um jedes Symbol", ApplyCooldownSkin)
+    P:Toggle("Icon zuschneiden", "cooldownskin", "zoom", true, "Den Rand des Symbols abschneiden wie bei den Aktionsleisten", ApplyCooldownSkin)
+    P:Toggle("Blizzard-Rundung entfernen", "cooldownskin", "flat", true, "Runde Maske und Rahmen-Overlay ausblenden, flache Balkentextur", ApplyCooldownSkin)
+    P:Slider("Textgröße (%)", "cooldownskin", "textScale", 70, 150, 5, 100, ApplyCooldownSkin)
+
     P:Header("Automatisierung")
     P:Toggle("Auto-Reparatur", "qol", "autoRepair", true)
     P:Toggle("Gilden-Reparatur nutzen", "qol", "useGuildRepair", true)

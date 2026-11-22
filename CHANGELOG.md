@@ -5,6 +5,36 @@ Jede Version trägt einen Namen: `vX.Y.Z "Name"`.
 
 ---
 
+## v1.9.0 "Manager" (2026-11-22)
+
+Stufe 2 des Umbaus: ein **optionaler** Skin fuer Blizzards Cooldown-Manager im Look der Aktionsleisten.
+Standardmaessig AUS (Einstellungen > Quality of Life > "Cooldown-Manager (Blizzard)").
+
+### Added
+- **Cooldown-Manager-Skin** (`Modules/CooldownSkin`, nur Retail): die vier Viewer (wichtige Cooldowns, Hilfs-Cooldowns,
+  verfolgte Buffs als Symbole und als Leisten) bekommen die "Zelle": matter Koerper, 1-Pixel-Ring, zugeschnittenes
+  Icon, eigene Schrift (Groesse 70-150 %), flache Balkentextur; Blizzards runde Maske und Rahmen-Overlay entfallen.
+  Einzeln schaltbar: jeder Viewer, Ring, Zuschnitt, "Blizzard-Rundung entfernen".
+- Neues Element **Cooldown-Manager** auf der Seite "Sichtbarkeit" (nur Alpha, wie die anderen).
+
+### Wie das Modul Blizzards Frames schont
+- Es wird nichts ersetzt und keine Blizzard-Funktion ueberschrieben; Hooks sind nur `hooksecurefunc`/`HookScript`
+  (laufen nach Blizzards Code) und planen nur einen Durchlauf 50 ms spaeter (viele Aufrufe = ein Durchlauf).
+- Ring und Hintergrund liegen auf eigenen Kind-Frames; der Zustand liegt in einer eigenen Tabelle, nicht als Feld
+  an Blizzards Frames.
+- Alles, was an einem Blizzard-Bereich geaendert wird (Icon-Ausschnitt, Anker, Masken, Overlay-Alpha, Schrift,
+  Balkentextur), wird vorher gemerkt und beim Ausschalten oder bei abgeschalteten Optionen exakt zurueckgegeben.
+- Jedes Feld wird vor der Benutzung geprueft, jeder Schritt laeuft unter `pcall`: die Feldnamen sind keine oeffentliche
+  Schnittstelle. Heisst etwas anders, gibt es einfach keinen Skin statt eines Fehlers. Groesse, Position und Anzahl der
+  Symbole bleiben Sache des Bearbeitungsmodus.
+
+### Hinweise
+- Nichts davon wurde im Spiel gesehen; die Feldnamen der Viewer (`Icon`, `Bar`, `Applications`, `ChargeCount` ...)
+  stammen aus dem Gedaechtnis und sind unbestaetigt. Neue Tests: `Tools/tests/cdm_test.py` (52 Pruefungen, mit
+  nachgebauten Viewern).
+
+---
+
 ## v1.8.0 "Rules" (2026-11-22)
 
 Stufe 1 des Umbaus nach dem Vorbild der grossen Addon-Suiten (EllesmereUI & Co.: Sichtbarkeitsregeln,

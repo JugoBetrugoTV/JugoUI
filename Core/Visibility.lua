@@ -129,6 +129,10 @@ Vis.elements = {
     { key = "chat",       name = "Chat",             frames = Fields("Chat", "win") },
     { key = "minimap",    name = "Minimap",          frames = function() return _G.Minimap and { _G.Minimap } or {} end },
     { key = "databar",    name = "Datenleiste",      frames = Fields("DataBar", "bar") },
+    { key = "cdm",        name = "Cooldown-Manager", frames = function()
+        local m = JugoUI.CooldownSkin
+        return m and m.Frames and m:Frames() or {}
+    end },
     { key = "objectives", name = "Ziel-Tracker (Quests)", frames = function() return _G.ObjectiveTrackerFrame and { _G.ObjectiveTrackerFrame } or {} end },
 }
 Vis.byKey = {}

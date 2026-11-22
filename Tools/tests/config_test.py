@@ -296,7 +296,7 @@ noErrors("export")
 step("== panel content")
 Config:Open(); Config:ShowCategory("credits")
 local cred = Config.panels.credits
-check("credits: no accordion, changelog complete", cred.accordion == false and Config.CHANGELOG[1][1]:find("v1.8.0") ~= nil)
+check("credits: no accordion, changelog complete", cred.accordion == false and Config.CHANGELOG[1][1]:find("v1.9.0") ~= nil)
 local tall = false; for _, f in ipairs(__frames) do if f.__w == 450 and f.__h and f.__h > 1500 then tall = true end end
 check("the changelog scroll child fits all entries (was cut at 400px)", tall)
 Config:ShowCategory("debug")

@@ -4,8 +4,8 @@
 local ADDON_NAME, JugoUI = ...
 
 -- Version info (jede Version traegt einen Namen; Details in CHANGELOG.md)
-JugoUI.VERSION = "1.8.0"
-JugoUI.VERSION_NAME = "Rules"
+JugoUI.VERSION = "1.9.0"
+JugoUI.VERSION_NAME = "Manager"
 JugoUI.ADDON_NAME = ADDON_NAME
 JugoUI.WOW_VERSION = select(4, GetBuildInfo())
 JugoUI.IS_RETAIL = JugoUI.WOW_VERSION >= 110000

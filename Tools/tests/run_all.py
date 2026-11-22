@@ -11,7 +11,7 @@ import os, subprocess, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 SUITES = ["bars", "buffs_cast", "chat_skins", "config", "defaults", "locale", "medium", "medium2",
-          "modules", "np", "pvp", "pve", "rf", "uf", "smooth", "compat", "taint", "stage1", "fuzz"]
+          "modules", "np", "pvp", "pve", "rf", "uf", "smooth", "compat", "taint", "stage1", "cdm", "fuzz"]
 
 failed = []
 for name in SUITES:

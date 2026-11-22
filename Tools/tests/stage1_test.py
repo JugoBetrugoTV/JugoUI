@@ -39,7 +39,7 @@ check("modes: combat", Vis.ModeVisible("combat", c) and not Vis.ModeVisible("out
 check("modes: combat or target needs one of them", Vis.ModeVisible("combattarget", c) and not Vis.ModeVisible("combattarget", { combat = false, target = false }))
 check("modes: dismounted", Vis.ModeVisible("dismounted", c) and not Vis.ModeVisible("dismounted", { dismounted = false }))
 check("eight choices for the panel, 'always' first", #Vis.CHOICES == 8 and Vis.CHOICES[1].value == "always")
-check("ten elements with unique keys", #Vis.elements == 10 and Vis.byKey.uf_player and Vis.byKey.chat and Vis.byKey.minimap)
+check("eleven elements with unique keys", #Vis.elements == 11 and Vis.byKey.uf_player and Vis.byKey.chat and Vis.byKey.minimap)
 
 local live = Vis.Conditions()
 check("Conditions reads the game state", live.combat == false and live.outofcombat == true and live.target == false and live.group == false and live.instance == false and live.dismounted == true)

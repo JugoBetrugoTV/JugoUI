@@ -18,6 +18,7 @@
     <Include file="LossOfControl\load.xml"/>
     <Include file="PartyCooldowns\load.xml"/>
     <Include file="PrivateAuras\load.xml"/>
+    <Include file="CooldownSkin\load.xml"/>
 
     <!-- Quality of Life -->
     <Include file="QoL\load.xml"/>

@@ -4,7 +4,7 @@ A modern, minimal UI for World of Warcraft: unit frames, raid frames, nameplates
 action bars, chat, minimap, tooltips, bags and a set of PvP and PvE helpers, all in one flat, matte
 dark style with a single accent colour and one settings window.
 
-Current version: **1.8.0 "Rules"** – see [CHANGELOG.md](CHANGELOG.md) (German) for the
+Current version: **1.9.0 "Manager"** – see [CHANGELOG.md](CHANGELOG.md) (German) for the
 history.
 
 ## Supported clients
@@ -55,6 +55,8 @@ missing APIs.
   target, in a group, in instances, not while mounted. Only the transparency changes, so it is safe in combat.
 - **Profile per specialization**, **style presets** (Slate, Graphite, Glass, Midnight, Contrast) and
   `/jugo restore`, which puts back every game setting (CVar) JugoUI changed.
+- **Cooldown Manager skin** (optional, off by default, Retail) - the cell look of the action bars on Blizzard's
+  Cooldown Manager icons and bars; everything it changes is put back when you switch it off.
 - **Skins / theme** – one accent colour (presets for class, faction, expansions) repaints the
   settings window and every module.
 - **Quality of life** – auto repair (guild funds optional), sell junk, fast loot, quests, invites,

@@ -7,6 +7,10 @@ local ADDON_NAME, JugoUI = ...
 local Config = JugoUI.Config
 
 Config.CHANGELOG = {
+    {"|cffffcc00v1.9.0|r - Manager", true},
+    {"  |cff55ff55+|r Optionaler Skin fuer Blizzards Cooldown-Manager im Zellen-Look (Quality of Life > Cooldown-Manager); standardmaessig aus, stellt Blizzards Aussehen beim Ausschalten exakt wieder her", false},
+    {"  |cff55ff55+|r Sichtbarkeit: neues Element Cooldown-Manager", false},
+    {"", false},
     {"|cffffcc00v1.8.0|r - Rules", true},
     {"  |cff55ff55+|r Seite Sichtbarkeit: pro Element festlegen, wann es zu sehen ist (Kampf, Ziel, Gruppe, Instanz, Reittier); nur Alpha, auch im Kampf sicher", false},
     {"  |cff55ff55+|r Profil pro Spezialisierung; Stil-Voreinstellungen (Slate, Graphite, Glass, Midnight, Contrast)", false},
