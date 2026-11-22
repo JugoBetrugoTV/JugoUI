@@ -323,6 +323,8 @@ JugoUI.Locale.Register("en", {
     ["Flacher Actionbar-Look (schwarzer 1px-Rand, flache Bars ohne Gloss) für Buffs, Tracker, Unit-Frames & Castbars statt Theme-Gloss."] = "Flat action-bar look (black 1px border, flat bars without gloss) for buffs, trackers, unit frames & castbars instead of the themed gloss.",
     ["Flat-Stil (Actionbar-Look)"] = "Flat Style (action-bar look)",
     ["Weiche Balken"] = "Smooth bars",
+    ["Abstand zum unteren Bildschirmrand"] = "Distance from the bottom of the screen",
+    ["So weit über dem unteren Bildschirmrand endet die Quest-Liste (lange Listen laufen sonst aus dem Bild). 0 = Blizzards Höhe."] = "The quest list ends this far above the bottom edge of the screen (long lists would otherwise run off screen). 0 = Blizzard's height.",
     ["Cooldown-Manager"] = "Cooldown Manager",
     ["Cooldown-Manager (Blizzard)"] = "Cooldown Manager (Blizzard)",
     ["Optionaler Skin für Blizzards Cooldown-Manager im Look der Aktionsleisten. Nur Optik: Größe, Position und Inhalt bleiben im Bearbeitungsmodus. Beim Ausschalten kommt Blizzards Aussehen zurück."] = "Optional skin for Blizzard's Cooldown Manager in the look of the action bars. Looks only: size, position and content stay with Edit Mode. Switching it off brings Blizzard's look back.",

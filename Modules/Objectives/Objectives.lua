@@ -14,6 +14,7 @@ Objectives.defaults = {
     headerScale = 1.0,
     combatFade = false,     -- fade the tracker while in combat
     accentHeaders = true,
+    bottomMargin = 200,     -- the list ends this many pixels above the lower screen edge (0 = Blizzard's height)
 }
 
 local FONT = (JugoUI.Design and JugoUI.Design.font.normal) or "Fonts/ARIALN.TTF"
@@ -58,6 +59,26 @@ function Objectives:QueueStyle()
     end)
 end
 
+-- ---- height limit -------------------------------------------------------------------
+-- Moved away from Blizzard's own spot, the tracker still computes its height as if it sat
+-- at the top of the screen: a long quest list then runs off the bottom edge and behind the
+-- action bars. A second anchor point (bottom right, `bottomMargin` pixels above the lower screen
+-- edge, same x as our anchor) makes the height come from the anchors, so the list ends there
+-- and Blizzard's own layout fits its content into what is left. 0 = Blizzard's height.
+function Objectives:LimitHeight()
+    local tf, anchor = Tracker(), self.anchor
+    if not (tf and anchor) then return end
+    local margin = tonumber(self:GetSetting("bottomMargin")) or 0
+    if margin <= 0 then return end
+    local right, top = anchor:GetRight(), anchor:GetTop()
+    if type(right) ~= "number" or type(top) ~= "number" then return end
+    local scale = tf:GetScale()
+    if type(scale) ~= "number" or scale <= 0 then scale = 1 end
+    local bottom = math.min(margin, top - 120)          -- never squeeze the list below 120 px
+    if bottom < 0 then bottom = 0 end
+    pcall(tf.SetPoint, tf, "BOTTOMRIGHT", UIParent, "BOTTOMLEFT", right / scale, bottom / scale)
+end
+
 -- ---- movable anchor ---------------------------------------------------------------
 function Objectives:SetupAnchor()
     local tf = Tracker()
@@ -82,6 +103,7 @@ function Objectives:SetupAnchor()
         self.pinning = true
         pcall(tf.ClearAllPoints, tf)
         pcall(tf.SetPoint, tf, "TOPRIGHT", anchor, "TOPRIGHT", 0, 0)
+        self:LimitHeight()
         self.pinning = false
     end
     self.pin = pin
@@ -117,6 +139,7 @@ function Objectives:Unlock()
         local point, _, relativePoint, x, y = frame:GetPoint()
         x, y = JugoUI.Util.SnapOffset(x), JugoUI.Util.SnapOffset(y)
         self:SetSetting("position", { point, relativePoint, x, y })
+        if self.pin then self.pin() end                 -- the height limit follows the new place
     end)
     Util.Print("Quest-Tracker entsperrt - ziehen zum Verschieben.")
 end
@@ -194,5 +217,8 @@ end
 
 -- Called by the config widgets.
 function Objectives:ApplySettings()
-    if self:Sync() and self.active then self:Refresh() end
+    if self:Sync() and self.active then
+        if self.pin then self.pin() end
+        self:Refresh()
+    end
 end

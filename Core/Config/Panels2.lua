@@ -410,6 +410,8 @@ Config:RegisterPanel("qol", function(P)
     P:Toggle("Quest-Tracker skinnen", "objectives", "enabled", true, "Blizzards Tracker im JugoUI-Stil (Reload nach Aus)", ApplyObjectives)
     P:Toggle("Akzent-Überschriften", "objectives", "accentHeaders", true, "Kategorie-Überschriften in Akzentfarbe", ApplyObjectives)
     P:Toggle("Im Kampf ausblenden", "objectives", "combatFade", false, "Tracker im Kampf auf 15% Deckkraft", ApplyObjectives)
+    P:Slider("Abstand zum unteren Bildschirmrand", "objectives", "bottomMargin", 0, 600, 10, 200, ApplyObjectives)
+    P:Desc("So weit über dem unteren Bildschirmrand endet die Quest-Liste (lange Listen laufen sonst aus dem Bild). 0 = Blizzards Höhe.")
     P:Button("Tracker entsperren", function() if JugoUI.Objectives then JugoUI.Objectives:Unlock() end end)
     P:Button("Tracker fixieren", function() if JugoUI.Objectives then JugoUI.Objectives:Lock() end end)
 

@@ -5,6 +5,23 @@ Jede Version trägt einen Namen: `vX.Y.Z "Name"`.
 
 ---
 
+## v1.9.1 "Tracker" (2026-11-22)
+
+### Fixed
+- **Quest-Tracker lief unten aus dem Bild** (hinter die Aktionsleisten): an JugoUIs Anker verschoben rechnet
+  Blizzards Tracker seine Hoehe weiter so, als sass er oben am Bildschirmrand. Eine lange Liste ("Alle Ziele"
+  mit vielen Quests) ragte deshalb ueber den unteren Rand hinaus. Der Tracker bekommt jetzt einen zweiten Ankerpunkt
+  (unten rechts, gleiche x-Position wie der Anker): die Hoehe ergibt sich aus den Ankern, die Liste endet
+  `Abstand zum unteren Bildschirmrand` Pixel ueber dem unteren Rand (Standard 200, Einstellungen > Quality of Life >
+  Quest-Tracker; 0 = Blizzards Hoehe) und Blizzards Layout passt seinen Inhalt in den Rest ein. Mindestens 120 px
+  Hoehe bleiben immer. Der Abstand folgt dem Anker beim Verschieben. Im Kampf wird nichts umgehaengt (wie bisher).
+
+### Hinweise
+- Nicht im Spiel geprueft: ich kenne Blizzards interne Hoehenberechnung des Trackers nicht genau. Ist die Liste weiter zu lang
+  oder zu kurz, den Abstand anpassen.
+
+---
+
 ## v1.9.0 "Manager" (2026-11-22)
 
 Stufe 2 des Umbaus: ein **optionaler** Skin fuer Blizzards Cooldown-Manager im Look der Aktionsleisten.

@@ -7,6 +7,9 @@ local ADDON_NAME, JugoUI = ...
 local Config = JugoUI.Config
 
 Config.CHANGELOG = {
+    {"|cffffcc00v1.9.1|r - Tracker", true},
+    {"  |cffff5555*|r Quest-Tracker lief bei langen Listen unten aus dem Bild: neuer Abstand zum unteren Bildschirmrand (Standard 200, 0 = Blizzards Hoehe)", false},
+    {"", false},
     {"|cffffcc00v1.9.0|r - Manager", true},
     {"  |cff55ff55+|r Optionaler Skin fuer Blizzards Cooldown-Manager im Zellen-Look (Quality of Life > Cooldown-Manager); standardmaessig aus, stellt Blizzards Aussehen beim Ausschalten exakt wieder her", false},
     {"  |cff55ff55+|r Sichtbarkeit: neues Element Cooldown-Manager", false},

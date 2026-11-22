@@ -355,6 +355,17 @@ noErrors("LossOfControl")
 step("== Objectives")
 local Obj = J.Objectives
 check("Objectives anchor created + tracker pinned", Obj.anchor ~= nil and ObjectiveTrackerFrame.__points.TOPRIGHT ~= nil and ObjectiveTrackerFrame.__points.TOPRIGHT[2] == Obj.anchor)
+-- height limit: a second anchor point keeps a long list on screen
+Obj.anchor.GetRight = function() return 1800 end; Obj.anchor.GetTop = function() return 800 end
+Obj.pin()
+local br = ObjectiveTrackerFrame.__points.BOTTOMRIGHT
+check("Objectives limits the height: bottom right point 200 px above the lower edge, right edge of the anchor", br and br[2] == UIParent and br[3] == "BOTTOMLEFT" and br[4] == 1800 and br[5] == 200, br and br[5])
+check("Objectives keeps the top right point on its anchor", ObjectiveTrackerFrame.__points.TOPRIGHT[2] == Obj.anchor)
+J.db.profile.objectives = { bottomMargin = 0 }; Obj.pin()
+check("Objectives margin 0 = Blizzard height (no bottom point)", ObjectiveTrackerFrame.__points.BOTTOMRIGHT == nil)
+J.db.profile.objectives = { bottomMargin = 780 }; Obj.pin()
+check("Objectives never squeezes the list below 120 px", ObjectiveTrackerFrame.__points.BOTTOMRIGHT[5] == 680, ObjectiveTrackerFrame.__points.BOTTOMRIGHT and ObjectiveTrackerFrame.__points.BOTTOMRIGHT[5])
+J.db.profile.objectives = nil; Obj.anchor.GetRight = nil; Obj.anchor.GetTop = nil
 flush()
 fire("QUEST_LOG_UPDATE"); fire("QUEST_LOG_UPDATE"); fire("ZONE_CHANGED_NEW_AREA")
 check("Objectives coalesces style passes (1 per module: Objectives + XPBar)", #__timers == 2, #__timers)
