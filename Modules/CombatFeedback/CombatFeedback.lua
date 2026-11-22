@@ -189,7 +189,7 @@ end
 
 -- ---- Blizzard native FCT handoff ----------------------------------------------------------------
 local function SetCVars(list)
-    for _, entry in ipairs(list) do pcall(SetCVar, entry[1], entry[2]) end
+    for _, entry in ipairs(list) do JugoUI.Util.SetCVar(entry[1], entry[2]) end
 end
 
 function CF:HideBlizzardFCT()

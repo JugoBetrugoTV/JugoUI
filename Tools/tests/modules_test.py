@@ -181,7 +181,7 @@ for f in ["Libs/LibStub/LibStub.lua", "Libs/CallbackHandler-1.0/CallbackHandler-
           "Libs/AceDB-3.0/AceDB-3.0.lua",
           "Locales/Core.lua", "Locales/enUS.lua", "Locales/deDE.lua",
           "Core/Constants.lua", "Core/Defaults.lua", "Core/Compat.lua", "Core/Utilities.lua",
-          "Core/DefaultProfile.lua", "Core/Database.lua", "Core/Core.lua"]:
+          "Core/DefaultProfile.lua", "Core/Database.lua", "Core/Visibility.lua", "Core/SpecProfiles.lua", "Core/StylePresets.lua", "Core/Core.lua"]:
     load(f, ns)
 lua.globals()["JugoUI"] = ns
 

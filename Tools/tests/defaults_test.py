@@ -32,13 +32,13 @@ for path in _order:
         load(rel, ns)
     except Exception as e:
         print("could not load", rel, str(e)[:80])
-for f in ["Config", "Kit", "Window", "Actions", "Changelog", "Panels1", "Panels2", "Panels3", "Credits"]:
+for f in ["Config", "Kit", "Window", "Actions", "Changelog", "Panels1", "Panels2", "Panels3", "Panels4", "Credits"]:
     load("Core/Config/%s.lua" % f, ns)
 
 # --- what the code reads ---------------------------------------------------------------------------------------
 sources = ""
 for f in glob.glob(os.path.join(ADDON, "Modules", "**", "*.lua"), recursive=True) + [os.path.join(ADDON, "Core", n) for n in
-        ("Core.lua", "Utilities.lua", "Midnight.lua", "MinimapButton.lua", "Skin.lua", "Media.lua", "AuraContainer.lua", "Setup.lua", "Database.lua", "Design.lua")] + [os.path.join(ADDON, "Core", "Config", "Actions.lua")]:
+        ("Core.lua", "Utilities.lua", "Midnight.lua", "MinimapButton.lua", "Skin.lua", "Media.lua", "AuraContainer.lua", "Setup.lua", "Database.lua", "Design.lua", "Visibility.lua", "SpecProfiles.lua", "StylePresets.lua")] + [os.path.join(ADDON, "Core", "Config", "Actions.lua")]:
     sources += open(f, encoding="utf-8", errors="replace").read() + "\n"
 DYNAMIC = [r"^(player|target|focus)(Buff|Debuff)Size$", r"^(player|target|focus)AurasPerRow$",
            r"^max(Player|Target|Focus)(Buffs|Debuffs)$", r"^show(Player|Target|Focus)(Buffs|Debuffs)$"]
@@ -70,7 +70,7 @@ check("no default or seed key is unread", #unread == 0, table.concat(unread, ", 
 
 -- 2. sections belong to a module or to the core
 local KNOWN = { general = true, theme = true, minimapButton = true, media = true, _accentGreenV1 = true, rolePresets = true, currentPreset = true,
-                skins = true, positions = false }
+                skins = true, positions = false, visibility = true }
 local strange = {}
 for sec in pairs(D) do if not (modDefaults[sec] or KNOWN[sec] or sec == "unitframes") then strange[#strange + 1] = "defaults " .. sec end end
 for sec in pairs(S) do if not (modDefaults[sec] or KNOWN[sec] or sec == "unitframes" or sec == "bigdebuffs" or sec:sub(1, 1) == "_") then strange[#strange + 1] = "seed " .. sec end end

@@ -10,7 +10,7 @@ head = head.replace('"Core/Core.lua"]', '"Core/Core.lua", "Core/Skin.lua"]', 1)
 head += '''
 for f in ["Core", "enUS", "deDE"]:
     load("Locales/%s.lua" % f, ns)
-for f in ["Config", "Kit", "Window", "Actions", "Changelog", "Panels1", "Panels2", "Panels3", "Credits"]:
+for f in ["Config", "Kit", "Window", "Actions", "Changelog", "Panels1", "Panels2", "Panels3", "Panels4", "Credits"]:
     load("Core/Config/%s.lua" % f, ns)
 '''
 

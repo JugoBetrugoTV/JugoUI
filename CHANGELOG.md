@@ -5,6 +5,42 @@ Jede Version trägt einen Namen: `vX.Y.Z "Name"`.
 
 ---
 
+## v1.8.0 "Rules" (2026-11-22)
+
+Stufe 1 des Umbaus nach dem Vorbild der grossen Addon-Suiten (EllesmereUI & Co.: Sichtbarkeitsregeln,
+Profile pro Spezialisierung, Stil-Voreinstellungen, Rueckgabe der Spieleinstellungen). Es wurde kein
+Code uebernommen: die Funktionen sind nach ihrer oeffentlich beschriebenen Idee neu geschrieben.
+
+### Added
+- **Sichtbarkeitsregeln** (neue Seite "Sichtbarkeit", `Core/Visibility.lua`): fuer Spieler-, Ziel- und
+  Fokus-Frame, Pet/ToT/Boss, Raid-Frames, Buffs, Chat, Minimap, Datenleiste und Ziel-Tracker legst du fest,
+  wann sie zu sehen sind: immer / nur im Kampf / nur ausserhalb / nur mit Ziel / im Kampf oder mit Ziel /
+  nur in Gruppe / nur in Instanzen / nicht auf dem Reittier. Sonst blendet das Element aus (Durchsichtigkeit
+  0-50 %, Ueberblendzeit, optional Einblenden bei Mausberuehrung). Es wird **nur der Alpha-Wert** veraendert:
+  das ist auch im Kampf und an gesicherten Frames erlaubt, nichts wird angezeigt/versteckt/verschoben und
+  nichts in Blizzards Tabellen geschrieben. Ein leichter Abgleich (5x pro Sekunde, nur solange eine Regel
+  aktiv ist) korrigiert Frames, deren Modul den Alpha-Wert selbst zuruecksetzt.
+- **Profil pro Spezialisierung** (Seite "Profile"): beim Wechsel der Spezialisierung wird das gewaehlte,
+  bereits vorhandene Profil geladen; im Kampf erst danach. Die Zuordnung liegt pro Charakter (`db.char`),
+  nicht im Profil, damit ein Profilwechsel nicht ihre Bedeutung aendert.
+- **Stil-Voreinstellungen** (Seite "Allgemein"): Slate (Standard), Graphite, Glass, Midnight (mit blauem
+  Akzent), Contrast. Sie aendern die gemeinsamen Flaechenwerte der "Zellen" (Aktionsleisten, Auren,
+  Unit-Frames ...); vollstaendig nach `/reload`.
+- **CVar-Protokoll + `/jugo restore`**: jede Spieleinstellung, die JugoUI aendert (Namensplaketten, Kamera,
+  Kampftext, Cooldown-Zahlen, kombinierte Taschen, Chat-Klassenfarben, DR-Anzeige), wird mit ihrem
+  urspruenglichen Wert gemerkt (kontoweit). `/jugo restore` setzt alles zurueck; gibt ein Modul den Wert
+  selbst zurueck, verschwindet der Eintrag.
+- Dropdowns in den Einstellungen koennen `{ value, label }`-Eintraege: der gespeicherte Wert ist dann
+  sprachunabhaengig (die Beschriftung wird uebersetzt).
+
+### Hinweise
+- Nichts davon wurde im Spiel gesehen. Neue Tests: `Tools/tests/stage1_test.py` (66 Pruefungen).
+- Nicht uebernommen (zu gross oder ohne Spieltest zu riskant): Damage-Meter, Freundesliste, Gruppensuche,
+  Loot-Council, Optionen als nachladbares Zusatz-Addon. Als Naechstes geplant: ein optionaler, abgesicherter
+  Skin fuer Blizzards Cooldown-Manager.
+
+---
+
 ## v1.7.1 "Unblocked" (2026-11-09)
 
 Meldung von CurseForge: "JugoUI has been blocked from an action only available to the Blizzard UI"

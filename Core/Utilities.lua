@@ -48,6 +48,65 @@ function Util.HealthColorCurve(unit)
     return nil
 end
 
+-- ---------------------------------------------------------------------------
+-- CVar ledger: every game setting JugoUI changes is recorded with the value it had before (first change
+-- wins, saved account-wide in db.global). "/jugo restore" puts them all back; a module that gives a CVar
+-- back by itself removes the entry. Protected CVars cannot be set in combat: the pcall reports that and
+-- the entry stays, so a later restore can still do it.
+-- ---------------------------------------------------------------------------
+local function Ledger()
+    local g = JugoUI.db and JugoUI.db.global
+    if not g then return nil end
+    if type(g.cvarLedger) ~= "table" then g.cvarLedger = {} end
+    return g.cvarLedger
+end
+
+function Util.SetCVar(name, value)
+    local raw = value
+    value = tostring(value)
+    local ledger = Ledger()
+    if ledger then
+        local ok, current = pcall(GetCVar, name)
+        if ok and current ~= nil then
+            if ledger[name] == nil then
+                if current ~= value then ledger[name] = current end     -- remember the first original
+            elseif ledger[name] == value then
+                ledger[name] = nil                                       -- back to the original: nothing to restore
+            end
+        end
+    end
+    local setter = SetCVar or (C_CVar and C_CVar.SetCVar)
+    if not setter then return false end
+    return (pcall(setter, name, raw))
+end
+
+-- Put every recorded CVar back. Returns (restored, left): left = could not be set right now.
+function Util.RestoreCVars()
+    local ledger = Ledger()
+    if not ledger then return 0, 0 end
+    local restored, left = 0, 0
+    local names = {}
+    for name in pairs(ledger) do names[#names + 1] = name end
+    table.sort(names)
+    for _, name in ipairs(names) do
+        local setter = SetCVar or (C_CVar and C_CVar.SetCVar)
+        if setter and pcall(setter, name, ledger[name]) then
+            ledger[name] = nil
+            restored = restored + 1
+        else
+            left = left + 1
+        end
+    end
+    return restored, left
+end
+
+function Util.CVarLedgerCount()
+    local ledger = Ledger()
+    local n = 0
+    if ledger then for _ in pairs(ledger) do n = n + 1 end end
+    return n
+end
+
 -- Round a frame offset to a whole screen pixel. A frame dragged to x = 143.37 renders its text
 -- and borders half a pixel off (blurry); positions saved through this land on the pixel grid.
 function Util.SnapOffset(v)

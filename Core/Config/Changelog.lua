@@ -7,6 +7,11 @@ local ADDON_NAME, JugoUI = ...
 local Config = JugoUI.Config
 
 Config.CHANGELOG = {
+    {"|cffffcc00v1.8.0|r - Rules", true},
+    {"  |cff55ff55+|r Seite Sichtbarkeit: pro Element festlegen, wann es zu sehen ist (Kampf, Ziel, Gruppe, Instanz, Reittier); nur Alpha, auch im Kampf sicher", false},
+    {"  |cff55ff55+|r Profil pro Spezialisierung; Stil-Voreinstellungen (Slate, Graphite, Glass, Midnight, Contrast)", false},
+    {"  |cff55ff55+|r /jugo restore: alle von JugoUI geaenderten Spieleinstellungen (CVars) zuruecksetzen", false},
+    {"", false},
     {"|cffffcc00v1.7.1|r - Unblocked", true},
     {"  |cffff5555*|r Blockierte Aktionen bei jedem Klick/Tastendruck (\"blocked from an action only available to the Blizzard UI\"): UIErrorsFrame.AddMessage wird nicht mehr ersetzt", false},
     {"  |cffff5555*|r CombatFade \"Fehlertext filtern\" filtert ueber einen Listener statt die Methode zu ersetzen; blockierte Aktionen landen im Debug-Protokoll", false},

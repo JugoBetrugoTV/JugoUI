@@ -124,6 +124,7 @@ function Database:Initialize()
 end
 
 function Database:OnProfileChanged()
+    if JugoUI.Visibility then JugoUI.Visibility:Refresh() end   -- the rules belong to the profile
     self:Migrate(JugoUI.db.profile)
 
     local core = JugoUI.Core

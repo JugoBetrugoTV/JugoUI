@@ -308,7 +308,7 @@ function Bags:SetOneBag(enabled)
     if C_Container and C_Container.SetCombinedBagsSetting then
         C_Container.SetCombinedBagsSetting(enabled)
     elseif SetCVar then
-        SetCVar("combinedBags", enabled and "1" or "0")
+        Util.SetCVar("combinedBags", enabled and "1" or "0")
     end
     self:SetSetting("oneBag", enabled)
 

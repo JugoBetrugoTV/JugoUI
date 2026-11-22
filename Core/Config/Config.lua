@@ -34,6 +34,11 @@ Config.T = T
 -- Settings access
 -- ============================================================================
 function Config.Get(section, key, default)
+    if section == "@spec" then                       -- per-character map specID -> profile name (not part of a profile)
+        local v = JugoUI.SpecProfiles and JugoUI.SpecProfiles:Get(key)
+        if v == nil then return default end
+        return v
+    end
     local profile = JugoUI.db and JugoUI.db.profile
     local s = profile and profile[section]
     if type(s) == "table" and s[key] ~= nil then return s[key] end
@@ -41,6 +46,10 @@ function Config.Get(section, key, default)
 end
 
 function Config.Set(section, key, value)
+    if section == "@spec" then
+        if JugoUI.SpecProfiles then JugoUI.SpecProfiles:Set(key, value) end
+        return
+    end
     local profile = JugoUI.db and JugoUI.db.profile
     if not profile then return end
     if type(profile[section]) ~= "table" then profile[section] = {} end
@@ -120,6 +129,7 @@ local ICONS = {
     pvp        = "Interface\\Icons\\Achievement_PVP_A_01",
     pve        = "Interface\\Icons\\Achievement_Boss_Ragnaros",
     credits    = "Interface\\Icons\\INV_Misc_Note_02",
+    visibility = "Interface\\Icons\\Spell_Nature_Invisibility",
 }
 Config.ICONS = ICONS
 
@@ -143,6 +153,7 @@ Config.CATEGORIES = {
     { id = "qol",        group = "INTERFACE", name = "Quality of Life", icon = ICONS.qol,        desc = "Komfort-Funktionen" },
     { id = "pvp",        group = "KAMPF",     name = "PvP",             icon = ICONS.pvp,        desc = "PvP-bezogene Funktionen",   show = function() return JugoUI.HAS_ARENA end },
     { id = "pve",        group = "KAMPF",     name = "PvE",             icon = ICONS.pve,        desc = "PvE- und Dungeon-Funktionen", show = function() return JugoUI.HAS_PVE_MODULE end },
+    { id = "visibility", group = "INTERFACE", name = "Sichtbarkeit",    icon = ICONS.visibility, desc = "Wann welches Element eingeblendet ist" },
     { id = "profiles",   group = "SYSTEM",    name = "Profile",         icon = ICONS.profiles,   desc = "Addon-Profile verwalten" },
     { id = "debug",      group = "SYSTEM",    name = "Debug",           icon = ICONS.debug,      desc = "Fehler-Log & Diagnose" },
     { id = "credits",    group = "SYSTEM",    name = "Credits",         icon = ICONS.credits,    desc = "Credits und Über" },

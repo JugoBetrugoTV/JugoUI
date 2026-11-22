@@ -18,6 +18,19 @@ Config:RegisterPanel("general", function(P)
         StaticPopup_Show("JUGOUI_RELOAD_LANG")
     end)
 
+    P:Header("Stil")
+    P:Desc("Slate (Standard), Graphite (dunkler), Glass (halbtransparent), Midnight (bläulich mit Akzent), Contrast (starker Ring). Ein neuer Stil gilt vollständig nach /reload.")
+    P:Dropdown("Stil-Voreinstellung", "general", "stylePreset", JugoUI.StylePresets:Choices(), "slate", function(id)
+        JugoUI.StylePresets:Choose(id)
+        StaticPopupDialogs["JUGOUI_RELOAD_STYLE"] = StaticPopupDialogs["JUGOUI_RELOAD_STYLE"] or {
+            text = "JugoUI: Stil geändert. Jetzt neu laden? / Style changed. Reload now?",
+            button1 = ACCEPT or "Reload", button2 = CANCEL or "Later",
+            OnAccept = function() ReloadUI() end,
+            timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
+        }
+        StaticPopup_Show("JUGOUI_RELOAD_STYLE")
+    end)
+
     P:Header("Module")
     P:Desc("Karte anklicken = Modul an/aus  ·  wirkt sofort; nur ältere Module brauchen /reload")
     local I = Config.ICONS

@@ -249,6 +249,20 @@ Config:RegisterPanel("profiles", function(P)
         name:SetText(string.format("|cff%02x%02x%02x%s|r", r * 255, g * 255, b * 255, who))
     end)
 
+    P:Header("Profil pro Spezialisierung")
+    local specs = JugoUI.SpecProfiles and JugoUI.SpecProfiles:Specs() or {}
+    if #specs == 0 then
+        P:Desc("Dieser Client hat keine Spezialisierungen: ein automatischer Profilwechsel ist nicht möglich.")
+    else
+        P:Desc("Beim Wechsel der Spezialisierung wird das gewählte Profil geladen. Das Profil muss schon existieren (Profile kopierst du über den Export/Import unten oder mit /jugo). Die Zuordnung gilt nur für diesen Charakter.")
+        local choices = JugoUI.SpecProfiles:Choices()
+        for _, spec in ipairs(specs) do
+            P:Dropdown(spec.name, "@spec", tostring(spec.id), choices, "", function()
+                if JugoUI.SpecProfiles then JugoUI.SpecProfiles:Apply() end
+            end)
+        end
+    end
+
     P:Header("Export & Import")
     P:Desc("Die Einstellungen dieses Profils als Text kopieren oder einen Text von einem anderen Charakter einfügen.")
     P:Button("Einstellungen exportieren", function() Config:ShowExportFrame() end)

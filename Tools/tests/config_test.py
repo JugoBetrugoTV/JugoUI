@@ -55,7 +55,7 @@ JugoUI.HAS_ARENA = true; JugoUI.HAS_PVE_MODULE = true
 '''
 head = head.replace("for m in MODULES:", PRE + "\nfor m in MODULES:", 1)
 head += '''
-for f in ["Config", "Kit", "Window", "Actions", "Changelog", "Panels1", "Panels2", "Panels3", "Credits"]:
+for f in ["Config", "Kit", "Window", "Actions", "Changelog", "Panels1", "Panels2", "Panels3", "Panels4", "Credits"]:
     load("Core/Config/%s.lua" % f, ns)
 '''
 
@@ -102,7 +102,7 @@ noErrors("open")
 step("== all panels")
 local ids = {}
 for _, cat in ipairs(Config:VisibleCategories()) do ids[#ids + 1] = cat.id end
-check("20 categories", #ids == 20, #ids)
+check("21 categories", #ids == 21, #ids)
 for _, id in ipairs(ids) do
   Config:ShowCategory(id)
   local panel = Config.panels[id]
@@ -114,7 +114,7 @@ for _, id in ipairs(ids) do
 end
 noErrors("panels")
 local count = 0; for _ in pairs(Config.panels) do count = count + 1 end
-check("all panels live after visiting them", count == 20, count)
+check("all panels live after visiting them", count == 21, count)
 
 -- ============================================================================ widgets
 step("== widgets")
@@ -296,7 +296,7 @@ noErrors("export")
 step("== panel content")
 Config:Open(); Config:ShowCategory("credits")
 local cred = Config.panels.credits
-check("credits: no accordion, changelog complete", cred.accordion == false and Config.CHANGELOG[1][1]:find("v1.7.1") ~= nil)
+check("credits: no accordion, changelog complete", cred.accordion == false and Config.CHANGELOG[1][1]:find("v1.8.0") ~= nil)
 local tall = false; for _, f in ipairs(__frames) do if f.__w == 450 and f.__h and f.__h > 1500 then tall = true end end
 check("the changelog scroll child fits all entries (was cut at 400px)", tall)
 Config:ShowCategory("debug")

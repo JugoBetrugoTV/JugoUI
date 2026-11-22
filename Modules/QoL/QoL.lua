@@ -305,9 +305,9 @@ end
 -- CVar returns to Blizzard's default, but only if it still holds our value.
 local function ApplyCVar(name, enabled, value)
     if enabled then
-        SetCVar(name, value)
+        Util.SetCVar(name, value)
     elseif math.abs((tonumber(GetCVar(name)) or 0) - value) < 0.001 then
-        SetCVar(name, GetCVarDefault(name))
+        Util.SetCVar(name, GetCVarDefault(name))
     end
 end
 

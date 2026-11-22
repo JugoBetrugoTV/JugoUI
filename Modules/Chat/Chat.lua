@@ -927,7 +927,7 @@ function Chat:ApplyClassColors()
         local cur = GetCVar("chatClassColorOverride")
         if cur ~= "0" then
             if self.prevClassOverride == nil then self.prevClassOverride = cur end
-            pcall(SetCVar, "chatClassColorOverride", "0")
+            Util.SetCVar("chatClassColorOverride", "0")
         end
     else
         self:RestoreClassColors()
@@ -939,7 +939,7 @@ function Chat:RestoreClassColors()
     if prev == nil then return end
     self.prevClassOverride = nil
     if GetCVar("chatClassColorOverride") == "0" then
-        pcall(SetCVar, "chatClassColorOverride", prev)
+        Util.SetCVar("chatClassColorOverride", prev)
     end
 end
 

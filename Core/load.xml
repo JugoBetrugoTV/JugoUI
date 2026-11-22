@@ -10,6 +10,9 @@
     <Script file="Design.lua"/>
     <Script file="DefaultProfile.lua"/>
     <Script file="Database.lua"/>
+    <Script file="Visibility.lua"/>
+    <Script file="SpecProfiles.lua"/>
+    <Script file="StylePresets.lua"/>
     <Script file="Setup.lua"/>
     <Script file="Core.lua"/>
     <Include file="Config\load.xml"/>

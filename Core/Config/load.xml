@@ -8,5 +8,6 @@
     <Script file="Panels1.lua"/>
     <Script file="Panels2.lua"/>
     <Script file="Panels3.lua"/>
+    <Script file="Panels4.lua"/>
     <Script file="Credits.lua"/>
 </Ui>

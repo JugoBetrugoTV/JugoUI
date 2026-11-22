@@ -4,7 +4,7 @@ A modern, minimal UI for World of Warcraft: unit frames, raid frames, nameplates
 action bars, chat, minimap, tooltips, bags and a set of PvP and PvE helpers, all in one flat, matte
 dark style with a single accent colour and one settings window.
 
-Current version: **1.7.1 "Unblocked"** – see [CHANGELOG.md](CHANGELOG.md) (German) for the
+Current version: **1.8.0 "Rules"** – see [CHANGELOG.md](CHANGELOG.md) (German) for the
 history.
 
 ## Supported clients
@@ -50,6 +50,11 @@ missing APIs.
   **data bar** (gold, durability, FPS, latency, bags, friends, guild, time, coordinates),
   **objective tracker** skin, **cooldown numbers**, **cursor ring**, **combat fade** and a
   cinematic **AFK screen**.
+- **Visibility rules** - for each element (player / target / focus frame, raid frames, buffs, chat,
+  minimap, data bar, objective tracker) choose when it is shown: always, in combat, out of combat, with a
+  target, in a group, in instances, not while mounted. Only the transparency changes, so it is safe in combat.
+- **Profile per specialization**, **style presets** (Slate, Graphite, Glass, Midnight, Contrast) and
+  `/jugo restore`, which puts back every game setting (CVar) JugoUI changed.
 - **Skins / theme** – one accent colour (presets for class, faction, expansions) repaints the
   settings window and every module.
 - **Quality of life** – auto repair (guild funds optional), sell junk, fast loot, quests, invites,
@@ -101,6 +106,7 @@ JugoUI* (also a JugoUI button below the game menu).
 | `/jugo enable` / `disable` / `toggle <module>` | switch a module |
 | `/jugo reset` | reset to defaults |
 | `/jugo taint on` / `off` | write Blizzard's taint log (`Logs/taint.log`) to find what tainted a Blizzard frame |
+| `/jugo restore` | put back every game setting (CVar) JugoUI changed |
 | `/jugo restrict on` / `off` | force Midnight's secret-value restrictions for testing (Retail), then `/reload` |
 | `/jugo version`, `/jugo debug` | client / version info, debug mode |
 | `/pull <seconds>` (`/jugopull`) | pull countdown, `/pull 0` cancels |

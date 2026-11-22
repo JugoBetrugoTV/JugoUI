@@ -319,7 +319,7 @@ local savedCVars = {}
 local function SetTracked(name, value)
     value = tostring(value)
     if savedCVars[name] == nil then savedCVars[name] = GetCVar(name) or false end
-    pcall(SetCVar, name, value)
+    Util.SetCVar(name, value)
 end
 
 local CONTENT_CVARS = {   -- minions, guardians, pets, totems, bottom inset
@@ -388,7 +388,7 @@ function NP:RestoreCVars()
     Util.AfterCombat("Nameplates.cvars.restore", function()
         if NP.active then return end
         for name, old in pairs(savedCVars) do
-            if old then pcall(SetCVar, name, old) end
+            if old then Util.SetCVar(name, old) end
         end
         wipe(savedCVars)
     end)

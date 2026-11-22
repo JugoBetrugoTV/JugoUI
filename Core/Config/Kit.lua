@@ -512,7 +512,20 @@ function Panel:Dropdown(label, section, key, options, default, callback)
     local selected = row:CreateFontString(nil, "OVERLAY")
     selected:SetFont(FONT, 13, "")
     selected:SetPoint("RIGHT", arrow, "LEFT", -7, 0)
-    selected:SetText(tostring(Get(section, key, default)))
+    -- an option is a plain string (stored as shown) or { value = ..., label = ... } (the label is
+    -- translated, the value is what the profile keeps)
+    local function Entry(option)
+        if type(option) == "table" then return option.value, T(option.label or tostring(option.value)) end
+        return option, option
+    end
+    local function LabelOf(value)
+        for _, o in ipairs(options) do
+            local v, l = Entry(o)
+            if v == value then return l end
+        end
+        return tostring(value)
+    end
+    selected:SetText(LabelOf(Get(section, key, default)))
     selected:SetTextColor(r, g, b, 1)
     Config:OnTheme(function() selected:SetTextColor(Theme()) end)
 
@@ -536,15 +549,16 @@ function Panel:Dropdown(label, section, key, options, default, callback)
         local text = item:CreateFontString(nil, "OVERLAY")
         text:SetFont(FONT, D.font.small, "")
         text:SetPoint("LEFT", 10, 0)
-        text:SetText(option)
+        local optionValue, optionLabel = Entry(option)
+        text:SetText(optionLabel)
         text:SetTextColor(DC.textDim[1], DC.textDim[2], DC.textDim[3], 1)
         item:SetScript("OnEnter", function() hover:Show() text:SetTextColor(DC.text[1], DC.text[2], DC.text[3], 1) end)
         item:SetScript("OnLeave", function() hover:Hide() text:SetTextColor(DC.textDim[1], DC.textDim[2], DC.textDim[3], 1) end)
         item:SetScript("OnClick", function()
-            Set(section, key, option)
-            selected:SetText(option)
+            Set(section, key, optionValue)
+            selected:SetText(optionLabel)
             menu:Hide()
-            if callback then callback(option, section, key) end
+            if callback then callback(optionValue, section, key) end
         end)
     end
     menu:SetHeight(#options * 24 + 4)

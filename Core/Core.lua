@@ -429,9 +429,15 @@ function Core:OnEnable()
 
     if JugoUI.MinimapButton then JugoUI.MinimapButton:Initialize() end
 
+    -- the chosen style preset changes the shared surface tokens: before any frame is built
+    if JugoUI.StylePresets then JugoUI.StylePresets:Load() end
+
     -- Always start the modules; the setup wizard runs modally on top and applies
     -- its choices through the final reload (skipping it must not leave a dead UI).
     self:InitializeModules()
+
+    if JugoUI.Visibility then JugoUI.Visibility:Start() end
+    if JugoUI.SpecProfiles then JugoUI.SpecProfiles:Start() end
 
     if JugoUI.Setup and JugoUI.Setup:ShouldRun() then
         C_Timer.After(1, function() JugoUI.Setup:Start() end)
@@ -549,6 +555,11 @@ function Core:SlashCommand(input)
         else
             Print("Restrictions " .. want .. ". /reload so every module re-reads the state.")
         end
+    elseif cmd == "restore" then
+        -- Hand back every game setting (CVar) JugoUI changed; the addon keeps running.
+        local restored, left = JugoUI.Util.RestoreCVars()
+        Print(("Restored %d game setting(s)%s."):format(restored, left > 0 and (", " .. left .. " could not be set right now (combat?)") or ""))
+        if restored > 0 then Print("Switch the modules off in /jugo (or disable the addon) to keep Blizzard's defaults after /reload.") end
     elseif cmd == "taint" then
         -- Blizzard's own taint log: names the exact addon call that tainted a secure code path
         -- ("... while execution tainted by 'JugoUI'"). Written to Logs	aint.log in the WoW folder.
@@ -579,6 +590,7 @@ function Core:SlashCommand(input)
         Print("  /jugo enable|disable|toggle <module>")
         Print("  /jugo version - Show version / client")
         Print("  /jugo restrict on|off - Force Midnight's secret-value restrictions for testing (Retail)")
+        Print("  /jugo restore - Put back every game setting (CVar) JugoUI changed")
         Print("  /jugo taint on|off - Write Blizzard's taint log (Logs/taint.log) to find what tainted a Blizzard frame")
         Print("  /jugo debug - Toggle debug mode")
     end

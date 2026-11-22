@@ -98,6 +98,11 @@ JugoUI.Defaults = {
         qol = {
             hideErrors = true,
         },
+        visibility = {                     -- Core/Visibility.lua (the per-element rules are added by the user)
+            hiddenAlpha = 0,
+            fade = 0.2,
+            mouseover = true,
+        },
         theme = {
             a = 0.8,
             b = 0.4,

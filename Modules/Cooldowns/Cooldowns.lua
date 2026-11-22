@@ -15,7 +15,7 @@ Cooldowns.defaults = { enabled = true }
 
 -- The CVar mirrors the module state: on while enabled, off otherwise.
 local function SetCountdown(on)
-    pcall(SetCVar, "countdownForCooldowns", on and "1" or "0")
+    JugoUI.Util.SetCVar("countdownForCooldowns", on and "1" or "0")
 end
 
 function Cooldowns:Apply()

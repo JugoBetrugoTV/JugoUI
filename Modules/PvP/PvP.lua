@@ -194,9 +194,9 @@ function Kit.RequestDR(owner, on)
                 local current = C_CVar.GetCVar and C_CVar.GetCVar(DR_CVAR)
                 drOriginal = current or false
             end
-            pcall(C_CVar.SetCVar, DR_CVAR, "1")
+            Util.SetCVar(DR_CVAR, "1")
         elseif drOriginal ~= nil then
-            if drOriginal then pcall(C_CVar.SetCVar, DR_CVAR, drOriginal) end
+            if drOriginal then Util.SetCVar(DR_CVAR, drOriginal) end
             drOriginal = nil
         end
     end)
