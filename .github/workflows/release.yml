@@ -24,7 +24,7 @@ jobs:
       - name: Tag must match the addon version
         run: |
           TOC=$(grep -m1 '^## Version:' JugoUI.toc | sed 's/^## Version:[[:space:]]*//' | tr -d '\r')
-          LUA=$(grep -m1 '^[[:space:]]*VERSION = ' Core/Constants.lua | sed 's/.*"\(.*\)".*/\1/')
+          LUA=$(grep -m1 '^JugoUI\.VERSION = ' Core/Constants.lua | sed 's/.*"\(.*\)".*/\1/')
           echo "tag=${GITHUB_REF_NAME} toc=${TOC} constants=${LUA}"
           [ "${GITHUB_REF_NAME}" = "v${TOC}" ] && [ "${TOC}" = "${LUA}" ] || { echo "::error::tag, TOC and Core/Constants.lua disagree"; exit 1; }
 
