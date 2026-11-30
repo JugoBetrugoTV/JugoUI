@@ -78,10 +78,18 @@ missing APIs.
 
 ## Installation
 
-1. Download and extract to `World of Warcraft/_retail_/Interface/AddOns/` (or the folder of your
-   classic client).
+JugoUI is distributed on **[Wago Addons](https://addons.wago.io)** (use the Wago app to install and
+update it) and as a zip on the **[GitHub releases page](https://github.com/JugoBetrugoTV/JugoUI/releases)**.
+
+Manual install:
+
+1. Download the zip and extract it to `World of Warcraft/_retail_/Interface/AddOns/` (or the folder of
+   your classic client).
 2. The folder must be named `JugoUI`.
 3. Start the game or type `/reload`.
+
+Releases are built by GitHub Actions: pushing a tag like `v1.9.1` runs the tests, packages the addon
+(`.pkgmeta`) and uploads it to GitHub and Wago. `python Tools/build_zip.py` builds the same zip by hand.
 
 ## Settings
 

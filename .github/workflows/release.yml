@@ -1,0 +1,43 @@
+name: Release
+
+# Push a tag like v1.9.1 -> tests, package, GitHub release, Wago.io upload.
+# Needs the repository secret WAGO_API_TOKEN and `## X-Wago-ID:` filled in the TOC files.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Tag must match the addon version
+        run: |
+          TOC=$(grep -m1 '^## Version:' JugoUI.toc | sed 's/^## Version:[[:space:]]*//' | tr -d '\r')
+          LUA=$(grep -m1 '^[[:space:]]*VERSION = ' Core/Constants.lua | sed 's/.*"\(.*\)".*/\1/')
+          echo "tag=${GITHUB_REF_NAME} toc=${TOC} constants=${LUA}"
+          [ "${GITHUB_REF_NAME}" = "v${TOC}" ] && [ "${TOC}" = "${LUA}" ] || { echo "::error::tag, TOC and Core/Constants.lua disagree"; exit 1; }
+
+      - name: Tests
+        run: |
+          pip install lupa
+          python -X utf8 -I Tools/tests/run_all.py
+
+      - name: Release notes for this version
+        run: python Tools/release_notes.py "${GITHUB_REF_NAME}"
+
+      - name: Package and upload
+        uses: BigWigsMods/packager@v2
+        env:
+          GITHUB_OAUTH: ${{ secrets.GITHUB_TOKEN }}
+          WAGO_API_TOKEN: ${{ secrets.WAGO_API_TOKEN }}

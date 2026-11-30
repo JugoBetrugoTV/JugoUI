@@ -1,3 +1,4 @@
 dist/
 Tools/tests/_*_run.py
 __pycache__/
+RELEASE_NOTES.md

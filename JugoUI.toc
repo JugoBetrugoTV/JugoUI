@@ -13,8 +13,8 @@
 ## IconTexture: Interface\AddOns\JugoUI\Textures\Logo
 ## X-Category: Interface Enhancements
 ## X-License: MIT
-## X-Curse-Project-ID:
 ## X-Wago-ID:
+## X-Website: https://github.com/JugoBetrugoTV/JugoUI
 
 # Libraries (load first)
 Libs\load.xml
