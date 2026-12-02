@@ -78,7 +78,7 @@ missing APIs.
 
 ## Installation
 
-JugoUI is distributed on **[Wago Addons](https://addons.wago.io)** (use the Wago app to install and
+JugoUI is distributed on **[Wago Addons](https://addons.wago.io/addons/jugoui)** (use the Wago app to install and
 update it) and as a zip on the **[GitHub releases page](https://github.com/JugoBetrugoTV/JugoUI/releases)**.
 
 Manual install:
